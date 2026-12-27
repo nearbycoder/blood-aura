@@ -1,0 +1,130 @@
+// Verifies the unified Blood XR benchmark & memory-leak regression gate:
+// every compiled wasm in site/xr/ passes its target refresh budget with zero
+// WASM memory page growth, and the CLI emits valid JSON and a markdown table.
+import test, { before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readdirSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { benchAllXr, formatMarkdownReport } from '../tools/bench-all-xr.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const toolPath = resolve(root, 'tools/bench-all-xr.mjs');
+const expectedBinaries = ['aura-cinema', 'aura-pulse', 'blood-aura'];
+
+let report = null;
+
+before(async () => {
+  report = await benchAllXr({ frames: 120 });
+});
+
+test('benchAllXr discovers every compiled wasm in site/xr and runs 120-frame gates', () => {
+  const onDisk = readdirSync(resolve(root, 'site/xr'))
+    .filter((entry) => entry.endsWith('.wasm'))
+    .map((entry) => entry.replace(/\.wasm$/, ''))
+    .sort();
+  assert.deepEqual(
+    report.binaries.map((entry) => entry.name),
+    onDisk,
+    'benchmark should cover every .wasm in site/xr',
+  );
+  for (const name of expectedBinaries) {
+    assert.ok(report.binaries.some((entry) => entry.name === name), `expected ${name} in benchmark report`);
+  }
+  assert.equal(report.workload.frames, 120);
+  assert.equal(report.summary.count, report.binaries.length);
+  assert.equal(report.summary.passed, report.binaries.length);
+  assert.equal(report.summary.failed, 0);
+  assert.equal(report.pass, true);
+});
+
+test('every Blood XR binary stays well under its refresh budget for all measured frames', () => {
+  for (const entry of report.binaries) {
+    assert.ok(entry.pass, `${entry.name} should pass: ${entry.error ?? JSON.stringify(entry.checks)}`);
+    assert.equal(entry.error, undefined, `${entry.name} should not error`);
+    assert.equal(entry.stats.count, 120, `${entry.name} should sample 120 frames`);
+    assert.equal(entry.budget.targetHz, entry.boot.targetHz);
+    assert.equal(entry.budget.frameBudgetUs, Math.round((1_000_000 / entry.budget.targetHz) * 1000) / 1000);
+    assert.ok(
+      entry.stats.p99Us <= entry.budget.p99LimitUs,
+      `${entry.name} p99 ${entry.stats.p99Us} µs should be <= ${entry.budget.p99LimitUs} µs`,
+    );
+    assert.ok(entry.stats.p99Us <= entry.budget.frameBudgetUs * 0.5, `${entry.name} p99 should stay well under budget`);
+    assert.ok(entry.stats.meanUs <= entry.budget.frameBudgetUs, `${entry.name} mean should stay under budget`);
+    assert.ok(entry.budget.p99BudgetPct <= 50, `${entry.name} p99 budget pct should be <= 50%, got ${entry.budget.p99BudgetPct}`);
+    assert.equal(entry.checks.budget, true);
+    assert.equal(entry.render.minDraws > 0, true);
+    assert.equal(entry.render.minInstances > 0, true);
+  }
+});
+
+test('all Blood XR binaries show zero WASM memory page growth after warmup', () => {
+  assert.equal(report.summary.totalGrowthPages, 0);
+  for (const entry of report.binaries) {
+    assert.equal(entry.memory.growthPages, 0, `${entry.name} grew ${entry.memory.growthPages} WASM pages`);
+    assert.equal(entry.memory.afterWarmupPages, entry.memory.finalPages, `${entry.name} page count changed`);
+    assert.equal(entry.memory.zeroGrowth, true);
+    assert.equal(entry.checks.zeroMemoryGrowth, true);
+    assert.ok(entry.memory.pages > 0);
+  }
+});
+
+test('raw and gzipped sizes are measured for every binary', () => {
+  let rawTotal = 0;
+  let gzipTotal = 0;
+  for (const entry of report.binaries) {
+    const diskBytes = statSync(resolve(root, entry.path)).size;
+    assert.equal(entry.bytes, diskBytes, `${entry.name} raw size should match disk`);
+    assert.equal(entry.rawBytes, diskBytes);
+    assert.ok(entry.gzipBytes > 0 && entry.gzipBytes < entry.bytes, `${entry.name} gzip size should be smaller than raw`);
+    rawTotal += entry.bytes;
+    gzipTotal += entry.gzipBytes;
+  }
+  assert.equal(report.summary.totalBytes, rawTotal);
+  assert.equal(report.summary.totalGzipBytes, gzipTotal);
+  assert.ok(report.summary.totalGzipBytes < report.summary.totalBytes);
+});
+
+test('markdown summary table lists every binary with verdicts and metrics', () => {
+  const markdown = formatMarkdownReport(report);
+  assert.match(markdown, /\| Binary \| Target \| Raw \(bytes\) \| Gzip \(bytes\) \| Mean \(µs\) \|/);
+  assert.match(markdown, /Verdict: PASS/);
+  for (const name of expectedBinaries) {
+    assert.ok(markdown.includes(`| ${name} |`), `markdown table should include ${name}`);
+  }
+});
+
+test('CLI --json emits valid JSON and exits zero', () => {
+  const result = spawnSync(process.execPath, [toolPath, '--json', '--frames', '12'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1' },
+  });
+  assert.equal(result.status, 0, `CLI should exit 0, stderr: ${result.stderr}`);
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.benchmark, 'blood-aura-xr-unified-benchmark');
+  assert.equal(parsed.pass, true);
+  assert.equal(parsed.binaries.length, report.binaries.length);
+  for (const entry of parsed.binaries) {
+    assert.equal(entry.pass, true, `${entry.name} should pass CLI gate`);
+    assert.equal(entry.checks.budget, true);
+    assert.equal(entry.checks.zeroMemoryGrowth, true);
+    assert.equal(entry.memory.growthPages, 0);
+    assert.equal(entry.stats.count, 12);
+  }
+});
+
+test('CLI human mode prints the markdown summary table', () => {
+  const result = spawnSync(process.execPath, [toolPath, '--frames', '12'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1' },
+  });
+  assert.equal(result.status, 0, `CLI should exit 0, stderr: ${result.stderr}`);
+  assert.match(result.stdout, /\| Binary \| Target \| Raw \(bytes\) \| Gzip \(bytes\) \|/);
+  assert.match(result.stdout, /Verdict: PASS/);
+  for (const name of expectedBinaries) {
+    assert.ok(result.stdout.includes(`| ${name} |`), `CLI table should include ${name}`);
+  }
+});

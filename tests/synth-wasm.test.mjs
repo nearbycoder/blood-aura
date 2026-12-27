@@ -40,7 +40,7 @@ const S = {
 };
 
 const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
-const hasBloodCompiler = existsSync(bloodBin);
+const hasBloodCompiler = !process.env.CI && existsSync(bloodBin);
 
 let buildOutput = '';
 let wasmBytes = null;

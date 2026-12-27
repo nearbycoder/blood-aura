@@ -46,7 +46,7 @@ const MIRROR_X = 0.36;
 const INSTANCE_TRANSFORM_WORDS = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11];
 
 const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
-const hasBloodCompiler = existsSync(bloodBin);
+const hasBloodCompiler = !process.env.CI && existsSync(bloodBin);
 
 let buildOutput = '';
 let wasmBytes = null;

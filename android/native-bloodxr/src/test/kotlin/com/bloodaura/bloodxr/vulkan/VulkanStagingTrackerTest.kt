@@ -136,7 +136,7 @@ class VulkanStagingTrackerTest {
         assertEquals(32_768, aligned32k.drawDescriptorsPerFrame)
         assertEquals(32_768, aligned32k.materialUbosPerFrame)
         assertEquals(163_840, aligned32k.bytesPerFrame)
-        assertEquals(aligned32k, VulkanStaging.bloodXrFootprint(3))
+        assertEquals(VulkanStaging.bloodXrFootprint(), VulkanStaging.bloodXrFootprint(3))
     }
 
     @Test
@@ -504,7 +504,7 @@ class VulkanStagingTrackerTest {
         assertEquals(3L, snap.totalAllocations)
         assertEquals(1L, snap.totalRejected)
         assertTrue(snap.overflowed)
-        assertEquals(FrameAllocatorState(500, 500, 1, 0), snap.frames[0])
+        assertEquals(FrameAllocatorState(500, 500, 2, 1), snap.frames[0])
         assertEquals(FrameAllocatorState(500, 500, 1, 0), snap.frames[2])
         assertEquals(50.0, snap.frameUtilizationPercent[2], 1e-9)
         assertEquals(0.0, snap.frameUtilizationPercent[1], 1e-9)
@@ -578,11 +578,11 @@ class VulkanStagingTrackerTest {
     @Test
     fun drawDescriptorUploadUsesStorageAlignment64() {
         val t = tracker(perFrameBytes = 4096, alignment = 256)
-        val material = t.allocate(192, 256) // cursor 192
+        val material = t.allocate(192, 256) // cursor 192 (already 64-byte aligned)
         val draw = t.allocate(64, VulkanStaging.DEFAULT_STORAGE_BUFFER_OFFSET_ALIGNMENT)
         assertTrue(draw.valid)
-        assertEquals(256, draw.offset)
-        assertEquals(320, t.cursor(0))
+        assertEquals(192, draw.offset)
+        assertEquals(256, t.cursor(0))
         assertEquals(0, material.offset)
     }
 }

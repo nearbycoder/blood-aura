@@ -13,7 +13,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class BloodAuraXrShellTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()

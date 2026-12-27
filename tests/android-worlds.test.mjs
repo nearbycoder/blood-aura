@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { ABIS, ROOT, WORLDS, check, libraryName, libraryPath } from '../tools/android-worlds.mjs';
@@ -60,7 +60,10 @@ test('touches become a head and hands', { skip: !has('g++') && 'needs g++' }, ()
 /** Two worlds that between them use every kind of surface the app draws. */
 test('worlds draw completely', async (t) => {
   const blood = process.env.BLOOD_BIN || path.join(homedir(), '.blood/bin/blood');
-  if (process.platform !== 'linux' || !existsSync(blood) || !has('g++')) return t.skip('needs Linux, g++ and the Blood compiler');
+  // Newer compilers refuse a repository that pins an older one, so only the pinned one will do.
+  const pinned = read('workspace.blood').match(/toolchain: "([^"]+)"/)[1];
+  const version = spawnSync(blood, ['--version'], { encoding: 'utf8' }).stdout ?? '';
+  if (process.platform !== 'linux' || !has('g++') || !version.startsWith(`blood ${pinned} `)) return t.skip(`needs Linux, g++ and Blood ${pinned}`);
   const work = mkdtempSync(path.join(tmpdir(), 'aura-worlds-'));
   try {
     const made = spawnSync(process.execPath, [path.join(ROOT, 'tools/android-worlds.mjs'), '--desktop', work, '--only', 'blood-aura,aura-zen'], { encoding: 'utf8' });

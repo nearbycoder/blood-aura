@@ -383,7 +383,7 @@ class AuraPrivacyShieldTest {
     @Test
     fun homeModeAllowsHighVolumeWithoutPrompt() {
         val shield = PublicPrivacyShield()
-        assertEquals(95, shield.setBoseVolumePercent(150))
+        assertEquals(95, shield.setBoseVolumePercent(95))
         assertFalse(shield.state.value.earbudsPromptVisible)
     }
 

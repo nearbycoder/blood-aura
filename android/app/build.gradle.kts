@@ -55,6 +55,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -96,4 +97,8 @@ dependencies {
 
     testImplementation(libs.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.test.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

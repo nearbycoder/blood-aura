@@ -53,9 +53,8 @@ import kotlin.math.roundToInt
 /** The picture shown on a window that is not in focus. */
 @Composable
 fun SideWindowContent(window: SpatialWindow) {
-    val world = window.worldId
-    if (window.kind == WindowKind.BLOOD_XR_WORLD && world != null) {
-        WorldArt(world, Modifier.fillMaxSize())
+    if (window.kind == WindowKind.BLOOD_XR_WORLD) {
+        SideWorld(window)
         return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WindowMark(window, 56) }
@@ -73,7 +72,7 @@ fun FocusedWindowContent(window: SpatialWindow, state: AuraWorkspaceState, onSen
             Heading(window.displayTitle, siteName(window.target))
         }
         WindowKind.DP_IN_STREAM -> CableContent(state, onSend)
-        WindowKind.BLOOD_XR_WORLD -> WorldContent(window, state, onSend)
+        WindowKind.BLOOD_XR_WORLD -> FocusedWorld(window, state, onSend)
         WindowKind.MEDIA_PLAYER -> PlayerContent(window, state, onSend)
     }
 }
@@ -147,62 +146,6 @@ private fun CableContent(state: AuraWorkspaceState, onSend: (AuraCommand) -> Uni
                     "Low latency", state.gaming.lowLatencyMode,
                     { onSend(GamingProfileCommand(lowLatencyMode = it)) }, icon = AuraIcons.Bolt,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorldContent(window: SpatialWindow, state: AuraWorkspaceState, onSend: (AuraCommand) -> Unit) {
-    val id = window.worldId ?: window.target
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val tight = maxHeight < TightHeight
-        val drawn = LocalWorldsDrawn.current
-        WorldArt(id, Modifier.fillMaxSize())
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0xD9100A0C), 1f to Color(0xFF100A0C)))
-                .padding(start = if (tight) 16.dp else 24.dp, end = if (tight) 16.dp else 24.dp, top = if (tight) 24.dp else 56.dp, bottom = if (tight) 10.dp else 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                // The title bar already names it when there is no room to say it twice.
-                if (tight) { if (drawn) Spacer(Modifier.weight(1f)) } else Column(Modifier.weight(1f)) {
-                    Text(window.displayTitle, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        BloodXrCatalog.byId(id)?.subtitle ?: "A Blood XR world",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AuraPalette.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (drawn) AuraButton(
-                    "Step inside",
-                    { onSend(LaunchBloodXrWorldCommand(id, immersive = true)) },
-                    icon = AuraIcons.Expand,
-                    style = AuraButtonStyle.PRIMARY,
-                )
-            }
-            if (!drawn) Text(
-                "This is a picture of the world. Showing it in 3D isn’t ready in this version.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = AuraPalette.TextSecondary,
-            )
-            if (drawn && !tight) Row(
-                Modifier.fillMaxWidth().horizontalScrollable(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Backdrop", style = MaterialTheme.typography.titleSmall)
-                XrBackdrop.entries.forEach { backdrop ->
-                    AuraSelectablePill(
-                        backdrop.label, state.xrScene.backdrop == backdrop, Aura.colors.primary,
-                    ) { onSend(MutateXrSceneCommand(backdrop = backdrop)) }
-                }
-                AuraToggle("Particles", state.xrScene.ambientParticles, { onSend(MutateXrSceneCommand(ambientParticles = it)) })
             }
         }
     }

@@ -130,9 +130,13 @@ class SpatialWindowManager(
     ],
     excerpt: {
       path: 'android/app/src/main/kotlin/com/bloodaura/app/xr/BloodAuraXrShell.kt',
-      lines: '40–57',
+      lines: '27–42',
       language: 'kotlin',
-      code: `    Subspace {
+      code: `    if (!LocalSpatialCapabilities.current.isSpatialUiEnabled) {
+        OnBlack(content)
+        return
+    }
+    Subspace {
         SpatialPanel(
             SubspaceModifier
                 .width(1280.dp)
@@ -140,13 +144,7 @@ class SpatialWindowManager(
                 .movable()
                 .resizable(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black),
-            ) {
-                content()
-            }
+            OnBlack(content)
         }
     }
 }`,
@@ -264,7 +262,7 @@ object PkceHelper {
       'xr-engine/stage.blood',
       'xr-engine/commands.blood',
       'xr-engine/package.blood',
-      'android/native-bloodxr/src/main/cpp/bloodxr_host_jni.cpp',
+      'android/native-bloodxr/src/main/cpp/render/world_renderer.cpp',
     ],
     excerpt: {
       path: 'xr-engine/stage.blood',
@@ -632,7 +630,7 @@ export const COMMAND_SCHEMAS = [
       "properties": {
         "worldId": {
           "type": "string",
-          "description": "World identifier e.g. 'aura-hub', 'blood-hunt', 'veinshot', 'mechanic-vr', 'bloodmart', 'hold-my-beer'"
+          "description": "World identifier: 'blood-aura' (main stage), 'aura-solar', 'aura-zen', 'aura-pulse', 'aura-beats', 'aura-synth', 'aura-tabletop' (chess), 'aura-whiteboard', 'aura-studio3d', 'aura-earth', 'aura-cinema' or 'aura-cyberdeck'"
         },
         "immersive": {
           "type": "boolean",

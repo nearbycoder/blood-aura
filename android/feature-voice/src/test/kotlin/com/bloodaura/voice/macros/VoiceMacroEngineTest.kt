@@ -139,7 +139,7 @@ class VoiceMacroEngineTest {
     }
 
     @Test
-    fun bloodXrArcadeRunsSpatialSandboxBloodHuntAndCrimsonNebula() = runTest {
+    fun bloodXrArcadeRunsSpatialSandboxAuraPulseAndCrimsonNebula() = runTest {
         val bus = MacroTestBus()
         val engine = VoiceMacroEngine(bus)
         val report = engine.executeMacroById(BuiltInVoiceMacros.BLOOD_XR_ARCADE_ID)
@@ -150,7 +150,7 @@ class VoiceMacroEngineTest {
         assertTrue(commands.any { it is SwitchModeCommand && it.mode == AuraMode.SPATIAL_PARTY })
         assertTrue(commands.any { it is SetElectrochromicDimmingCommand && it.level == 1 })
         val launch = commands.filterIsInstance<LaunchBloodXrWorldCommand>().single()
-        assertEquals("blood-hunt", launch.worldId)
+        assertEquals("aura-pulse", launch.worldId)
         assertTrue(launch.immersive)
         val mutate = commands.filterIsInstance<MutateXrSceneCommand>().single()
         assertEquals(XrBackdrop.CRIMSON_NEBULA, mutate.backdrop)
@@ -600,7 +600,7 @@ class VoiceMacroEngineTest {
         )
 
         // Normalized substring (phrase inside utterance, or utterance fragment of phrase).
-        val substring = engine.match("blood hunt time")!!
+        val substring = engine.match("aura pulse session now")!!
         assertEquals(BuiltInVoiceMacros.BLOOD_XR_ARCADE_ID, substring.macro.id)
         assertEquals(MacroMatchKind.NORMALIZED_SUBSTRING, substring.kind)
         val fragment = engine.match("night")!!
@@ -614,7 +614,7 @@ class VoiceMacroEngineTest {
         assertEquals(BuiltInVoiceMacros.BOSS_FIGHT_ID, engine.match("do some gaming")?.macro?.id)
         assertEquals(BuiltInVoiceMacros.ZEN_FOCUS_ID, engine.match("do not disturb")?.macro?.id)
         assertEquals(BuiltInVoiceMacros.BATTERY_SAVER_ID, engine.match("battery")?.macro?.id)
-        assertEquals(BuiltInVoiceMacros.BLOOD_XR_ARCADE_ID, engine.match("play blood hunt")?.macro?.id)
+        assertEquals(BuiltInVoiceMacros.BLOOD_XR_ARCADE_ID, engine.match("play the arcade")?.macro?.id)
         assertEquals(BuiltInVoiceMacros.PARTY_HUB_ID, engine.match("social hub")?.macro?.id)
 
         // Word-order-insensitive matching.

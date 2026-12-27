@@ -5,7 +5,7 @@ Build custom 3D spatial worlds, floating widgets, and games for **Blood Aura** u
 | Target | Compiler invocation | Output | Runs in |
 | :--- | :--- | :--- | :--- |
 | **WebAssembly** (`wasm32-unknown-unknown`) | `blood build <pkg> --target wasm32-unknown-unknown --emit cdylib -o …wasm` | `dist/blood-aura.wasm` → `site/xr/blood-aura.wasm` | Web showcase, desktop/WebXR browser, live simulator |
-| **Android ARM64** (`android-arm64`) | `blood build <pkg> --target android-arm64 --emit cdylib -o …so` | `dist/libblood_aura_xr.so` → `android/native-bloodxr/src/main/jniLibs/arm64-v8a/` | XREAL Aura via `libbloodxr_host.so` (JNI → OpenXR/SceneCore) |
+| **Android ARM64** (`android-arm64`) | `blood build <pkg> --target android-arm64 --emit cdylib -o …so` | `libworld_<id>.so` → `android/native-bloodxr/src/main/jniLibs/arm64-v8a/` | The Android app, in a window, full screen, or around you through OpenXR |
 
 Both targets speak **`bxr.abi` version 1** (the host contract defined in `vendor/blood-xr/engine/abi/abi.blood` and mirrored in `vendor/blood-xr/host/abi.js` and `android/native-bloodxr/src/main/cpp/abi.h`). Blood Aura adds a thin layer of `aura_*` scene hooks and `bxr_tool` voice hooks on top.
 
@@ -22,17 +22,17 @@ Both targets speak **`bxr.abi` version 1** (the host contract defined in `vendor
              ┌────────────────┴────────────────┐
              ▼                                 ▼
    Site / Web showcase                  Android XR (XREAL Aura)
-   site/xr/blood-aura.wasm              libblood_aura_xr.so (arm64-v8a)
+   site/xr/blood-aura.wasm              libworld_<id>.so
    site/xr/host/ (Blood XR host JS)      │ dlopen/dlsym, bxr.abi v1
    WebGL2 / WebXR / desktop fallback     ▼
-                                   libbloodxr_host.so  (bloodxr_host_jni.cpp)
-                                   JNI bridge: BloodXrEngineBridge
-                                   OpenXR / Jetpack XR SceneCore / Vulkan
+                                   libbloodxr_host.so  (src/main/cpp/render/)
+                                   OpenGL ES 3 renderer, touch controls
+                                   window / full screen / OpenXR stereo
 ```
 
 - **Web host:** `vendor/blood-xr/host/core.js` (`Experience`) owns shared wasm buffers and calls `bxr_boot` + `bxr_frame`; `host/run.js` renders via WebGL2 and optionally enters WebXR. `tools/build-xr.mjs` copies `dist/blood-aura.wasm` and the host JS modules into `site/xr/`.
-- **Android host:** `BloodXrEngineBridge` loads `libbloodxr_host.so`, which `dlopen`s `libblood_aura_xr.so` (or a `libraryPath` you pass), resolves the ABI symbols via `dlsym`, validates `CFG_VERSION == 1`, and steps frames with real XREAL Aura head/eye matrices, 26-joint hands, `MODE_AR` + `BLEND_ADDITIVE` and 120 Hz telemetry. If the `.so` is absent on a clean/CI checkout, the host serves a deterministic embedded fallback scene with the same draw/instance/material contract (`BloodXrEngineBridge.isNativeStageLoaded == false`).
-- **Window manager:** a Blood XR world is a `WindowKind.BLOOD_XR_WORLD` spatial window (`launch_blood_xr_world`, `open_app(kind="blood_xr_world")`). `immersive = true` requests Full Space; `false` bounds it in a floating spatial container.
+- **Android host:** each world is its own library. `WorldHost` opens it on a thread of its own (`WorldSession`), `world_module.cpp` checks the contract, and `world_renderer.cpp`, a C++ port of `vendor/blood-xr/host/gl/renderer.js` that uses the same shaders, draws it. In a window or full screen it gets touches as a head and two hands (`flat_controls.cpp`). On a device with OpenXR, stepping inside draws both eyes with real head, hand and controller tracking (`xr_headset.cpp`). World sounds don't play in the app yet.
+- **Window manager:** a Blood XR world is a `WindowKind.BLOOD_XR_WORLD` spatial window (`launch_blood_xr_world`, `open_app(kind="blood_xr_world")`). `immersive = true` steps inside it; `false` keeps it in a window.
 
 ### Required `bxr_*` exports (bxr.abi v1)
 
@@ -514,7 +514,7 @@ Rules and integration notes:
 
 - The float-argument channel is intentionally tiny and zero-allocation: **bools are `0.0`/`1.0`, enums are ordinals, colors are integer RGB values in a float, strings go in the tool name or a text command.** Anything richer should be a dedicated Kotlin tool branch that parses JSON and calls your `bxr_tool` with encoded floats.
 - **System-level tools vs. world hooks:** the 24 commands in `shared/protocol/aura_commands.json` are executed by the Kotlin `AuraCommandBus` (`AuraCommandDispatcher`) — that is what the OpenAI model sees. Only the subset relevant to the 3D stage (`set_mode`/`switch_mode`, `set_dimming`, `set_accent`/`customize_theme`/`mutate_xr_scene`, `set_voice`/`set_voice_persona`, `recenter_space`, `open_app`/`close_app`, etc.) is forwarded to `bxr_tool`. If you add a **new OS-level tool**, update the canonical JSON first, then `AuraCommand.kt`/`AuraToolDefinitions.kt` (a unit test enforces that the tool schema matches all 24 commands verbatim), the dispatcher, the site mirror `site/js/protocol-data.js`, and the tests (`tests/protocol.test.mjs`, `tests/site.test.mjs`, `AuraToolDefinitionsTest`). For a **world-only hook**, keep it inside your `tool_call` and expose it through `BloodXrEngineBridge.toolCall()` from your host integration, or reuse `mutate_xr_scene` fields.
-- **Voice → world path:** user speech → OpenAI Responses `function_call` → Kotlin `AuraCommandBus.dispatch(AuraCommand)` → `AuraPlatformActions.mutateXrScene / launchBloodXrWorld` → `BloodXrEngineHost` → `BloodXrEngineBridge` (`aura_command` / `command` / `setAccentHex` / `toolCall`) → your world. See [VOICE_AND_OPENAI.md](VOICE_AND_OPENAI.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Voice → world path:** user speech → OpenAI Responses `function_call` → Kotlin `AuraCommandBus.dispatch(AuraCommand)` → `AuraPlatformActions.mutateXrScene / launchBloodXrWorld` → `WorldHost` → your world. See [VOICE_AND_OPENAI.md](VOICE_AND_OPENAI.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Don’t call `tool` from code visitors reach** in Blood XR (the AGENTS note): it embeds 84–121 KB of agent tooling in the wasm download. Keep `bxr_tool` as a small exported function instead.
 - Always fill `out` (the status buffer) before returning so Aura’s UI and voice summary reflect the new state.
 
@@ -530,7 +530,7 @@ if eq_span(name, s0, tok_end, "set_accent") {
 }
 ```
 
-For registered Aura worlds, `BloodXrEngineHost.launchWorld()` resolves the catalog entry, configures `MODE_AR`/`BLEND_ADDITIVE`, sets the stage mode from `world.modeIndex`, and `mutateScene()` pushes `accentColorHex` + `ambientParticles` into the running scene. `recenter()` resets the origin; `closeWorld()` releases it.
+In the app, `recenter_space` puts you back where the world started and closing the window releases it. `mutate_xr_scene` sends the accent color and particles to the running worlds through `aura_command`; of the worlds in the app only Aura Stage answers. The contract says at start whether a world is seen through the glasses (`MODE_AR`) or replaces the room (`MODE_VR`).
 
 ---
 
@@ -565,59 +565,28 @@ import './site/xr/host/run.js';
 
 The live site (`site/`) loads `./xr/blood-aura.wasm` and detects `./xr/host/run.js`, upgrades to WebXR when available, and drives the scene through the simulator/voice console (`site/js/simulator.js`, `site/js/world.js`). For standalone Blood XR development (create/publish a world on bloodxr.com), the same host supports `node tools/new.mjs <name>`, `node tools/dev.mjs`, `node tools/build.mjs <name> --publish` from the upstream Blood XR repository.
 
-### 5.2 Android ARM64 (XREAL Aura native host)
+### 5.2 Android (the app)
 
 ```sh
-export ANDROID_NDK_HOME="$ANDROID_SDK/ndk/28.0.13004108"
-node tools/build-xr.mjs --android
+export ANDROID_NDK_HOME="$ANDROID_SDK/ndk/28.0.13004108"   # r27 or newer
+node tools/android-worlds.mjs --only my-world
 ```
 
-This compiles `xr-engine` with `--target android-arm64 --emit cdylib` using `BLOOD_CC=vendor/blood-xr/native/cc-android.sh` and `BXR_NDK_CLANG=<ndk clang>`, prints raw/gzip sizes, and copies the result to:
+This builds the world twice: `arm64-v8a` for glasses and phones, which ships in every build, and `x86_64` for the emulator, which goes into debug builds only. It also records which sources they came from in `android/native-bloodxr/worlds.lock.json`. Commit the libraries together with the world; `node tools/android-worlds.mjs --check` says whether they still match.
 
-```text
-android/native-bloodxr/src/main/jniLibs/arm64-v8a/libblood_aura_xr.so
+**Adding a world to the app** takes four entries, and `tests/android-worlds.test.mjs` fails if one is missing:
+
+1. `WORLDS` in `tools/android-worlds.mjs`: its id and folder. Then build it as above.
+2. `BloodXrCatalog.WORLDS` in `core-xr/.../protocol/AuraEnums.kt`: the title, one line about it, and its color.
+3. `BundledWorlds` in `native-bloodxr/.../render/WorldHost.kt`: how far up to look at first.
+4. Its picture: `node tools/android-worlds.mjs --desktop /tmp/worlds && node tools/android-world-pictures.mjs /tmp/worlds` (Linux).
+
+**What the app draws.** Unlit, lit, glow and grid surfaces, with fog, blending, dissolve, tubes, rounded and soft edges, cards, the lamp and the sky. Textures, text atlases and the engine's gore surfaces are not loaded; a draw that needs one is left out and counted as `skipped`. Check yours on a computer first:
+
+```sh
+node tools/android-worlds.mjs --desktop /tmp/worlds --only my-world
+# see src/test/cpp/world_preview.cpp and headset_preview.cpp for how to build and run the previews
 ```
-
-For your own package, run the equivalent Blood build and place the resulting `.so` in `jniLibs/arm64-v8a/` (or pass its path to `BloodXrEngineBridge(libraryPath)`).
-
-**How the Android host loads it:**
-
-- `libbloodxr_host.so` (`bloodxr_host_jni.cpp`) is built by CMake; it exposes JNI `nativeCreate/nativeConfigure/nativeStep/...` to `BloodXrEngineBridge`.
-- On creation, the host `dlopen`s `libblood_aura_xr.so` (RTLD_NOW | RTLD_LOCAL) and resolves the required `bxr_*` symbols plus optional `aura_command`, `aura_apply_command`, `aura_state`, `bxr_tool`, `blood_cdylib_last_trap`, `blood_last_trap_msg`, `blood_thread_enter/leave`.
-- It calls `bxr_boot`, checks `cfg[CFG_VERSION] == 1` and non-zero handle; allocates host buffers from `CFG_MAX_INSTANCES/DRAWS/EVENTS`; then each `step()` copies XREAL Aura head/eye/hand state into the `IN_*` buffer, calls `bxr_frame`, and returns instances/draws/events/env/material tables to Kotlin.
-- If any required symbol is missing or boot fails, the host logs the reason and uses its **embedded fallback scene** (`isNativeStageLoaded == false`). Verify your library loaded:
-
-```kotlin
-val bridge = BloodXrEngineBridge()            // or BloodXrEngineBridge("/path/to/lib.so")
-check(bridge.isAvailable)
-check(bridge.isNativeStageLoaded)
-check(bridge.abiVersion == 1)
-val state = bridge.state()                    // xr_stage telemetry via aura_state
-```
-
-**Registering a world in Blood Aura**
-
-Add an entry to `BloodXrWorldCatalog` in `android/native-bloodxr/src/main/kotlin/com/bloodaura/bloodxr/BloodXrEngineBridge.kt` (and, for the protocol-visible catalog, `BloodXrCatalog` in `core-xr` / `site/js/protocol-data.js` and a validator in `shared/protocol/aura_commands.json` description):
-
-```kotlin
-BloodXrWorld(
-    id = "my-world",
-    title = "My World",
-    url = "https://bloodxr.com/worlds/my-world",
-    nativeLibSlug = "my-world",       // offline bundle name: libbloodxr_my_world.so
-    modeIndex = 2,                    // default Blood Aura stage mode 0..4
-    immersiveDefault = true,
-    tagline = "My custom additive-optics world.",
-)
-```
-
-`launch_blood_xr_world(worldId = "my-world", immersive = true)` then opens a `BLOOD_XR_WORLD` window, calls `BloodXrEngineHost.launchWorld()` (sets stage mode from `modeIndex`, configures `MODE_AR` + `BLEND_ADDITIVE` + 120 Hz), and voice tools (`open_app`, `launch_blood_xr_world`, `mutate_xr_scene`) control it. If you ship each world as its own `.so` named `libbloodxr_<slug>.so`, wire your factory/`BloodXrEngineBridge(libraryPath)` to load that file for the mounted world; the default Aura host loads the single `libblood_aura_xr.so` stage that renders all catalog worlds.
-
-**Android packaging notes**
-
-- `android/native-bloodxr/build.gradle.kts` enables `arm64-v8a` only (Snapdragon Reality Elite is 64-bit ARM) and `pickFirsts` for `libblood_aura_xr.so`.
-- Native `.so` artifacts are build outputs (see `.gitignore`); build them in CI/local with the NDK. Clean checkouts still assemble and run with the embedded fallback scene.
-- The Android host uses `BLEND_ADDITIVE` and 1920×1200 per-eye defaults; pass `bridge.configure(refreshHz, mode, blend, eyeWidthPx, eyeHeightPx)` if you adapt the host for another display profile.
 
 ---
 
@@ -640,7 +609,7 @@ npm run build:site                    # build:xr + node tools/verify-site.mjs (i
 # Android
 cd android
 gradle testDebugUnitTest              # Kotlin unit tests
-gradle :app:assembleDebug             # APK (with fallback if libblood_aura_xr.so absent)
+gradle :app:assembleDebug             # APK
 ```
 
 Write tests for your world:
@@ -680,7 +649,7 @@ Write tests for your world:
 | Camera/menu stalls simulation | `f.dt == 0` while host menu open | Guard against zero `dt`; use `WANT_RUN_ON` only if you intentionally run behind the menu |
 | Tool call returns 1 | Name not in `tool_call` or args length 0 | Add a branch or use text command with spaces; ensure `out` has room for 16 words |
 | Wasm much larger than expected | `tool`/reflection/string helpers pulled in | Keep live editing/tooling out of visitor builds; measure with `--symbols` upstream / build size script |
-| Android shows fallback scene | `libblood_aura_xr.so` not built/copied or missing symbol | Run `ANDROID_NDK_HOME=… node tools/build-xr.mjs --android`; check `adb logcat -s BloodXrHost`; verify all `bxr_*` exports |
+| The app says a world stopped | The library is missing, was built for another processor, or the world trapped | `node tools/android-worlds.mjs --check`, then `adb logcat -s WorldSession` |
 | Texture/model loads fail | URL relative path or loader mismatch | Use `w.load_mesh(url)` / `w.load_texture(url)`, wait for `w.mesh_ready` / `texture_ready`; host calls `bxr_loaded` with radius/triangles |
 
 ### World submission checklist
@@ -710,9 +679,9 @@ Write tests for your world:
 | `vendor/blood-xr/host/run.js` | WebGL2 + WebXR host page runtime |
 | `vendor/blood-xr/engine/input/steady.blood` | One Euro `PoseFilter` + `History` velocity |
 | `vendor/blood-xr/engine/ui/panel.blood`, `holder.blood` | Spatial panels & movable/pinnable widgets |
-| `android/native-bloodxr/src/main/cpp/bloodxr_host_jni.cpp` | Android JNI host, dlopen loader, fallback scene |
+| `android/native-bloodxr/src/main/cpp/render/` | Runs and draws worlds in the app: module, renderer, touch controls, OpenXR |
 | `android/native-bloodxr/src/main/cpp/abi.h` | C mirror of `bxr.abi` v1 |
-| `android/native-bloodxr/.../BloodXrEngineBridge.kt` | Kotlin bridge + `BloodXrWorldCatalog` + `BloodXrEngineHost` |
+| `android/native-bloodxr/.../render/` | `WorldHost`, `WorldSession`, `WorldTextureView` and `ImmersiveWorldActivity` |
 | `tools/build-xr.mjs` | WASM + Android build/publish script |
 | `tests/xr-engine.test.mjs` | End-to-end contract/ABI/command tests |
 

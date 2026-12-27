@@ -82,6 +82,7 @@ import com.bloodaura.ui.AuraIcons
 import com.bloodaura.ui.AuraPalette
 import com.bloodaura.ui.AuraPanel
 import com.bloodaura.ui.AuraTheme
+import com.bloodaura.ui.VoiceOrb
 import com.bloodaura.ui.auraClickable
 import com.bloodaura.ui.highlightCaption
 import com.bloodaura.ui.label
@@ -136,7 +137,6 @@ fun AuraSpatialRoot(
             if (!open && overlay == Overlay.WHEEL) overlay = null
         }
     }
-    BackHandler(enabled = overlay != null) { overlay = null }
 
     val send: (AuraCommand) -> Unit = { command ->
         scope.launch {
@@ -164,12 +164,30 @@ fun AuraSpatialRoot(
         }
     }
 
+    val worldViews = LocalWorldViews.current
+    val surrounding by (worldViews?.surrounding ?: remember { MutableStateFlow<String?>(null) }).collectAsState()
+    val entered = enteredWorld(state, worldViews, surrounding)
+
     AuraTheme(state.theme) {
         BoxWithConstraints(modifier.fillMaxSize().background(AuraPalette.PureBlack)) {
             val compact = maxHeight < 560.dp || maxWidth < 900.dp
             if (state.mode == AuraMode.IMAX_CINEMA && state.media.ambientGlowEnabled) RoomGlow()
 
-            Column(
+            // Inside a world there is no room to draw behind it, and other worlds would only cost power.
+            if (entered != null) {
+                EnteredWorld(
+                    entered,
+                    state,
+                    send,
+                    Modifier.focusProperties { canFocus = overlay == null }.then(if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier),
+                    voice = { if (voiceBridge != null) VoiceOrb(telemetry, onVoiceTap, size = 48.dp) },
+                    captions = {
+                        if (voiceBridge != null && (state.voice.spatialCaptions || telemetry.state == VoiceState.ERROR)) {
+                            CaptionBar(telemetry, onSignIn = openVoiceSettings)
+                        }
+                    },
+                )
+            } else Column(
                 Modifier
                     .fillMaxSize()
                     // While something is open on top, the shell is out of reach for focus and screen readers too.
@@ -218,6 +236,8 @@ fun AuraSpatialRoot(
                 )
             }
 
+            // After the world's own, so that back closes what is on top first.
+            BackHandler(enabled = overlay != null) { overlay = null }
             OverlayHost(overlay, onDismiss = { overlay = null }) { current ->
                 when (current) {
                     Overlay.LAUNCHER -> Sheet { AppLauncher(installedApps, { overlay = null }, send) }

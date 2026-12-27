@@ -335,7 +335,7 @@ Worlds must always write `OUT_BODIES = 0` and `OUT_HOLDS = 0` unless they implem
 | 11 | `toggle_hand_rays` | xr | 23 | `customize_theme` | optics |
 | 12 | `list_open_windows` | windows | 24 | `capture_spatial_moment` | capture |
 
-The voice → world path is: speech → OpenAI Responses function call → `AuraCommandBus.dispatch` → `AuraPlatformActions.mutateXrScene` / `launchBloodXrWorld` → `BloodXrEngineHost` → `BloodXrEngineBridge` → world hook (`aura_command`, `cinema_command`, `*_state`, `*_set_*`, `bxr_tool`). Worlds never introduce new OS-level tools; world-only hooks are exposed through `BloodXrEngineBridge.toolCall()` or their own exports.
+The voice → world path is: speech → OpenAI Responses function call → `AuraCommandBus.dispatch` → `AuraPlatformActions.mutateXrScene` / `launchBloodXrWorld` → `WorldHost`, which opens, enters, recenters and closes worlds. Worlds never introduce new OS-level tools. Their own hooks (`aura_command`, `cinema_command`, `*_state`, `*_set_*`, `bxr_tool`) are exports that the web showcase calls.
 
 ---
 
@@ -1486,5 +1486,6 @@ adb logcat -s BloodXrHost BloodAuraXr BloodXrReload
 | `tools/bench-all-xr.mjs` | Unified 120 Hz benchmark and zero-growth gate |
 | `scripts/dev-bloodxr.mjs` | LAN-only watch/build HTTP + SSE hot-reload server |
 | `dist/*.wasm` / `site/xr/*.wasm` | Compiled WASM artifacts for the nine worlds |
-| `dist/libblood_aura_xr.so` / `android/native-bloodxr/src/main/jniLibs/arm64-v8a/` | Android ARM64 stage library |
+| `android/native-bloodxr/src/main/jniLibs/arm64-v8a/libworld_*.so` | The twelve worlds for the Android app (`tools/android-worlds.mjs`) |
+| `android/native-bloodxr/src/main/cpp/render/`, `.../bloodxr/render/` | Runs and draws them: OpenGL ES 3 renderer, touch controls, OpenXR |
 | `tests/*.test.mjs`, `android/native-bloodxr/src/test/` | Web/ABI/world tests and Kotlin guard/supervisor tests |

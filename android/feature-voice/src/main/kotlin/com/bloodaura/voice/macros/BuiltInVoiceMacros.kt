@@ -52,7 +52,7 @@ object BuiltInVoiceMacros {
             "fps mode", "console mode", "play games", "play a game",
         ),
         BLOOD_XR_ARCADE_ID to listOf(
-            "arcade", "blood hunt", "blood arcade", "xr arcade", "blood xr",
+            "arcade", "blood arcade", "xr arcade", "blood xr",
             "play blood hunt",
         ),
         ZEN_FOCUS_ID to listOf(
@@ -153,16 +153,15 @@ object BuiltInVoiceMacros {
                 "blood xr arcade",
                 "xr arcade",
                 "arcade mode",
-                "blood hunt",
-                "blood hunt mode",
+                "aura pulse session",
             ),
             steps = listOf(
                 SwitchModeCommand(AuraMode.SPATIAL_PARTY),
                 SetElectrochromicDimmingCommand(level = 1),
-                LaunchBloodXrWorldCommand(worldId = "blood-hunt", immersive = true),
+                LaunchBloodXrWorldCommand(worldId = "aura-pulse", immersive = true),
                 MutateXrSceneCommand(backdrop = XrBackdrop.CRIMSON_NEBULA),
             ),
-            spokenConfirmation = "Blood XR Arcade launched. Spatial Sandbox at dimming one with Blood Hunt in a Crimson Nebula.",
+            spokenConfirmation = "Blood XR Arcade launched. Spatial Sandbox at dimming one with Aura Pulse.",
             iconGlyph = "🩸",
             builtIn = true,
         ),

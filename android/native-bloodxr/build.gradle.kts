@@ -22,6 +22,13 @@ android {
         }
     }
 
+    buildTypes {
+        debug {
+            // For the emulator. Its copies of the worlds are in src/debug/jniLibs.
+            ndk { abiFilters += "x86_64" }
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -40,6 +47,8 @@ android {
 
     buildFeatures {
         buildConfig = false
+        // The OpenXR loader brings its headers and library this way.
+        prefab = true
     }
 
     packaging {
@@ -58,6 +67,7 @@ android {
 dependencies {
     implementation(project(":core-xr"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.openxr.loader)
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.test.junit)

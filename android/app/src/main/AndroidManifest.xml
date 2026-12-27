@@ -59,6 +59,11 @@
             android:windowSoftInputMode="adjustResize"
             tools:ignore="LockedOrientationActivity">
 
+            <!-- The app's panel only shows in Full Space, so Android XR should open it there. -->
+            <property
+                android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"
+                android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_MANAGED" />
+
             <!-- Standard launcher entry -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

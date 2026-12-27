@@ -6,13 +6,14 @@ import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
-import com.bloodaura.bloodxr.BloodXrEngineHost
+import com.bloodaura.bloodxr.render.WorldHost
 import com.bloodaura.core.hardware.AuraHandGestureEngine
 import com.bloodaura.core.hardware.FlickDirection
 import com.bloodaura.core.hardware.GestureEvent
 import com.bloodaura.core.hardware.HandFrame
 import com.bloodaura.core.protocol.AuraCommandBus
 import com.bloodaura.core.protocol.CloseAppCommand
+import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
 import com.bloodaura.core.voice.AuraVoiceBridge
 import com.bloodaura.core.voice.AuraVoiceCloning
 import com.bloodaura.core.xr.AuraModuleSlots
@@ -42,7 +43,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Process-wide Blood Aura runtime wiring:
  *  - [AuraCommandDispatcher] (Workstream A)
  *  - [VoiceToVoiceOrchestrator] from `:feature-voice` / `:feature-openai` / `:native-neutts` (Workstream B)
- *  - [BloodXrEngineHost] from `:native-bloodxr` (Workstream C)
+ *  - [WorldHost] from `:native-bloodxr` (Workstream C)
  *  - file-backed [WorkspaceSnapshotStore] + Android XR platform actions
  *
  * All cross-module bindings are guarded with runCatching so partial builds
@@ -59,14 +60,6 @@ class BloodAuraRuntime private constructor(
     val commandBus: AuraCommandBus get() = dispatcher
 
     val handGestureEngine: AuraHandGestureEngine get() = dispatcher.handGestures
-
-    val isXrDevice: Boolean by lazy {
-        runCatching {
-            val pm = appContext.packageManager
-            pm.hasSystemFeature("android.software.xr.api.spatial") ||
-                pm.hasSystemFeature("android.software.xr.api.openxr")
-        }.getOrDefault(false)
-    }
 
     @Volatile
     var lastOAuthCallback: OAuthCallbackParser.Callback? = null
@@ -192,9 +185,13 @@ class BloodAuraRuntime private constructor(
                 ?: com.bloodaura.core.voice.IdleAuraVoiceBridge()
             dispatcher.attachVoiceBridge(voice)
 
-            // Workstream C: native Blood XR spatial container host.
+            // Workstream C: runs and draws the Blood XR worlds.
             val host: BloodXrHost = AuraModuleSlots.bloodXrHostFactory?.invoke(app)
-                ?: runCatching { BloodXrEngineHost() }.getOrNull()?.also { created ->
+                ?: runCatching { WorldHost(app) }.getOrNull()?.also { created ->
+                    // Someone who comes out by the glasses' own means finds the world in its window again.
+                    created.onLeft = { worldId ->
+                        CoroutineScope(Dispatchers.Default).launch { dispatcher.dispatch(LaunchBloodXrWorldCommand(worldId, immersive = false)) }
+                    }
                     AuraModuleSlots.bloodXrHostFactory = { _ -> created }
                 }
                 ?: NoOpBloodXrHost

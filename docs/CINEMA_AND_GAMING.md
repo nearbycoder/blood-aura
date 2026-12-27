@@ -410,28 +410,38 @@ XREAL Aura supports Bluetooth 5.3 controllers alongside bare hands and the Puck.
 
 ## 12. Native Blood XR Arcade
 
-Blood Aura ships with a **Blood 0.0.22** 3D engine (`xr-engine/`) compiled from one codebase to a `99.5 KB` gzipped WebAssembly stage (for the web showcase) and an ARM64 OpenXR/JNI library (`libblood_aura_xr.so`) for XREAL Aura. The native host (`android/native-bloodxr`) speaks the `bxr.abi` v1 contract and falls back to an embedded descriptor if the shared library is not bundled.
+Twelve worlds come with the app, each compiled from `xr-engine/` with **Blood 0.0.22** and drawn by the app itself. Open one from **Apps → Worlds**: it runs live in a window you can move, park and close. **Step inside** fills the screen with it, or surrounds you with it on a device with OpenXR. World sounds don't play in the app yet.
 
 ### Built-in worlds
 
 Launch with `launch_blood_xr_world(worldId, immersive)` or `open_app(target="<id>", kind="blood_xr_world")`:
 
-| World ID | Title | Vibe | Default stage mode index |
-| :--- | :--- | :--- | :-: |
-| `aura-hub` | **Aura Hub** | Central portal lobby; jump to every spatial world | 0 (Command Center) |
-| `blood-hunt` | **Blood Hunt** | Visceral 3D hunting arena | 2 (Hyper Gaming) |
-| `veinshot` | **VeinShot** | 120 Hz arterial rail shooter through living vessels | 2 (Hyper Gaming) |
-| `mechanic-vr` | **Mechanic VR** | Bare-hand engine teardown & repair bay, zero-alloc parts | 3 (Focus) |
-| `bloodmart` | **BloodMart** | Surreal mixed-reality convenience store sandbox | 4 (Spatial Sandbox) |
-| `hold-my-beer` | **Hold My Beer** | Physics bar-room party game for hands and controllers | 4 (Spatial Sandbox) |
-| `interior-designer-vr` | **Interior Designer VR** | Room-scale interior & lighting studio | 3 (Focus) |
-| `stylist-vr` | **Stylist VR** | Hair, wardrobe and colour styling studio | 3 (Focus) |
+| World ID | Title | What it is |
+| :--- | :--- | :--- |
+| `blood-aura` | **Aura Stage** | Panels around a glowing orb (`aura-hub` opens it too) |
+| `aura-solar` | **Aura Solar** | The planets circling the sun |
+| `aura-zen` | **Aura Zen** | A quiet sand garden with a pond |
+| `aura-pulse` | **Aura Pulse** | Catch the light as it flies at you |
+| `aura-beats` | **Aura Beats** | Tap pads to build a beat |
+| `aura-synth` | **Aura Synth** | Patch glowing modules together |
+| `aura-tabletop` | **Aura Tabletop** | A chessboard on the table |
+| `aura-whiteboard` | **Aura Whiteboard** | Draw with light in the air |
+| `aura-studio3d` | **Aura Studio 3D** | Build a figure out of blocks |
+| `aura-earth` | **Aura Earth** | A globe to turn and explore |
+| `aura-cinema` | **Aura Cinema** | A screening room with lights to dim |
+| `aura-cyberdeck` | **Aura Cyberdeck** | A wall of moving charts |
 
-- `immersive = true` requests **Full Space** immersion; `immersive = false` (default for `open_app`) binds the world into a **bounded spatial container** panel you can move and resize like any window.
+Blood Hunt, VeinShot, Mechanic VR, BloodMart and Hold My Beer are worlds on bloodxr.com. The app knows their names but doesn't include them, and says so when asked for one.
+
+- `immersive = true` steps inside; `immersive = false` (default for `open_app`) keeps the world in a window.
 - Launching a world that is already open focuses its existing window instead of duplicating it.
 - Worlds are stored as `WindowKind.BLOOD_XR_WORLD` windows; `close_app` closes the world and calls the host's `closeWorld`.
 
-### Controls inside the Blood XR stage
+### Controls on a flat screen
+
+One finger is your right hand: tap or hold to touch what is under it. Two fingers look around, and pinching walks. **Leave** or Back steps out, and the corner button takes you back to the start. A mouse wheel or trackpad works too, and a device with a rotation sensor can look around by being turned.
+
+### Controls inside Aura Stage
 
 | Action | Bare hands / controller |
 | :--- | :--- |
@@ -485,7 +495,7 @@ Backdrops: `passthrough_clear`, `crimson_nebula`, `cyber_deck`, `midnight_cinema
 | “Turn on USB-C passthrough” | `gaming_profile(dpInEnabled=true)` |
 | “Low-latency mode on, crosshair on” | `gaming_profile(lowLatencyMode=true, crosshairHud=true)` |
 | “Lock 120 hertz” | `set_refresh_rate(hz=120)` |
-| “Launch Blood Hunt” / “Launch VeinShot full immersion” | `launch_blood_xr_world(worldId="blood-hunt", immersive=true)` |
+| “Open Aura Pulse” / “Take me to Aura Zen” | `launch_blood_xr_world(worldId="aura-pulse")` / `launch_blood_xr_world(worldId="aura-zen", immersive=true)` |
 | “Make the scene cyber deck with cyan accents” | `mutate_xr_scene(backdrop="cyber_deck", accentColorHex="#38BDF8")` |
 | “Save this workspace as desk gaming” | `save_workspace_snapshot(name="desk gaming")` |
 

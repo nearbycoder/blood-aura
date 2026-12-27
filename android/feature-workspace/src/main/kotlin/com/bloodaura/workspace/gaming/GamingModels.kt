@@ -685,21 +685,21 @@ data class BloodXrQuickGame(
 
 val BLOOD_XR_QUICK_GAMES: List<BloodXrQuickGame> = listOf(
     BloodXrQuickGame(
-        worldId = "blood-hunt",
-        title = "Blood Hunt",
-        tagline = "Visceral 3D hunting arena",
+        worldId = "aura-pulse",
+        title = "Aura Pulse",
+        tagline = "Catch the light as it flies at you",
         accentArgb = 0xFFFF3B5CL,
     ),
     BloodXrQuickGame(
-        worldId = "veinshot",
-        title = "VeinShot",
-        tagline = "120Hz arterial rail shooter",
+        worldId = "aura-beats",
+        title = "Aura Beats",
+        tagline = "Tap pads to build a beat",
         accentArgb = 0xFF38BDF8L,
     ),
     BloodXrQuickGame(
-        worldId = "aura-hub",
-        title = "Aura Hub",
-        tagline = "Spatial portal lobby",
+        worldId = "aura-tabletop",
+        title = "Aura Tabletop",
+        tagline = "A chessboard on the table",
         targetRefreshHz = 90,
         targetFps = 90,
         accentArgb = 0xFFF5B942L,

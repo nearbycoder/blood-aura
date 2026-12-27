@@ -1044,23 +1044,23 @@ class HyperGamingEngineTest {
     fun quickLaunchBloodXr_usesCatalogAndRejectsUnknownWorlds() {
         val h = Harness()
         assertEquals(3, BLOOD_XR_QUICK_GAMES.size)
-        assertEquals(setOf("blood-hunt", "veinshot", "aura-hub"), BLOOD_XR_QUICK_GAMES.map { it.worldId }.toSet())
+        assertEquals(setOf("aura-pulse", "aura-beats", "aura-tabletop"), BLOOD_XR_QUICK_GAMES.map { it.worldId }.toSet())
 
-        val launched = h.engine.quickLaunchBloodXr("veinshot")
+        val launched = h.engine.quickLaunchBloodXr("aura-beats")
         assertNotNull(launched)
         val state = launched!!
-        assertEquals("veinshot", state.activeBloodXrGameId)
+        assertEquals("aura-beats", state.activeBloodXrGameId)
         assertNull(state.activeCloudService)
         assertEquals(ConsoleDeviceProfile.NATIVE_BLOOD_XR, state.consoleProfile)
-        assertEquals("VeinShot", state.activeTargetLabel)
-        assertTrue(state.lastNegotiationSummary.contains("VeinShot"))
+        assertEquals("Aura Beats", state.activeTargetLabel)
+        assertTrue(state.lastNegotiationSummary.contains("Aura Beats"))
         assertTrue(state.lastNegotiationSummary.contains("120 FPS target"))
 
         val request = state.lastQuickLaunch!!
         assertEquals(QuickLaunchKind.BLOOD_XR, request.kind)
-        assertEquals("veinshot", request.id)
-        assertEquals("VeinShot", request.label)
-        assertEquals("veinshot", request.worldId)
+        assertEquals("aura-beats", request.id)
+        assertEquals("Aura Beats", request.label)
+        assertEquals("aura-beats", request.worldId)
         assertTrue(request.immersive)
         assertEquals(1920, request.streamProfile!!.width)
         assertEquals(1200, request.streamProfile!!.height)
@@ -1068,18 +1068,18 @@ class HyperGamingEngineTest {
         assertEquals(3f, request.streamProfile!!.latencyMs, 0.001f)
         assertEquals(listOf(request), h.launches)
 
-        // Case-insensitive catalog lookup; Aura Hub targets 90 Hz.
-        val hub = h.engine.quickLaunchBloodXr("  Aura Hub  ") ?: h.engine.quickLaunchBloodXr("aura-hub")!!
-        assertEquals("aura-hub", hub.activeBloodXrGameId)
-        assertEquals(90, hub.lastQuickLaunch!!.streamProfile!!.refreshHz)
+        // Case-insensitive catalog lookup; Aura Tabletop targets 90 Hz.
+        val chess = h.engine.quickLaunchBloodXr("  Aura Tabletop  ") ?: h.engine.quickLaunchBloodXr("aura-tabletop")!!
+        assertEquals("aura-tabletop", chess.activeBloodXrGameId)
+        assertEquals(90, chess.lastQuickLaunch!!.streamProfile!!.refreshHz)
         assertEquals(2, h.launches.size)
 
         // Cloud launch clears the active Blood XR game and vice versa.
         val cloud = h.engine.quickLaunchCloud(CloudGamingService.STEAM_LINK)
         assertEquals(CloudGamingService.STEAM_LINK, cloud.activeCloudService)
         assertNull(cloud.activeBloodXrGameId)
-        val backToGame = h.engine.quickLaunchBloodXr("blood-hunt")!!
-        assertEquals("blood-hunt", backToGame.activeBloodXrGameId)
+        val backToGame = h.engine.quickLaunchBloodXr("aura-pulse")!!
+        assertEquals("aura-pulse", backToGame.activeBloodXrGameId)
         assertNull(backToGame.activeCloudService)
 
         val before = h.state
@@ -1106,7 +1106,7 @@ class HyperGamingEngineTest {
         assertEquals(summary, launched.lastNegotiationSummary)
         assertEquals(QuickLaunchKind.CLOUD, launched.lastQuickLaunch!!.kind)
 
-        val game = h.engine.quickLaunchBloodXr("blood-hunt")!!
+        val game = h.engine.quickLaunchBloodXr("aura-pulse")!!
         assertEquals(ConsoleDeviceProfile.PS5_1080P_120, game.consoleProfile)
         assertEquals(dpProfile, game.dpInProfile)
         assertEquals(2, h.launches.size)
@@ -1298,8 +1298,8 @@ class HyperGamingEngineTest {
 
         h.engine.dispatch(HyperGamingAction.QuickLaunchCloud(CloudGamingService.MOONLIGHT))
         assertEquals(CloudGamingService.MOONLIGHT, h.state.activeCloudService)
-        h.engine.dispatch(HyperGamingAction.QuickLaunchBloodXr("blood-hunt"))
-        assertEquals("blood-hunt", h.state.activeBloodXrGameId)
+        h.engine.dispatch(HyperGamingAction.QuickLaunchBloodXr("aura-pulse"))
+        assertEquals("aura-pulse", h.state.activeBloodXrGameId)
         val beforeInvalid = h.state
         h.engine.dispatch(HyperGamingAction.QuickLaunchBloodXr("unknown"))
         assertEquals(beforeInvalid, h.state)

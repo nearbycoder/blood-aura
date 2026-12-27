@@ -132,7 +132,8 @@ fun AppLauncher(
 ) {
     var tab by rememberSaveable { mutableStateOf(LauncherTab.APPS) }
     var query by rememberSaveable { mutableStateOf("") }
-    val items = remember(installedApps) { launcherItems(installedApps) }
+    val worlds = LocalWorldViews.current != null
+    val items = remember(installedApps, worlds) { launcherItems(installedApps).filter { worlds || it.tab != LauncherTab.WORLDS } }
     val shown = remember(items, tab, query) { filterLauncher(items, tab, query) }
     val open: (AuraCommand) -> Unit = {
         onCommand(it)
@@ -143,7 +144,7 @@ fun AppLauncher(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("Open something", style = MaterialTheme.typography.headlineSmall, maxLines = 1, modifier = Modifier.semantics { heading() })
             AuraTextField(
-                query, { query = it }, "Search apps, sites and worlds",
+                query, { query = it }, if (worlds) "Search apps, sites and worlds" else "Search apps and sites",
                 modifier = Modifier.weight(1f),
                 icon = AuraIcons.Search,
                 trailing = if (query.isEmpty()) null else ({ AuraIconButton(AuraIcons.Close, "Clear search", { query = "" }) }),
@@ -151,7 +152,7 @@ fun AppLauncher(
             AuraIconButton(AuraIcons.Close, "Close", onDismiss)
         }
         if (query.isBlank()) {
-            AuraSegmented(LauncherTab.entries, tab, { it.label }, { tab = it }, Modifier.fillMaxWidth().padding(top = 16.dp))
+            AuraSegmented(LauncherTab.entries.filter { worlds || it != LauncherTab.WORLDS }, tab, { it.label }, { tab = it }, Modifier.fillMaxWidth().padding(top = 16.dp))
         }
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -214,7 +215,7 @@ private fun WorldCard(item: LauncherItem, onOpen: () -> Unit, onEnter: () -> Uni
                 Text(item.detail, style = MaterialTheme.typography.bodySmall, color = AuraPalette.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (LocalWorldsDrawn.current) AuraIconButton(
+        AuraIconButton(
             AuraIcons.Expand, "Step inside ${item.title}", onEnter,
             Modifier.align(Alignment.BottomEnd).padding(10.dp), tint = AuraPalette.TextPrimary, fill = AuraPalette.High,
         )

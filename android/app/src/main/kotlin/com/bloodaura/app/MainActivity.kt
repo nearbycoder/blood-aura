@@ -25,7 +25,7 @@ import com.bloodaura.voice.VoiceToVoiceOrchestrator
 import com.bloodaura.workspace.ui.AuraSpatialRoot
 import com.bloodaura.workspace.ui.InstalledAppInfo
 import com.bloodaura.workspace.ui.LocalAppIcons
-import com.bloodaura.workspace.ui.LocalWorldsDrawn
+import com.bloodaura.workspace.ui.LocalWorldViews
 import com.bloodaura.workspace.ui.VoicePanel
 import com.bloodaura.workspace.ui.rememberGameControllerName
 import kotlinx.coroutines.CoroutineScope
@@ -61,8 +61,8 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        xrController = XrSessionController(applicationContext, lifecycleScope)
-        xrController.start(lifecycleOwner = this) { frame ->
+        xrController = XrSessionController(this, lifecycleScope)
+        xrController.start { frame ->
             runtime.onHandFrame(frame)
         }
 
@@ -76,8 +76,8 @@ class MainActivity : ComponentActivity() {
             val icons = remember { runtime::appIcon }
             val scope = rememberCoroutineScope()
             val voicePanel = remember { voicePanelFor(scope) }
-            BloodAuraXrShell(useXr = runtime.isXrDevice) {
-                CompositionLocalProvider(LocalAppIcons provides icons, LocalWorldsDrawn provides runtime.bloodXrHost.drawsWorlds) {
+            BloodAuraXrShell {
+                CompositionLocalProvider(LocalAppIcons provides icons, LocalWorldViews provides runtime.bloodXrHost.worldViews) {
                     AuraSpatialRoot(
                         bus = runtime.commandBus,
                         voiceBridge = runtime.voiceBridge,

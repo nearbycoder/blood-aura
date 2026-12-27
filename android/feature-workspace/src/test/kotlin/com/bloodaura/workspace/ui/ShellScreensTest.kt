@@ -21,7 +21,7 @@ class ShellScreensTest : ShellHarness() {
     private fun openThree() = run(
         OpenAppCommand("com.android.chrome", WindowKind.ANDROID_APP),
         OpenAppCommand("https://github.com", WindowKind.WEB_PANEL),
-        LaunchBloodXrWorldCommand("blood-hunt"),
+        LaunchBloodXrWorldCommand("aura-zen"),
         OpenAppCommand("media:cinema", WindowKind.MEDIA_PLAYER),
     )
 
@@ -47,7 +47,7 @@ class ShellScreensTest : ShellHarness() {
         screen("05-play")
     }
 
-    @Test fun world() { openThree(); run(LaunchBloodXrWorldCommand("veinshot")); show(); screen("06-world") }
+    @Test fun world() { openThree(); run(LaunchBloodXrWorldCommand("aura-solar")); show(); screen("06-world") }
 
     @Test fun cable() { run(OpenAppCommand("dp_in", WindowKind.DP_IN_STREAM)); show(); screen("07-cable") }
 
@@ -97,7 +97,7 @@ class ShellScreensTest : ShellHarness() {
     }
 
     @Test @Config(qualifiers = "w880dp-h400dp-xhdpi")
-    fun phoneWorld() { openThree(); run(LaunchBloodXrWorldCommand("veinshot")); show(); screen("44-phone-world") }
+    fun phoneWorld() { openThree(); run(LaunchBloodXrWorldCommand("aura-solar")); show(); screen("44-phone-world") }
 
     @Test @Config(qualifiers = "w880dp-h400dp-xhdpi")
     fun phoneWatch() { openThree(); run(SwitchModeCommand(AuraMode.IMAX_CINEMA)); show(); screen("45-phone-watch") }

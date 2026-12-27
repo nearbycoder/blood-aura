@@ -585,7 +585,7 @@ class SpatialStreamDeckTest {
         assertTrue(event.action is WebhookAction)
         assertEquals("https://webhook.example/aura/squad-ping", event.webhookUrl)
         assertEquals("POST", event.webhookMethod)
-        assertEquals("""{"squad":"alpha","game":"blood-hunt"}""", event.webhookBodyJson)
+        assertEquals("""{"squad":"alpha","game":"aura-pulse"}""", event.webhookBodyJson)
         assertEquals(event, h.callbackEvents.single())
     }
 

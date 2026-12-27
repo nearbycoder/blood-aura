@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.xr.compose.spatial.Subspace
 import androidx.xr.compose.subspace.SpatialPanel
 import androidx.xr.compose.subspace.layout.SubspaceModifier
@@ -16,25 +17,15 @@ import androidx.xr.compose.subspace.layout.resizable
 import androidx.xr.compose.subspace.layout.width
 
 /**
- * Hosts the Blood Aura composable inside a Jetpack Compose for XR spatial panel:
- * a movable, resizable 1280×800 dp additive-optics surface floating in space.
- *
- * When running on a non-XR device (emulator / preview) the same content renders
- * as a full-screen 2D canvas so the workspace remains testable.
+ * Puts the app on a movable, resizable 1280×800 dp panel in space, or straight
+ * into its window when the device can't show spatial panels right now: a phone or
+ * tablet, Android XR's Home Space, or glasses whose XR session didn't start.
+ * `Subspace` draws nothing in those cases, so asking first avoids a blank app.
  */
 @Composable
-fun BloodAuraXrShell(
-    useXr: Boolean,
-    content: @Composable () -> Unit,
-) {
-    if (!useXr) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-        ) {
-            content()
-        }
+fun BloodAuraXrShell(content: @Composable () -> Unit) {
+    if (!LocalSpatialCapabilities.current.isSpatialUiEnabled) {
+        OnBlack(content)
         return
     }
     Subspace {
@@ -45,13 +36,18 @@ fun BloodAuraXrShell(
                 .movable()
                 .resizable(),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black),
-            ) {
-                content()
-            }
+            OnBlack(content)
         }
+    }
+}
+
+@Composable
+private fun OnBlack(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        content()
     }
 }

@@ -182,6 +182,7 @@ class AndroidAuraPlatformActions(private val appContext: Context) : AuraPlatform
     override fun onStateReplaced(state: AuraWorkspaceState) {
         windowSnapshots.clear()
         state.windows.forEach { windowSnapshots[it.id] = it }
+        host.keepOnly(windowSnapshots.keys.toSet())
     }
 
     companion object {

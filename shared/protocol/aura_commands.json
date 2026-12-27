@@ -213,7 +213,7 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "worldId": { "type": "string", "description": "World identifier e.g. 'aura-hub', 'blood-hunt', 'veinshot', 'mechanic-vr', 'bloodmart', 'hold-my-beer'" },
+          "worldId": { "type": "string", "description": "World identifier: 'blood-aura' (main stage), 'aura-solar', 'aura-zen', 'aura-pulse', 'aura-beats', 'aura-synth', 'aura-tabletop' (chess), 'aura-whiteboard', 'aura-studio3d', 'aura-earth', 'aura-cinema' or 'aura-cyberdeck'" },
           "immersive": { "type": "boolean", "description": "True for Full Space immersion, false for bounded Spatial Container" }
         },
         "required": ["worldId"]

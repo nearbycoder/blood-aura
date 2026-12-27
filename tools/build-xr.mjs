@@ -104,12 +104,8 @@ export function buildAndroid() {
     },
   }));
   const sizes = sizeReport('Blood Aura XR Android arm64', library);
-  const jniLibs = join(root, 'android/native-bloodxr/src/main/jniLibs/arm64-v8a');
-  mkdirSync(jniLibs, { recursive: true });
-  const bundled = join(jniLibs, 'libblood_aura_xr.so');
-  cpSync(library, bundled);
-  console.log(`Published ${bundled}`);
-  return { library, bundled, ...sizes };
+  console.log('The app has its own build of every world: see tools/android-worlds.mjs.');
+  return { library, ...sizes };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

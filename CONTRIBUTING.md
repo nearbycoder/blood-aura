@@ -116,13 +116,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -s BloodAura BloodXrHost AuraVoice NeuTts
 ```
 
-> **Clean checkout behavior:** Gated NeuTTS Mini 1 weights and `neutts.aar` are **not** committed (NeuTTS Open License 1.1); the app compiles with a deterministic PCM fallback synthesizer. The Blood XR native library `libblood_aura_xr.so` is a build artifact; without it the Android host serves an embedded fallback scene with the same `bxr.abi` contract. **Never commit** `android/native-neutts/libs/neutts.aar`, `.gguf` model files, `cloned_voices/`, APKs, or `jniLibs/**/*.so` (see `.gitignore`).
+> **Clean checkout behavior:** Gated NeuTTS Mini 1 weights and `neutts.aar` are **not** committed (NeuTTS Open License 1.1); the app compiles with a deterministic PCM fallback synthesizer. **Never commit** `android/native-neutts/libs/neutts.aar`, `.gguf` model files, `cloned_voices/`, or APKs (see `.gitignore`).
 
-Optionally bundle the real Blood XR stage for a device build:
+The app's 3D worlds **are** committed, as `libworld_*.so` in `android/native-bloodxr`, because CI has no Blood compiler. After changing a world under `xr-engine/` or the engine, rebuild them and commit the result with your change; `tests/android-worlds.test.mjs` fails until you do:
 
 ```sh
-export ANDROID_NDK_HOME="$ANDROID_SDK/ndk/28.0.13004108"
-node tools/build-xr.mjs --android      # -> android/native-bloodxr/src/main/jniLibs/arm64-v8a/libblood_aura_xr.so
+export ANDROID_NDK_HOME="$ANDROID_SDK/ndk/28.0.13004108"   # r27 or newer
+node tools/android-worlds.mjs                 # every world, for glasses and the emulator
+node tools/android-worlds.mjs --only aura-zen # or just one
+node tools/android-shaders.mjs                # only after changing vendor/blood-xr/host/gl/shaders.js
+node tools/android-worlds.mjs --desktop /tmp/worlds && node tools/android-world-pictures.mjs /tmp/worlds   # launcher pictures
 ```
 
 ### Test the Blood packages directly
@@ -314,7 +317,7 @@ Rules enforced by `tests/cpp-headers-audit.test.mjs`:
 | `:native-neutts` | Android library + JNI | NeuTTS Mini 1 bridge, Q8_0 manager, fallback synth |
 | `:native-bloodxr` | Android library + JNI | OpenXR/SceneCore host, `bxr.abi` loader, world catalog, hot reload, C++20 headers |
 
-Toolchain (see `android/gradle/libs.versions.toml`): **Kotlin 2.1.20**, **AGP 8.10.1**, **Gradle 8.11.1**, **JDK 21** (modules compile to `jvmTarget = 17`), Android SDK **36** / build-tools **36.0.0**, Compose BOM `2025.04.01`, coroutines `1.10.2`, serialization `1.8.1`, Jetpack XR `1.0.0` / SceneCore `1.1.0-alpha03` / ARCore `1.1.0-alpha03` / Compose XR `1.0.0-alpha04`.
+Toolchain (see `android/gradle/libs.versions.toml`): **Kotlin 2.1.20**, **AGP 8.10.1**, **Gradle 8.11.1**, **JDK 21** (modules compile to `jvmTarget = 17`), Android SDK **36** / build-tools **36.0.0**, Compose BOM `2025.04.01`, coroutines `1.10.2`, serialization `1.8.1`, Jetpack XR `1.0.0` / SceneCore `1.1.0-alpha03` / ARCore `1.1.0-alpha03` / Compose XR `1.1.0-alpha01` (Compose XR must be the release built against that SceneCore and runtime, or the app crashes on XR devices only).
 
 **Kotlin / Android style**
 
@@ -412,7 +415,7 @@ Run `node --test tests/proguard-rules.test.mjs` and `cd android && gradle testDe
 - [ ] Additive-optics rules respected (no opaque backdrops/shadows; comfort-cone layout; accessible contrast); web changes keep the site zero-dependency, PWA precache/service-worker tests green, and Lighthouse 100/100.
 - [ ] Privacy/security: no tokens/keys/weights/keystores/logs; zero hardcoded secrets; no `java.lang.management.*` in Android unit tests; HF token stays call-scoped; camera privacy LED enforced; no new telemetry or undocumented endpoints.
 - [ ] Docs updated ([GESTURES_AND_UX.md](docs/GESTURES_AND_UX.md), [CINEMA_AND_GAMING.md](docs/CINEMA_AND_GAMING.md), [BLOOD_XR_PLUGIN_GUIDE.md](docs/BLOOD_XR_PLUGIN_GUIDE.md), [BLOOD_XR_WORLDS_AND_ENGINE.md](docs/BLOOD_XR_WORLDS_AND_ENGINE.md), [WEB_SHOWCASE_AND_PWA.md](docs/WEB_SHOWCASE_AND_PWA.md), [VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) as applicable) and `CHANGELOG.md` entry added.
-- [ ] Clean-checkout behavior verified: builds/tests still pass without gated NeuTTS weights or `libblood_aura_xr.so` (fallbacks intact).
+- [ ] Clean-checkout behavior verified: builds/tests still pass without gated NeuTTS weights (fallbacks intact).
 
 ---
 

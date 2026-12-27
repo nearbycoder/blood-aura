@@ -713,14 +713,24 @@ class OfflineSpatialNluEngineTest {
     @Test
     fun launchSolarWorld() {
         val cmd = parseAs<LaunchBloodXrWorldCommand>("start solar world")
-        assertEquals("solar", cmd.worldId)
+        assertEquals("aura-solar", cmd.worldId)
     }
 
     @Test
     fun launchCinemaWorldImmersive() {
         val cmd = parseAs<LaunchBloodXrWorldCommand>("enter the cinema world in immersive mode")
-        assertEquals("cinema", cmd.worldId)
+        assertEquals("aura-cinema", cmd.worldId)
         assertTrue(cmd.immersive)
+    }
+
+    @Test
+    fun steppingInsideAWorldSurroundsYouWithIt() {
+        for (said in listOf("step inside aura zen", "step into aura zen", "take me to aura zen")) {
+            val cmd = parseAs<LaunchBloodXrWorldCommand>(said)
+            assertEquals(said, "aura-zen", cmd.worldId)
+            assertTrue(said, cmd.immersive)
+        }
+        assertFalse(parseAs<LaunchBloodXrWorldCommand>("open aura zen").immersive)
     }
 
     @Test

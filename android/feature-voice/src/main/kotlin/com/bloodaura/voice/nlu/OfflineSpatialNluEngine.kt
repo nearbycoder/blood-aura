@@ -602,10 +602,24 @@ private val WORLD_ALIASES: List<WorldAlias> = listOf(
     "stylist" to "stylist-vr",
     "aura pulse" to "aura-pulse",
     "aurapulse" to "aura-pulse",
-    "solar system" to "solar",
-    "solar" to "solar",
-    "cinema world" to "cinema",
-    "cinema" to "cinema",
+    "solar system" to "aura-solar",
+    "solar" to "aura-solar",
+    "cinema world" to "aura-cinema",
+    "cinema" to "aura-cinema",
+    "aura stage" to "blood-aura",
+    "aura studio" to "aura-studio3d",
+    "zen garden" to "aura-zen",
+    "chess" to "aura-tabletop",
+    "aura solar" to "aura-solar",
+    "aura zen" to "aura-zen",
+    "aura beats" to "aura-beats",
+    "aura synth" to "aura-synth",
+    "aura tabletop" to "aura-tabletop",
+    "aura whiteboard" to "aura-whiteboard",
+    "aura studio3d" to "aura-studio3d",
+    "aura earth" to "aura-earth",
+    "aura cinema" to "aura-cinema",
+    "aura cyberdeck" to "aura-cyberdeck",
 ).map { WorldAlias(it.first, it.second) }.sortedByDescending { it.phrase.length }
 
 private fun findWorld(text: String): WorldAlias? {
@@ -1336,7 +1350,7 @@ private fun matchRecenter(t: String): ParsedClause? {
 
 private val LAUNCH_WORLD_VERBS = listOf(
     "launch", "start", "enter", "open", "load", "play", "run", "jump into",
-    "jump in", "teleport to", "teleport", "go to", "begin", "visit",
+    "jump in", "step inside", "step into", "take me to", "take me into", "teleport to", "teleport", "go to", "begin", "visit",
     "lanza", "lanzar", "inicia", "iniciar", "entra", "entrar", "abre", "abrir",
     "juega", "ouvre", "ouvrir", "lance", "lancer", "entre", "entrer", "joue",
     "öffne", "öffnen", "starte", "starten", "betrete", "spiele", "起動", "開いて",
@@ -1367,7 +1381,7 @@ private fun matchLaunchWorld(t: String): ParsedClause? {
         if (hasAnyPhrase(t, listOf("gaming", "game", "cinema", "focus", "party", "command"))) return null
     }
     if (hasAnyPhrase(t, NON_LAUNCH_WORDS) && !hasAnyPhrase(t, STRONG_LAUNCH_VERBS)) return null
-    val immersive = hasAnyPhrase(t, listOf("immersive", "immerive", "immersion", "full immersion", "vr mode", "inmersivo", "immersif", "immersiv", "イマーシブ", "沉浸", "몰입")) &&
+    val immersive = hasAnyPhrase(t, listOf("immersive", "immerive", "immersion", "full immersion", "vr mode", "step inside", "step into", "take me to", "take me into", "inmersivo", "immersif", "immersiv", "イマーシブ", "沉浸", "몰입")) &&
         !hasAnyPhrase(t, listOf("non immersive", "non-immersive", "windowed", "not immersive", "without immersion"))
     return ParsedClause(
         commands = listOf(LaunchBloodXrWorldCommand(worldId = world.worldId, immersive = immersive)),

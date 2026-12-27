@@ -24,6 +24,7 @@ import com.bloodaura.core.protocol.AnchorMode
 import com.bloodaura.core.protocol.AudioEqPreset
 import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
+import com.bloodaura.core.xr.WorldStatus
 import com.bloodaura.core.protocol.OpenAppCommand
 import com.bloodaura.core.protocol.PalmMenuHand
 import com.bloodaura.core.protocol.PuckTouchpadMode
@@ -324,24 +325,105 @@ class ShellBehaviorTest : ShellHarness() {
         rule.onAllNodes(hasTestTag("crosshair")).assertCountEquals(if (crosshair) 0 else 1)
     }
 
-    @Test fun steppingIntoAWorld() {
-        run(LaunchBloodXrWorldCommand("blood-hunt"))
+    @Test fun worldsRunInTheirWindowsAndOnlyTheOneInFrontTakesTouches() {
+        run(LaunchBloodXrWorldCommand("aura-solar"), LaunchBloodXrWorldCommand("aura-zen"))
+        show()
+        rule.waitForIdle()
+        assertEquals(mapOf("aura-solar" to false, "aura-zen" to true), worlds.opened.associate { it.worldId to it.touchable })
+        assertEquals(state.windows.associate { it.worldId to it.id }, worlds.opened.associate { it.worldId to it.windowId })
+        rule.onAllNodes(hasTestTag("world")).assertCountEquals(2)
+        auditControls("world window")
+        tap("Back to the start")
+        assertEquals(listOf("recenter"), worlds.opened.single { it.touchable }.calls)
+    }
+
+    @Test fun steppingIntoAWorldAndBack() {
+        run(LaunchBloodXrWorldCommand("aura-zen"))
         show()
         rule.onNodeWithText("Step inside").performClick()
         rule.waitForIdle()
         assertTrue(state.windows.single().immersive)
+        rule.onNodeWithTag("entered").assertExists()
+        rule.onAllNodes(hasTestTag("dock")).assertCountEquals(0)
+        auditControls("inside a world")
+        rule.onNodeWithText("Touch things with one finger", substring = true).assertExists()
+        shot("14-inside-world")
+
+        val inside = worlds.opened.last()
+        tap("Back to the start"); tap("Look around by turning the device")
+        rule.waitForIdle()
+        assertEquals(listOf("tilt:false", "recenter", "tilt:true"), inside.calls)
+        rule.mainClock.advanceTimeBy(7000)
+        rule.onAllNodes(hasText("Touch things with one finger", substring = true)).assertCountEquals(0)
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertFalse(state.windows.single().immersive)
+        rule.onNodeWithTag("dock").assertExists()
+        rule.onNodeWithText("Step inside").assertExists()
     }
 
-    @Test fun worldsAreNotOfferedAsRoomsWhenTheyCannotBeDrawn() {
-        run(LaunchBloodXrWorldCommand("blood-hunt"))
-        show(worldsDrawn = false)
-        rule.onAllNodes(hasText("Step inside")).assertCountEquals(0)
+    @Test fun aWorldAroundThePersonLeavesItsWindowWithAWayOut() {
+        run(LaunchBloodXrWorldCommand("aura-zen", immersive = true))
+        worlds.surrounding.value = state.windows.single().id
+        show()
+        rule.onAllNodes(hasTestTag("entered")).assertCountEquals(0)
+        rule.onAllNodes(hasTestTag("world")).assertCountEquals(0)
+        rule.onNodeWithText("You’re inside Aura Zen").assertExists()
+        shot("14-around")
+        // It couldn't stay on the glasses, so the screen takes over.
+        worlds.surrounding.value = null
+        rule.waitForIdle()
+        rule.onNodeWithTag("entered").assertExists()
+        worlds.surrounding.value = state.windows.single().id
+        rule.waitForIdle()
+        rule.onNodeWithText("Leave").performClick(); rule.waitForIdle()
+        assertFalse(state.windows.single().immersive)
+    }
+
+    @Test fun particlesAreOfferedOnlyWhereThereAreSome() {
+        run(LaunchBloodXrWorldCommand("aura-hub"))
+        show()
+        val before = state.xrScene.ambientParticles
+        rule.onNodeWithText("Particles").performClick(); rule.waitForIdle()
+        assertEquals(!before, state.xrScene.ambientParticles)
+        run(LaunchBloodXrWorldCommand("aura-earth"))
+        rule.waitForIdle()
         rule.onAllNodes(hasText("Particles")).assertCountEquals(0)
-        rule.onNodeWithText("Showing it in 3D isn’t ready", substring = true).assertExists()
-        shot("14-world-preview")
+    }
+
+    @Test fun aWorldThatStoppedCanBeStartedAgain() {
+        run(LaunchBloodXrWorldCommand("aura-beats"))
+        show()
+        val world = worlds.opened.single()
+        world.status.value = WorldStatus.STARTING
+        rule.waitForIdle()
+        rule.onAllNodes(hasText("stopped working", substring = true)).assertCountEquals(0)
+        world.status.value = WorldStatus.FAILED
+        rule.waitForIdle()
+        rule.onNodeWithText("Aura Beats stopped working").assertExists()
+        shot("14-world-stopped")
+        rule.onNodeWithText("Start again").performClick()
+        assertEquals(listOf("restart"), world.calls)
+    }
+
+    @Test fun aWorldTheAppDoesNotHaveSaysSo() {
+        run(LaunchBloodXrWorldCommand("blood-hunt", immersive = true))
+        show()
+        rule.onNodeWithText("Blood Hunt isn’t part of this app").assertExists()
+        rule.onAllNodes(hasText("Step inside")).assertCountEquals(0)
+        rule.onAllNodes(hasTestTag("entered")).assertCountEquals(0)
+        assertTrue(worlds.opened.isEmpty())
+        shot("14-world-absent")
+    }
+
+    @Test fun worldsAreNotOfferedWhereTheyCannotBeShown() {
+        run(LaunchBloodXrWorldCommand("aura-zen"))
+        show(worlds = null)
+        rule.onNodeWithText("This device can’t show 3D worlds").assertExists()
+        rule.onAllNodes(hasText("Step inside")).assertCountEquals(0)
         tap("Apps")
-        rule.onNode(hasText("Worlds").and(isSelectable())).performClick()
-        rule.onAllNodes(hasContentDescription("Step inside", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasText("Worlds").and(isSelectable())).assertCountEquals(0)
     }
 
     @Test fun exitAsksTheApp() {

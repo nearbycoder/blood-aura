@@ -184,7 +184,7 @@ class WorkspaceTemplateLibraryTest {
 
         val creator = lib.templateById("bloodxr_creator")!!
         assertEquals(WorkspaceLayout.CAROUSEL_RING, creator.layout)
-        assertEquals("aura-hub", creator.windows.first().target)
+        assertEquals("blood-aura", creator.windows.first().target)
         assertEquals(WindowKind.BLOOD_XR_WORLD, creator.windows.first().kind)
     }
 
@@ -243,7 +243,7 @@ class WorkspaceTemplateLibraryTest {
         assertEquals(lib.allTemplates().size, lib.search(category = "all").size)
         assertEquals(lib.allTemplates().size, lib.search(category = "*").size)
         assertEquals(listOf("travel_cinema_pod"), lib.filter(query = "offline", category = "travel").map { it.id })
-        assertEquals(listOf("retro_arcade"), lib.searchInCategory("gaming", "hold my beer").map { it.id })
+        assertEquals(listOf("retro_arcade"), lib.searchInCategory("gaming", "aura beats").map { it.id })
         assertTrue(lib.search("blood_xr_world", "finance").isEmpty())
     }
 

@@ -386,7 +386,7 @@ object NeuVoiceCatalog {
     fun labelFor(id: String): String = BUILT_IN.firstOrNull { it.id == id }?.label ?: id.replaceFirstChar { it.uppercase() }
 }
 
-/** The six launchable Blood XR worlds referenced by the protocol. */
+/** The Blood XR worlds people can open by name. */
 object BloodXrCatalog {
     data class World(
         val id: String,
@@ -396,8 +396,24 @@ object BloodXrCatalog {
         val accentHex: String,
     )
 
+    /** The worlds that come with the app. */
     val WORLDS: List<World> = listOf(
-        World("aura-hub", "Aura Hub", "Orbital control deck & app carousel", "hub", "#FF3B5C"),
+        World("blood-aura", "Aura Stage", "Panels around a glowing orb", "stage", "#FF3B5C"),
+        World("aura-solar", "Aura Solar", "The planets circling the sun", "learn", "#F5B942"),
+        World("aura-zen", "Aura Zen", "A quiet sand garden with a pond", "calm", "#FF8FB1"),
+        World("aura-pulse", "Aura Pulse", "Catch the light as it flies at you", "game", "#7C9CFF"),
+        World("aura-beats", "Aura Beats", "Tap pads to build a beat", "music", "#A78BFA"),
+        World("aura-synth", "Aura Synth", "Patch glowing modules together", "music", "#5EEAD4"),
+        World("aura-tabletop", "Aura Tabletop", "A chessboard on the table", "game", "#38BDF8"),
+        World("aura-whiteboard", "Aura Whiteboard", "Draw with light in the air", "create", "#67E8F9"),
+        World("aura-studio3d", "Aura Studio 3D", "Build a figure out of blocks", "create", "#60A5FA"),
+        World("aura-earth", "Aura Earth", "A globe to turn and explore", "learn", "#38BDF8"),
+        World("aura-cinema", "Aura Cinema", "A screening room with lights to dim", "watch", "#E7D9B0"),
+        World("aura-cyberdeck", "Aura Cyberdeck", "A wall of moving charts", "work", "#FF5C8A"),
+    )
+
+    /** Worlds people ask for by name that don't come with the app. */
+    val ELSEWHERE: List<World> = listOf(
         World("blood-hunt", "Blood Hunt", "Immortal 3D hunting arena", "game", "#E11D48"),
         World("veinshot", "VeinShot", "Precision spatial target range", "game", "#38BDF8"),
         World("mechanic-vr", "Mechanic VR", "Engine teardown & repair sim", "sim", "#F5B942"),
@@ -405,9 +421,25 @@ object BloodXrCatalog {
         World("hold-my-beer", "Hold My Beer", "Physics party chaos", "party", "#A78BFA"),
     )
 
-    fun byId(id: String): World? = WORLDS.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
+    /** An older name of the main stage, which commands and saved workspaces still use. */
+    private val HUB = World("aura-hub", "Aura Hub", "Panels around a glowing orb", "stage", "#FF3B5C")
+
+    fun byId(id: String): World? = (WORLDS + ELSEWHERE + HUB).firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
 
     fun isWorld(id: String): Boolean = byId(id) != null
+
+    /** The id meant by what someone said or typed: "Aura Solar", "solar" and "aura-solar" are the same. */
+    fun idFor(name: String): String {
+        val key = name.trim().lowercase()
+        val dashed = key.replace(' ', '-')
+        val known = WORLDS + ELSEWHERE + HUB
+        return known.firstOrNull { it.id == dashed || it.title.lowercase() == key }?.id
+            ?: known.firstOrNull { it.id == "aura-$dashed" }?.id
+            ?: key
+    }
+
+    /** The world of this app that [id] means, or null when it doesn't have it. */
+    fun included(id: String): World? = byId(id)?.let { if (it === HUB) WORLDS.first() else it }?.takeIf { it in WORLDS }
 
     fun titleFor(id: String): String = byId(id)?.title ?: id.split('-', '_').joinToString(" ") { part ->
         part.replaceFirstChar { it.uppercase() }

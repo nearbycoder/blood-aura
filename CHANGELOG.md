@@ -11,6 +11,8 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 ### Added
 - **`:core-ui`**, a design system module every screen is built from: one theme, one typeface (Archivo, SIL Open Font License), 50+ icons, and controls sized for a pinch ray.
 - **Settings**, with pages for display, sound, your space, look, hands and puck, and voice and account. Signing in to OpenAI, choosing or cloning a voice and saved spaces can now be reached from the app.
+- **The 3D worlds run in the app.** All twelve are built as native libraries (`tools/android-worlds.mjs`) and drawn by a C++ OpenGL ES 3 port of the engine's own renderer, live in a window or full screen. One finger touches, two look around and pinch to walk. The launcher shows a picture of each world.
+- **Stepping inside surrounds you on OpenXR devices**: both eyes, head, hands and controllers, see-through on glasses that blend. Tested against a simulated headset, not yet on real glasses. World sounds are not played yet.
 - UI tests that draw every screen on the JVM, check each control's size, label and visibility, and drive the shell against the real dispatcher.
 
 ### Changed
@@ -19,7 +21,10 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 
 ### Fixed
 - The last open window could not be parked; it came straight back.
-- World windows no longer offer “Step inside”, backdrops or particles while the app has no renderer for them; they say so instead. `BloodXrHost.drawsWorlds` turns the controls back on.
+- **The app crashed at launch on Android XR devices**: its Compose for XR didn't match its XR runtime. It is now `1.1.0-alpha01`, and the app opens in Full Space, where its panel can show.
+- An XR device that can't show panels right now gets the app in an ordinary window instead of nothing.
+- The app and Compose for XR share one XR session; the app's own used to have no scene.
+- The world list, voice commands, macros and templates only name worlds the app has.
 - Asking to enter a world that is already open now updates its `immersive` state.
 - The palm menu gesture and wrist-flick parking now show up on screen.
 - The crosshair switch draws a crosshair.

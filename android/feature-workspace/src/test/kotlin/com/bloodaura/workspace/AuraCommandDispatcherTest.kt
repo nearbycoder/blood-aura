@@ -1164,7 +1164,7 @@ class AuraCommandDispatcherTest {
             listOf("panoramic_arc", "cinema_hero", "tiered_wall", "carousel_ring", "gaming_cockpit", "stacked_focus"),
             AuraCommandCatalog.LAYOUTS.map { it.wire },
         )
-        assertEquals(6, com.bloodaura.core.protocol.BloodXrCatalog.WORLDS.size)
+        assertEquals(12, com.bloodaura.core.protocol.BloodXrCatalog.WORLDS.size)
         assertTrue(WebAppCatalog.ENTRIES.any { it.label == "YouTube" })
         assertEquals("Aura Hub", com.bloodaura.core.protocol.BloodXrCatalog.titleFor("aura-hub"))
         assertEquals("Hold My Beer", com.bloodaura.core.protocol.BloodXrCatalog.titleFor("hold-my-beer"))

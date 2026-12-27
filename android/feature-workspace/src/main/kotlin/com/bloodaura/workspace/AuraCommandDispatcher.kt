@@ -1063,7 +1063,7 @@ class AuraCommandDispatcher(
     }
 
     private fun normalizeWorldId(raw: String): String =
-        raw.trim().removePrefix("bloodxr:").trim().trim('/').lowercase()
+        BloodXrCatalog.idFor(raw.trim().removePrefix("bloodxr:").trim().trim('/'))
 
     private fun resolveWebUrl(target: String): String {
         if (target.startsWith("http://", true) || target.startsWith("https://", true)) return target

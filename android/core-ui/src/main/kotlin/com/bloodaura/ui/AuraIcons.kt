@@ -63,6 +63,8 @@ object AuraIcons {
     val Gauge by icon("M4.5 17.5a9 9 0 1 1 15 0", "M12 13.5l4-4.5", fill = circle(12f, 13.5f, 1.6f))
     val Bolt by icon("M13 3L5 13.5h6L10 21l9-11h-6.5z")
     val Expand by icon("M4 9.5V4h5.5M20 14.5V20h-5.5M4 4l6 6M20 20l-6-6")
+    val Collapse by icon("M10 4.5V10H4.5M14 19.5V14h5.5M10 10L4 4M14 14l6 6")
+    val Tilt by icon(rect(7.5f, 5f, 9f, 14f, 2f), "M4.5 9a10 10 0 0 0 0 6M19.5 9a10 10 0 0 1 0 6")
     val Stage by icon("M3 6c6 2 12 2 18 0v12c-6-2-12-2-18 0z")
     val Speaker by icon(rect(6f, 3f, 12f, 18f, 2.5f), circle(12f, 14f, 3.5f), "M12 7h.01")
     val Clock by icon(circle(12f, 12f, 8.5f), "M12 7v5l3.5 2")

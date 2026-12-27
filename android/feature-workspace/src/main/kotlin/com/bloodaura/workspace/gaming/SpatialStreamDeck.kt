@@ -927,7 +927,7 @@ private fun gamerCockpitPage(): StreamDeckPage {
                 action = WebhookAction(
                     url = "https://webhook.example/aura/squad-ping",
                     method = "POST",
-                    bodyJson = """{"squad":"alpha","game":"blood-hunt"}""",
+                    bodyJson = """{"squad":"alpha","game":"aura-pulse"}""",
                 ),
                 cooldownMs = 1_500L,
             ),
@@ -1267,10 +1267,10 @@ private fun auraQuickOsPage(): StreamDeckPage = StreamDeckPage(
         ),
         StreamDeckKey(
             slotIndex = 11,
-            label = "Launch Blood Hunt",
+            label = "Launch Aura Pulse",
             iconGlyph = "🩸",
             accentHex = StreamDeckColors.CRIMSON,
-            action = aura(LaunchBloodXrWorldCommand(worldId = "blood-hunt", immersive = true)),
+            action = aura(LaunchBloodXrWorldCommand(worldId = "aura-pulse", immersive = true)),
             cooldownMs = 1_200L,
         ),
         StreamDeckKey(

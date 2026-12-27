@@ -1,6 +1,7 @@
 package com.bloodaura.core.xr
 
 import android.content.Context
+import android.view.View
 import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.AuraVoiceSettings
 import com.bloodaura.core.protocol.AuraWorkspaceState
@@ -58,8 +59,8 @@ interface BloodXrHost {
     /** World id currently mounted in the native surface, if any. */
     val mountedWorldId: StateFlow<String?>
 
-    /** True once this host puts the world's frames on a display. Tracking which world is active is not enough. */
-    val drawsWorlds: Boolean get() = false
+    /** Shows worlds on screen, or null when this host can only keep track of which one is active. */
+    val worldViews: WorldViews? get() = null
 
     fun launchWorld(worldId: String, immersive: Boolean, windowId: String)
 
@@ -69,7 +70,41 @@ interface BloodXrHost {
 
     fun recenter(includePinned: Boolean)
 
+    /** Ends every world whose window is not among [windowIds], after the whole workspace was replaced. */
+    fun keepOnly(windowIds: Set<String>) {}
+
     fun release()
+}
+
+enum class WorldStatus { STARTING, RUNNING, FAILED }
+
+/** A running world as something to put on screen. Two views of one window show the same world, one at a time. */
+interface WorldView {
+    val view: View
+    val status: StateFlow<WorldStatus>
+
+    /** Back to where the person started. */
+    fun recenter()
+
+    /** Starts the world again after it failed. */
+    fun restart()
+
+    /** Whether this device can feel being turned. */
+    val canFollowTilt: Boolean
+
+    /** Whether turning the device turns the head. */
+    fun followTilt(on: Boolean)
+}
+
+interface WorldViews {
+    /** The window whose world is around the person on their glasses, if any. Nothing else can show it meanwhile. */
+    val surrounding: StateFlow<String?>
+
+    /** Whether this app has the world at all. */
+    fun canShow(worldId: String): Boolean
+
+    /** The world lives until its window is closed, however many views come and go. */
+    fun open(context: Context, worldId: String, windowId: String, touchable: Boolean): WorldView
 }
 
 object NoOpBloodXrHost : BloodXrHost {

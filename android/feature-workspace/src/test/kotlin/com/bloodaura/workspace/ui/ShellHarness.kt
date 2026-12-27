@@ -1,7 +1,9 @@
 package com.bloodaura.workspace.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
@@ -13,8 +15,12 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.bloodaura.core.protocol.AuraCommand
+import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.voice.AuraVoiceBridge
 import com.bloodaura.core.voice.VoiceTelemetry
+import com.bloodaura.core.xr.WorldStatus
+import com.bloodaura.core.xr.WorldView
+import com.bloodaura.core.xr.WorldViews
 import com.bloodaura.workspace.AuraCommandDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -36,6 +42,25 @@ class ScriptedVoice(initial: VoiceTelemetry = VoiceTelemetry(authConnected = tru
     override suspend fun submitTextPrompt(text: String) { calls += "say:$text" }
     override fun launchOpenAiLogin() { calls += "login" }
     override suspend fun setVoicePersona(voiceId: String, language: String, rate: Float) { calls += "voice:$voiceId" }
+}
+
+/** Stands in for the renderer, which needs a GPU: says what it was asked for and lets a test decide what happens. */
+class StillWorlds : WorldViews {
+    class Still(context: Context, val worldId: String, val windowId: String, val touchable: Boolean) : WorldView {
+        override val view = View(context).apply { setBackgroundColor(android.graphics.Color.rgb(20, 60, 90)) }
+        override val status = MutableStateFlow(WorldStatus.RUNNING)
+        override val canFollowTilt = true
+        val calls = mutableListOf<String>()
+        override fun recenter() { calls += "recenter" }
+        override fun restart() { calls += "restart" }
+        override fun followTilt(on: Boolean) { calls += "tilt:$on" }
+    }
+
+    val opened = mutableListOf<Still>()
+    override val surrounding = MutableStateFlow<String?>(null)
+    override fun canShow(worldId: String) = BloodXrCatalog.included(worldId) != null
+    override fun open(context: Context, worldId: String, windowId: String, touchable: Boolean) =
+        Still(context, worldId, windowId, touchable).also { opened += it }
 }
 
 /** Draws the real UI on the JVM. Screens land in `build/ui-shots` for a person to look at. */
@@ -103,6 +128,7 @@ abstract class UiHarness {
 
 abstract class ShellHarness : UiHarness() {
     val bus = AuraCommandDispatcher()
+    val worlds = StillWorlds()
 
     fun run(vararg commands: AuraCommand) = runBlocking {
         commands.forEach { assertTrue(it.name, bus.dispatch(it).success) }
@@ -113,10 +139,10 @@ abstract class ShellHarness : UiHarness() {
         palm: kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.emptyFlow(),
         controller: String? = null,
         voicePanel: VoicePanel? = null,
-        worldsDrawn: Boolean = true,
+        worlds: WorldViews? = this.worlds,
         onExit: () -> Unit = {},
     ) = rule.setContent {
-        CompositionLocalProvider(LocalWorldsDrawn provides worldsDrawn) { AuraSpatialRoot(bus, voiceBridge = voice, palmMenu = palm, controllerName = controller, voicePanel = voicePanel, onExit = onExit) }
+        CompositionLocalProvider(LocalWorldViews provides worlds) { AuraSpatialRoot(bus, voiceBridge = voice, palmMenu = palm, controllerName = controller, voicePanel = voicePanel, onExit = onExit) }
     }
 
     val state get() = bus.state.value

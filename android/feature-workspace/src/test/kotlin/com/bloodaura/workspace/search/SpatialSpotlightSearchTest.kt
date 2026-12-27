@@ -32,13 +32,13 @@ class SpatialSpotlightSearchTest {
     }
 
     @Test
-    fun acronym_bh_ranksBloodHuntFirst() {
-        val results = search.search("bh")
+    fun acronym_az_ranksAuraZenFirst() {
+        val results = search.search("az")
         assertTrue(results.isNotEmpty())
         val top = results.first()
-        assertEquals("Blood Hunt", top.entry.title)
+        assertEquals("Aura Zen", top.entry.title)
         assertEquals(SpotlightCategory.BLOOD_XR_WORLD, top.entry.category)
-        assertEquals(listOf(0, 6), top.matchedIndices)
+        assertEquals(listOf(0, 5), top.matchedIndices)
     }
 
     @Test
@@ -95,7 +95,7 @@ class SpatialSpotlightSearchTest {
 
     @Test
     fun matchedIndices_areValidSortedTitleOffsets() {
-        val queries = listOf("yt", "bh", "ic", "spfy", "docs", "g", "imax", "party")
+        val queries = listOf("yt", "az", "ic", "spfy", "docs", "g", "imax", "party")
         for (query in queries) {
             for (match in search.search(query, limit = 15)) {
                 val indices = match.matchedIndices
@@ -126,10 +126,10 @@ class SpatialSpotlightSearchTest {
         assertTrue(web.all { it.entry.category == SpotlightCategory.WEB_URL })
         assertEquals("YouTube", web.first().entry.title)
 
-        val worlds = search.search("blood", SpotlightCategory.BLOOD_XR_WORLD)
+        val worlds = search.search("synth", SpotlightCategory.BLOOD_XR_WORLD)
         assertTrue(worlds.isNotEmpty())
         assertTrue(worlds.all { it.entry.category == SpotlightCategory.BLOOD_XR_WORLD })
-        assertEquals("Blood Hunt", worlds.first().entry.title)
+        assertEquals("Aura Synth", worlds.first().entry.title)
 
         val modes = search.search("blood", SpotlightCategory.MODE)
         assertFalse(modes.any { it.entry.category == SpotlightCategory.BLOOD_XR_WORLD })
@@ -144,7 +144,7 @@ class SpatialSpotlightSearchTest {
         assertEquals("All", all.label)
         assertTrue(all.selected)
         assertEquals(SpotlightCategory.entries.size, pills.count { it.category != null })
-        assertEquals(48, all.count)
+        assertEquals(54, all.count)
         assertEquals(all.count, pills.filter { it.category != null }.sumOf { it.count })
 
         val ytPills = search.categoryFilterPills(query = "yt", selected = SpotlightCategory.WEB_URL)
@@ -158,7 +158,8 @@ class SpatialSpotlightSearchTest {
         // "yt" matches only the YouTube web app plus two Android apps.
         assertEquals(2, appPill.count)
         assertEquals(1, webPill.count)
-        assertEquals(0, ytPills.first { it.category == SpotlightCategory.BLOOD_XR_WORLD }.count)
+        // Aura S-y-n-t-h, letter by letter.
+        assertEquals(1, ytPills.first { it.category == SpotlightCategory.BLOOD_XR_WORLD }.count)
     }
 
     // ── Direct URL detection ─────────────────────────────────────────────────
@@ -320,7 +321,7 @@ class SpatialSpotlightSearchTest {
         assertTrue(promoted.first().matchedIndices.isEmpty())
 
         val catalogBlank = search.search("", limit = 100)
-        assertEquals(48, catalogBlank.size)
+        assertEquals(54, catalogBlank.size)
         assertEquals(
             SpotlightCategory.entries.toSet() - SpotlightCategory.OPEN_WINDOW,
             catalogBlank.map { it.entry.category }.toSet(),
@@ -334,9 +335,9 @@ class SpatialSpotlightSearchTest {
 
     @Test
     fun suggestedCommands_matchEachEntryCategory() {
-        val world = search.search("blood hunt", SpotlightCategory.BLOOD_XR_WORLD).first()
+        val world = search.search("aura solar", SpotlightCategory.BLOOD_XR_WORLD).first()
         val launch = world.suggestedCommand as LaunchBloodXrWorldCommand
-        assertEquals("blood-hunt", launch.worldId)
+        assertEquals("aura-solar", launch.worldId)
 
         val template = search.search("IMAX Movie Night", SpotlightCategory.TEMPLATE).first()
         val load = template.suggestedCommand as LoadWorkspaceSnapshotCommand
@@ -377,7 +378,7 @@ class SpatialSpotlightSearchTest {
         assertEquals("win-42", focus.windowId)
         // The newly spliced window should also be found by its window id.
         assertTrue(engine.search("win-42", SpotlightCategory.OPEN_WINDOW).any { it.entry.id == "window:win-42" })
-        assertEquals(49, engine.search("", limit = 200).size)
+        assertEquals(55, engine.search("", limit = 200).size)
     }
 
     @Test
@@ -387,9 +388,9 @@ class SpatialSpotlightSearchTest {
         assertEquals("Spatial Party Mix", byKeyword.first().entry.title)
         assertTrue(byKeyword.first().matchedIndices.isEmpty())
 
-        val bySubtitle = search.search("orbital", SpotlightCategory.BLOOD_XR_WORLD)
+        val bySubtitle = search.search("chessboard", SpotlightCategory.BLOOD_XR_WORLD)
         assertTrue(bySubtitle.isNotEmpty())
-        assertEquals("Aura Hub", bySubtitle.first().entry.title)
+        assertEquals("Aura Tabletop", bySubtitle.first().entry.title)
     }
 
     @Test

@@ -14,7 +14,6 @@
 # Bridge, companion/static native entry points and host contract.
 -keep class com.bloodaura.bloodxr.BloodXrEngineBridge { *; }
 -keep class com.bloodaura.bloodxr.BloodXrEngineBridge$* { *; }
--keep class com.bloodaura.bloodxr.BloodXrEngineHost { *; }
 
 # Built-in world descriptors consumed by the host/supervisor.
 -keep class com.bloodaura.bloodxr.BloodXrWorldCatalog { *; }

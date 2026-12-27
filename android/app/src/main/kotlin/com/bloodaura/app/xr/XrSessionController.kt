@@ -1,8 +1,7 @@
 package com.bloodaura.app.xr
 
-import android.content.Context
 import android.util.Log
-import androidx.lifecycle.LifecycleOwner
+import androidx.activity.ComponentActivity
 import androidx.xr.arcore.Hand
 import androidx.xr.arcore.TrackingState
 import androidx.xr.runtime.Config
@@ -24,7 +23,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Owns the Jetpack XR runtime [Session] used by Blood Aura:
- *  - creates the session off the main thread
+ *  - creates the session for the activity, which is the same one Compose for XR
+ *    uses; any other context would get a second session with no scene
  *  - enables [HandTrackingMode.BOTH] for the corner SLAM/hand cameras
  *  - touches the SceneCore scene graph (`session.scene`)
  *  - streams ARCore for Jetpack XR's 26-joint hand state into the pure
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * spatial pose frame uses +Z forward, so joint z is negated.
  */
 class XrSessionController(
-    private val context: Context,
+    private val activity: ComponentActivity,
     private val scope: CoroutineScope,
 ) {
     @Volatile
@@ -48,19 +48,13 @@ class XrSessionController(
     private var handTrackingJob: Job? = null
     private var started = false
 
-    fun start(
-        lifecycleOwner: LifecycleOwner?,
-        onFrame: (HandFrame) -> Unit,
-    ) {
+    fun start(onFrame: (HandFrame) -> Unit) {
         if (started) return
         started = true
         scope.launch {
-            val result = runCatching {
-                Session.create(
-                    context = context,
-                    lifecycleOwner = lifecycleOwner ?: (context as LifecycleOwner),
-                )
-            }.getOrNull()
+            val result = runCatching { Session.create(context = activity) }
+                .onFailure { Log.w(TAG, "Creating the XR session failed", it) }
+                .getOrNull()
             when (result) {
                 is SessionCreateSuccess -> {
                     val created = result.session
@@ -72,9 +66,7 @@ class XrSessionController(
                     startHandTracking(created, onFrame)
                 }
                 null -> {
-                    val msg = "Jetpack XR session creation failed"
-                    lastError = msg
-                    Log.w(TAG, msg)
+                    lastError = "Jetpack XR session creation failed"
                 }
                 else -> {
                     lastError = result.toString()

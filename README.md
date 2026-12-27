@@ -55,7 +55,7 @@
   - Sign in directly with your **OpenAI ChatGPT Subscription** via RFC 7636 OAuth 2.0 PKCE (`auth.openai.com`, Android Keystore-encrypted token vault) — or optional BYO API key.
   - Speaks back locally on-device using **[Neuphonic NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1)** (`~80 MB` Q8_0 GGUF, `~47 ms` median TTFA on ARM64 CPU, 24 kHz mono PCM streaming, **22 stock voices across 9 languages**, **5–8 s on-device voice cloning**, and **word-synced spatial HUD captions**).
   - Full-duplex streaming + `<10 ms` voice barge-in wired to **24 spatial tool commands** ([aura_commands.json](shared/protocol/aura_commands.json)) that control every aspect of the OS, with a **100% offline 24-command spatial NLU fallback**, on-device **Whisper / Sherpa-ONNX STT**, and **Bose open-ear NLMS echo cancellation**.
-- **Powered by [Blood XR](https://bloodxr.com/):** Real **Blood 0.0.22** 3D spatial engine (`xr-engine/`) compiling from a single codebase to both 12 portable `bxr.abi` v1 WebAssembly worlds (running live in our GitHub Pages arcade!) and a native `android-arm64` OpenXR/Vulkan/JNI library (`android/native-bloodxr`).
+- **Powered by [Blood XR](https://bloodxr.com/):** Real **Blood 0.0.22** 3D spatial engine (`xr-engine/`) compiling from a single codebase to both 12 portable `bxr.abi` v1 WebAssembly worlds (running live in our GitHub Pages arcade!) and native libraries the Android app runs and draws itself, in a window, full screen or in stereo through OpenXR (`android/native-bloodxr`).
 
 ---
 
@@ -102,7 +102,7 @@ Read the complete hardware breakdown in [docs/SPECS_XREAL_AURA.md](docs/SPECS_XR
 | **`:feature-openai`** | OpenAI ChatGPT Subscription **OAuth 2.0 PKCE** login (RFC 7636 S256, Custom Tabs + loopback callback, Android Keystore token vault) and streaming Responses API client with all 24 spatial tool definitions. |
 | **`:feature-voice`** | Full-duplex voice-to-voice orchestrator, sentence-streaming barge-in, Voice Orb & word-synced spatial HUD captions, on-device Whisper / Sherpa-ONNX STT, 100% offline 24-command NLU. |
 | **`:native-neutts`** | Real **NeuTTS Mini 1** C++/JNI bridge (`neutts.h`), Q8_0 GGUF model manager, 24 kHz low-latency `AudioTrack` streaming, phrase cache, 22 stock voices / 9 languages, 5–8 s voice cloning. |
-| **`:native-bloodxr`** | Native ARM64 OpenXR/Vulkan/JNI Blood XR host and 12-world Blood XR catalog with lifecycle supervision, hot reload, and `bxr.abi` v1 validation. |
+| **`:native-bloodxr`** | Runs and draws the 12 Blood XR worlds in the app: native libraries, an OpenGL ES 3 renderer, touch controls and OpenXR stereo, plus the catalog, hot reload and `bxr.abi` v1 validation. |
 | **`:app`** | Android XR app shell, MainActivity, Jetpack XR Subspace/SpatialPanel wiring, OAuth callback handling, and release R8/ProGuard configuration. |
 
 ### Local Voice + Subscription AI Stack
@@ -167,7 +167,7 @@ blood-aura/
 │   ├── feature-openai/       # OpenAI ChatGPT Subscription OAuth 2.0 PKCE + 24-tool streaming Responses client
 │   ├── feature-voice/        # Full-duplex voice-to-voice orchestrator, barge-in, Whisper STT, offline NLU, Voice Orb
 │   ├── native-neutts/        # Real NeuTTS Mini 1 C++/JNI bridge (neutts.h), 24 kHz AudioTrack, 5–8 s voice cloning
-│   └── native-bloodxr/       # Native ARM64 OpenXR/Vulkan/JNI Blood XR host + 12-world Blood XR catalog
+│   └── native-bloodxr/       # Runs and draws the 12 Blood XR worlds (OpenGL ES 3, OpenXR)
 ├── xr-engine/                # Real Blood 0.0.22 3D spatial OS worlds (compiles to WASM + android-arm64)
 ├── vendor/blood-xr/          # Vendored Blood XR engine (https://bloodxr.com)
 ├── shared/protocol/          # Canonical aura_commands.json (5 modes, 24 spatial tools)

@@ -1,0 +1,88 @@
+{
+  "worlds": {
+    "blood-aura": {
+      "source": "310b5bd86bbe7f39680ddd7f928e0ed35fe9eae54cf3a4951b12d9421c44c2b8",
+      "libraries": {
+        "arm64-v8a": "a9078305c5461535f1922442ad72c9a0d148a95a353f03adf291ffc9496f5174",
+        "x86_64": "94866fb65fa18ced17de357c64a63e23b2d886a232034acdfdbe5e26c96fee68"
+      }
+    },
+    "aura-pulse": {
+      "source": "a549ccf8443f6fbcfad93931cfac7eb0033da449ce65ec744ead9b02e34c3015",
+      "libraries": {
+        "arm64-v8a": "b95445ad52526d9bcc1ec4373f7141721179a8185106faaf6e8f000073369323",
+        "x86_64": "5b39ea553801703849f49091fe44049ae344ec211f175284b326cf804c9b5fd8"
+      }
+    },
+    "aura-cinema": {
+      "source": "3c90c8a6fd215a1db4b3be0c8da8a2f6e83b545daf7efa6e6e71e49196ee0ec9",
+      "libraries": {
+        "arm64-v8a": "cd0c76f595efe43803d985f317d5447e22744964ab587d241034d5c874c53059",
+        "x86_64": "81ca751e58a6a1f6dd17fdee3792dae9fa8154cae64f3a9049141b8b137f946b"
+      }
+    },
+    "aura-zen": {
+      "source": "2ad2972e4aab6275bcfc849edb309ca1d1a27714c73e3a1eaa3e508b0b39035b",
+      "libraries": {
+        "arm64-v8a": "d899e79a780894edf766ddadda043ec05171b19e78745e7b93575ff5551a60d1",
+        "x86_64": "7ebd7aea4efe2c4d480cdae4542797b94ac42e44a2f8bd15a326f11451c314b9"
+      }
+    },
+    "aura-solar": {
+      "source": "83d996776cb62de19984e04b12e9217dd7689215c9f8d323cea5a388f2c45c1d",
+      "libraries": {
+        "arm64-v8a": "f7f00edabcee78afa17885a542f6b99736dc2c4b4e178886ea1a7ccfb0c0d121",
+        "x86_64": "2a9e542fa4ba6e652c8dbe2b2f1836fbaf2af0023754d5b220e92245f102f1db"
+      }
+    },
+    "aura-beats": {
+      "source": "59ddc916536f11d356206fd1f8145f283d9a28e32beb3cf98c42def029604a2a",
+      "libraries": {
+        "arm64-v8a": "5edaec72e043c221921dea92b492b1fc1177e444cd960d51e5582d34cc1ff214",
+        "x86_64": "c04b81c0e5481f559fb12ad49e85eb518b2128adec67440f0dabc6a2546690bf"
+      }
+    },
+    "aura-whiteboard": {
+      "source": "45c8fc6ea02993d4347316278c211a4e7bc4760831f31d0c65a100975126ad39",
+      "libraries": {
+        "arm64-v8a": "7c6bc863c7855718481eb8812ca04982f4347fc2a5c8c894387ebfeac3897c65",
+        "x86_64": "570afa5fbbc5285608f279740ad4d3c58972f464ce2c90660e0f431b29e3385d"
+      }
+    },
+    "aura-tabletop": {
+      "source": "1b00920fe8cb166240dcc103d0379b3dc7ae8031cec20df84093492b475e423d",
+      "libraries": {
+        "arm64-v8a": "1c3fb0448bef5fee965e27295849f0bd7a28f184da77d3d016bafea1bf728c5b",
+        "x86_64": "ee52e8932e024cb66b6cf2ede960d24a2ff97cbf83b26542bb99bd3dfe6638ce"
+      }
+    },
+    "aura-cyberdeck": {
+      "source": "c7e988f570d81c6cbb5afc1a121abe56b79ba85be904ca586401586bf426ce5f",
+      "libraries": {
+        "arm64-v8a": "82397130d2d0160c70d6a83838562c42b02fd109139f619f0d8f9a40ff129262",
+        "x86_64": "45a2aeda0e4a4b4ec62fa596225dd19ecc18add607d1936337a647b22cd63320"
+      }
+    },
+    "aura-earth": {
+      "source": "063975ab3943686b50d20dcd1c75a26529a6d18f747629e10494bd30f8d3dc87",
+      "libraries": {
+        "arm64-v8a": "968e182c241b8060adf1c04687fb781d28a1a83ea77a1776ab1c4bc9fc636f44",
+        "x86_64": "161519db8ff16e91ee57c68be15740644acfa92a785aa1b883910953e9f8a6e6"
+      }
+    },
+    "aura-synth": {
+      "source": "1f68faf2ffa9911350683c1a89026cd49bc636a95a49e680859cd13e35b46d02",
+      "libraries": {
+        "arm64-v8a": "7c6752982610b12cac7104d45a0c9e7e8f43ef7707ce1dddf23ec5bf9ca03d44",
+        "x86_64": "b84ddbd0e74549acf46ae3606585972e48327acdf4332c20d9a97fe4d6b5be30"
+      }
+    },
+    "aura-studio3d": {
+      "source": "119bace2506ab8e6716c9c08cc4bc4750978eaba610967b70b72e8f22803431a",
+      "libraries": {
+        "arm64-v8a": "626cb0928e6ac5390bc24b0e5878d5c425825792e705ca3204e2da4ad662bc61",
+        "x86_64": "6daeedd72cd638c41cfadf46cbc665a5f6718e2be374f128e37370ef8cf84b18"
+      }
+    }
+  }
+}

@@ -7,10 +7,11 @@ composeBom = "2025.04.01"
 activityCompose = "1.10.1"
 lifecycle = "2.9.0"
 coreKtx = "1.16.0"
+openxrLoader = "1.1.60"
 xrRuntime = "1.0.0"
 xrScenecore = "1.1.0-alpha03"
 xrArcore = "1.1.0-alpha03"
-xrCompose = "1.0.0-alpha04"
+xrCompose = "1.1.0-alpha01"
 junit = "4.13.2"
 robolectric = "4.16"
 
@@ -37,6 +38,7 @@ androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-mani
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 
 # Jetpack XR (XREAL Aura / Android XR)
+openxr-loader = { module = "org.khronos.openxr:openxr_loader_for_android", version.ref = "openxrLoader" }
 xr-runtime = { module = "androidx.xr.runtime:runtime", version.ref = "xrRuntime" }
 xr-scenecore = { module = "androidx.xr.scenecore:scenecore", version.ref = "xrScenecore" }
 xr-arcore = { module = "androidx.xr.arcore:arcore", version.ref = "xrArcore" }

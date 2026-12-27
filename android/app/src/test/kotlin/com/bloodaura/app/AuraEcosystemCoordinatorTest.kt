@@ -47,6 +47,7 @@ class AuraEcosystemCoordinatorTest {
         assertTrue(vault.recordGuestBrowserTab("Private bank tab"))
         assertTrue(vault.pushGuestClipboard("secret token"))
         assertNotNull(vault.state.value.guestSession)
+        coordinator.refreshSnapshot()
         assertTrue(coordinator.state.value.guestSessionActive)
         assertEquals(UserProfileRole.GUEST_DEMO, coordinator.state.value.activeUserRole)
         assertEquals(0, coordinator.state.value.guestWipeCount)

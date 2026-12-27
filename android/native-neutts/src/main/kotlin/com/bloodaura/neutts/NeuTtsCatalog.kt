@@ -198,7 +198,7 @@ object NeuTtsCatalog {
     }
 
     fun parseClonedVoices(clonedDir: File): List<NeuTtsVoice> {
-        val files = clonedDir.listFiles { f -> f.isFile && f.name.endsWith(".meta.json") } ?: return emptyList()
+        val files = clonedDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".meta.json") }) ?: return emptyList()
         return files.mapNotNull { metaFile ->
             runCatching {
                 val meta = json.decodeFromString(NeuTtsClonedVoiceMeta.serializer(), metaFile.readText())

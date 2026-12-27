@@ -90,8 +90,8 @@ class NeuTtsModelManager private constructor(
 ) {
     constructor(context: Context, httpClient: OkHttpClient = defaultHttpClient()) : this(
         filesDir = (context.applicationContext ?: context).filesDir,
-        assetOpener = { path -> runCatching { context.assets.open(path) }.getOrNull() },
-        assetLister = { path -> runCatching { context.assets.list(path)?.toList() }.getOrNull() },
+        assetOpener = { path -> try { context.assets.open(path) } catch (_: Throwable) { null } },
+        assetLister = { path -> try { context.assets.list(path)?.toList() } catch (_: Throwable) { null } },
         httpClient = httpClient,
     )
 
@@ -134,8 +134,8 @@ class NeuTtsModelManager private constructor(
     }
 
     fun availableVoiceFiles(): List<File> =
-        (voicesDir.listFiles { f -> f.isFile && f.name.endsWith(".mtv") }.orEmpty() +
-            clonedVoicesDir.listFiles { f -> f.isFile && f.name.endsWith(".mtv") }.orEmpty())
+        (voicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty() +
+            clonedVoicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty())
             .sortedBy { it.name }
 
     fun inspectInstall(): NeuTtsInstallState {
@@ -144,7 +144,7 @@ class NeuTtsModelManager private constructor(
             if (!decoderFile.isFile || decoderFile.length() == 0L) add(NeuTtsCatalog.FILE_DECODER)
         }
         val modelPresent = missing.isEmpty()
-        val voiceFiles = voicesDir.listFiles { f -> f.isFile && f.name.endsWith(".mtv") }.orEmpty().size
+        val voiceFiles = voicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty().size
         val hasEncoder = encoderFile.isFile && encoderFile.length() > 0L
         val hasJapanese = File(japaneseDir, "sys.dic").isFile && File(japaneseDir, "sys.dic").length() > 0L
         val usingFallback = !NeuTtsNativeBridge.isNativeEngineAvailable

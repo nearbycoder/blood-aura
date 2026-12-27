@@ -48,9 +48,9 @@ object WorkspaceSummaryFormatter {
         append(", language=").append(state.voice.language)
         append(", rate=").append(fmt(state.voice.speechRate))
         append(", captions=").append(state.voice.spatialCaptions)
-        if (state.voiceClone != null) {
-            append(", cloneSession=").append(state.voiceClone.voiceName)
-                .append('/').append(state.voiceClone.language)
+        state.voiceClone?.let { vc ->
+            append(", cloneSession=").append(vc.voiceName)
+                .append('/').append(vc.language)
         }
         append('\n')
 

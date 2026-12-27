@@ -643,7 +643,11 @@ class SpatialAirKeyboard(
             KeyboardKeyKind.CHARACTER -> {
                 val isLetter = key.label.firstOrNull()?.isLetter() == true
                 val useUpper = layer == KeyboardLayer.LETTERS && shift && isLetter
-                inserted = if (useUpper) key.label.uppercase() else key.label
+                inserted = when {
+                    useUpper -> key.label.uppercase()
+                    layer == KeyboardLayer.LETTERS && isLetter -> key.label.lowercase()
+                    else -> key.label
+                }
                 text += inserted
                 if (useUpper) shift = false
                 KeyboardFeedback(HapticPattern.LIGHT_TICK, AudioCue.KEY_CLICK)

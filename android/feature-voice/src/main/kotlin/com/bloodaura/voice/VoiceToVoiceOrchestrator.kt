@@ -18,7 +18,6 @@ import com.bloodaura.neutts.NeuTtsInstallState
 import com.bloodaura.neutts.NeuTtsModelManager
 import com.bloodaura.neutts.NeuTtsSynthesisRequest
 import com.bloodaura.neutts.NeuTtsVoice
-import com.bloodaura.openai.AuraCommandBusToolExecutor
 import com.bloodaura.openai.OpenAiAuthState
 import com.bloodaura.openai.OpenAiConversationTurn
 import com.bloodaura.openai.OpenAiLoginResult

@@ -402,13 +402,13 @@ class AdvancedGesturesTest {
         fun press(t: Long, point: Vec3): List<AirKeyboardEvent> =
             keyboard.process(frame(t, pointerHand(point, pinch = false)))
 
-        // Enter Q via poke.
+        // Enter q via poke (unshifted letters are lowercase).
         assertTrue(press(0, far).isEmpty())
         val qEvents = press(16, pokePoint(layout.key("Q", KeyboardLayer.LETTERS)!!))
         val qEntered = qEvents.filterIsInstance<AirKeyboardEvent.KeyEntered>().single()
         assertEquals(KeyInputMethod.POKE, qEntered.method)
-        assertEquals("Q", qEntered.insertedText)
-        assertEquals("Q", keyboard.state.value.text)
+        assertEquals("q", qEntered.insertedText)
+        assertEquals("q", keyboard.state.value.text)
         assertEquals(HapticPattern.LIGHT_TICK, qEntered.feedback?.haptic)
         assertEquals(AudioCue.KEY_CLICK, qEntered.feedback?.audioCue)
 
@@ -418,16 +418,16 @@ class AdvancedGesturesTest {
                 .filterIsInstance<AirKeyboardEvent.KeyEntered>().isEmpty(),
         )
 
-        // Jumping directly to W fires W.
+        // Jumping directly to W fires w.
         val wEvents = press(48, pokePoint(layout.key("W", KeyboardLayer.LETTERS)!!))
-        assertEquals("W", wEvents.filterIsInstance<AirKeyboardEvent.KeyEntered>().single().insertedText)
-        assertEquals("QW", keyboard.state.value.text)
+        assertEquals("w", wEvents.filterIsInstance<AirKeyboardEvent.KeyEntered>().single().insertedText)
+        assertEquals("qw", keyboard.state.value.text)
 
         press(64, far)
         val delEvents = press(80, pokePoint(layout.key("BACKSPACE", KeyboardLayer.LETTERS)!!))
         val del = delEvents.filterIsInstance<AirKeyboardEvent.KeyEntered>().single()
         assertEquals("", del.insertedText)
-        assertEquals("Q", keyboard.state.value.text)
+        assertEquals("q", keyboard.state.value.text)
         assertEquals(AudioCue.BACKSPACE, del.feedback?.audioCue)
 
         // Shift is one-shot for the next letter.
@@ -438,14 +438,14 @@ class AdvancedGesturesTest {
         val aEvents = press(144, pokePoint(layout.key("A", KeyboardLayer.LETTERS)!!))
         assertEquals("A", aEvents.filterIsInstance<AirKeyboardEvent.KeyEntered>().single().insertedText)
         assertFalse(keyboard.state.value.shiftActive)
-        assertEquals("QA", keyboard.state.value.text)
+        assertEquals("qA", keyboard.state.value.text)
 
         // Toggle to the symbol layer, type "1", and toggle back.
         press(160, far)
         press(176, pokePoint(layout.key("LAYER", KeyboardLayer.LETTERS)!!))
         assertEquals(KeyboardLayer.SYMBOLS, keyboard.state.value.layer)
         press(192, pokePoint(layout.key("1", KeyboardLayer.SYMBOLS)!!))
-        assertEquals("QA1", keyboard.state.value.text)
+        assertEquals("qA1", keyboard.state.value.text)
         press(208, far)
         press(224, pokePoint(layout.key("LAYER", KeyboardLayer.SYMBOLS)!!))
         assertEquals(KeyboardLayer.LETTERS, keyboard.state.value.layer)
@@ -458,7 +458,7 @@ class AdvancedGesturesTest {
         assertEquals(HandSide.RIGHT, voice.hand)
         assertEquals(HapticPattern.LONG_PULSE, voice.feedback?.haptic)
         assertEquals(AudioCue.VOICE_START, voice.feedback?.audioCue)
-        assertEquals("QA1", keyboard.state.value.text)
+        assertEquals("qA1", keyboard.state.value.text)
     }
 
     @Test

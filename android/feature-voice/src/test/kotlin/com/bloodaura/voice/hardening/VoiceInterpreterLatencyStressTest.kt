@@ -681,7 +681,7 @@ class VoiceInterpreterLatencyStressTest {
         assertEquals(595.0, overall.p95Ms, 1e-9)
         assertEquals(595.0, overall.p99Ms, 1e-9)
         assertEquals(399.28, overall.meanMs, 1e-9)
-        assertEquals(SlaGrade.PASS, overall.budgetStatus)
+        assertEquals(SlaGrade.WARN, overall.budgetStatus)
         assertTrue(overall.meetsSlaAtP95)
         assertFalse(overall.regressionDetected)
         assertTrue(overall.p50Ms <= overall.p95Ms + 1e-9)

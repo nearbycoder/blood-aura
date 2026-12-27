@@ -22,6 +22,7 @@ import { gzipSync } from 'node:zlib';
 import {
   CANONICAL_CONSTANTS,
   DEFAULT_OUT_PATH,
+  checkSiteStats,
   collectSiteStats,
   serializeSiteStats,
   writeSiteStats,
@@ -208,5 +209,6 @@ test('checked-in site/assets/site-stats.json matches current repository state', 
   assert.ok(existsSync(STATS_PATH), 'site/assets/site-stats.json must be generated');
   const check = runCli(['--check']);
   assert.equal(check.status, 0, check.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(STATS_PATH, 'utf8')), collectSiteStats({ root: ROOT }));
+  const direct = checkSiteStats({ root: ROOT });
+  assert.equal(direct.ok, true, direct.reason || 'checkSiteStats should pass');
 });

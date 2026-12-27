@@ -20,6 +20,12 @@ data class Aabb3D(
     val maxZ: Float,
 ) {
     init {
+        require(
+            minX.isFinite() && minY.isFinite() && minZ.isFinite() &&
+                maxX.isFinite() && maxY.isFinite() && maxZ.isFinite(),
+        ) {
+            "Aabb3D bounds must be finite"
+        }
         require(minX <= maxX && minY <= maxY && minZ <= maxZ) {
             "Aabb3D min must be <= max on every axis"
         }
@@ -39,7 +45,11 @@ data class Aabb3D(
 
     companion object {
         fun fromCenterSize(center: Vec3, sizeX: Float, sizeY: Float, sizeZ: Float): Aabb3D {
-            require(sizeX >= 0f && sizeY >= 0f && sizeZ >= 0f) { "Aabb3D size must be >= 0" }
+            require(
+                center.isFinite &&
+                    sizeX.isFinite() && sizeY.isFinite() && sizeZ.isFinite() &&
+                    sizeX >= 0f && sizeY >= 0f && sizeZ >= 0f,
+            ) { "Aabb3D size must be finite and >= 0" }
             val hx = sizeX * 0.5f
             val hy = sizeY * 0.5f
             val hz = sizeZ * 0.5f

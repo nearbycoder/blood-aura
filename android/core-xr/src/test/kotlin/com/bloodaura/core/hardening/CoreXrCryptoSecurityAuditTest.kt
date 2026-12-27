@@ -129,7 +129,7 @@ class CoreXrCryptoSecurityAuditTest {
         val saved = mutableListOf<ClipboardPacket>()
         val receiveEngine = LanClipboardSyncEngine(
             localDeviceId = "aura-local",
-            roomKey = correctKey,
+            roomKey = wrongKey,
             persistence = ClipboardPersistence { saved += it },
         )
         assertNull(

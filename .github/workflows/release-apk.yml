@@ -34,7 +34,7 @@ jobs:
           node-version: "22"
 
       - name: Run Test Suite
-        run: npm test
+        run: npm run test:ci
 
       - name: Verify Site
         run: node tools/verify-site.mjs

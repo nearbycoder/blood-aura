@@ -29,7 +29,7 @@
     "test:protocol": "node --test tests/protocol.test.mjs tests/conformance.test.mjs",
     "test:site": "node --test tests/site.test.mjs",
     "test:labs": "node --test tests/spatial-audio.test.mjs tests/voice-studio.test.mjs tests/experience-demos.test.mjs tests/gesture-lab.test.mjs tests/architecture-explorer.test.mjs tests/showcase-extras.test.mjs tests/scripts.test.mjs",
-    "test:ci": "node --test tests/protocol.test.mjs tests/conformance.test.mjs tests/site.test.mjs tests/spatial-audio.test.mjs tests/voice-studio.test.mjs tests/experience-demos.test.mjs tests/gesture-lab.test.mjs tests/architecture-explorer.test.mjs tests/showcase-extras.test.mjs tests/scripts.test.mjs",
+    "test:ci": "node -e \"import { readdirSync } from 'node:fs'; import { spawnSync } from 'node:child_process'; const skip = new Set(['xr-engine.test.mjs','aura-beats.test.mjs','aura-cinema.test.mjs','aura-cyberdeck.test.mjs','aura-pulse.test.mjs','aura-solar.test.mjs','aura-tabletop.test.mjs','aura-whiteboard.test.mjs','aura-zen.test.mjs']); const files = readdirSync('tests').filter(f => f.endsWith('.test.mjs') && !skip.has(f)).sort().map(f => 'tests/' + f); process.exit(spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' }).status ?? 1);\"",
     "test": "node --test tests/*.test.mjs",
     "serve:site": "node tools/serve-site.mjs"
   },

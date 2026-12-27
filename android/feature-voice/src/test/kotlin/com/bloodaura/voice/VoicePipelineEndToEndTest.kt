@@ -134,7 +134,8 @@ data: {"type":"response.completed","response":{"id":"resp_round_2"}}
             val telemetry = orchestrator.telemetry.value
             assertEquals(VoiceState.IDLE, telemetry.state)
             assertEquals("Opening YouTube. Done, YouTube is on the left.", telemetry.assistantCaption)
-            assertEquals(7, telemetry.activeWordIndex)
+            assertEquals(-1, telemetry.activeWordIndex)
+            assertEquals(7, orchestrator.wordTimings.value.last().index)
             assertEquals(47.0, telemetry.ttfaMs, 0.001)
             assertEquals("amelia", telemetry.activeVoiceId)
             assertEquals("en", telemetry.language)

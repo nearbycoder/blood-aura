@@ -143,6 +143,7 @@ class SpatialBrowserManager(
         val baseHistory = target.history
             .take((target.historyIndex + 1).coerceAtLeast(0))
             .ifEmpty { listOf(target.url) }
+            .filterNot { it == BLANK_URL && normalized != BLANK_URL }
         val history = if (baseHistory.lastOrNull() == normalized) baseHistory else baseHistory + normalized
         val updatedTab = target.copy(
             title = title?.takeIf { it.isNotBlank() } ?: titleForUrl(normalized),

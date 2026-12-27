@@ -723,7 +723,8 @@ class ParametricEqEngineTest {
                     .invoke(threadBean, true)
             }
             val getter = sunBeanClass.getMethod("getCurrentThreadAllocatedBytes")
-            { getter.invoke(threadBean) as Long }
+            val reader: () -> Long = { getter.invoke(threadBean) as Long }
+            reader
         }.getOrNull()
 
         val before = readAllocatedBytes?.invoke()

@@ -154,9 +154,21 @@ function boot() {
       },
       { threshold: 0.06, rootMargin: '0px 0px -4% 0px' },
     );
+    const revealInView = () => {
+      const vh = window.innerHeight || 900;
+      for (const el of revealEls) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < vh * 1.1 && rect.bottom > -50) {
+          el.classList.add('is-visible');
+          observer.unobserve(el);
+        }
+      }
+    };
     revealEls.forEach((el) => observer.observe(el));
+    revealInView();
+    window.addEventListener('hashchange', () => window.setTimeout(revealInView, 40));
     // Safety net: never leave content hidden if the observer misses an edge case.
-    window.setTimeout(() => revealEls.forEach((el) => el.classList.add('is-visible')), 3800);
+    window.setTimeout(() => revealEls.forEach((el) => el.classList.add('is-visible')), 900);
   }
 
   // ── Pointer spotlight for cards ──

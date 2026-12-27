@@ -256,7 +256,7 @@ class AuraCommandRouterTest {
             displayName = "OBS Bridge",
             tools = listOf(tool),
         )
-        val registration = registry.register(manifest) { "ok" }
+        val registration = registry.register(manifest, handler = { "ok" })
         assertTrue(registration is PluginRegistrationResult.Success)
         val router = AuraCommandRouter(pluginRegistry = registry)
 

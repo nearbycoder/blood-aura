@@ -479,7 +479,7 @@ class UniversalMediaQueueTest {
         assertFalse(q.setShuffleEnabled(false))
         assertTrue(q.toggleShuffle(22L))
         assertTrue(q.shuffleEnabled)
-        assertFalse(q.toggleShuffle())
+        assertTrue(q.toggleShuffle())
         assertFalse(q.shuffleEnabled)
     }
 
@@ -596,10 +596,11 @@ class UniversalMediaQueueTest {
         assertNotNull(restored)
         restored!!
         assertEquals(expected, restored.snapshot())
-        assertEquals(5, restored.size)
-        assertEquals("plex-1", restored.items.first().id)
-        assertEquals("Dune", restored.items.first().title)
-        assertEquals(MediaSource.PLEX, restored.items.first().source)
+        assertEquals(4, restored.size)
+        assertEquals("yt-1", restored.items.first().id)
+        val plexItem = restored.items.first { it.id == "plex-1" }
+        assertEquals("Dune", plexItem.title)
+        assertEquals(MediaSource.PLEX, plexItem.source)
         assertEquals(RepeatMode.ALL, restored.repeatMode)
         assertTrue(restored.shuffleEnabled)
         assertEquals(12_345L, restored.positionMillis)

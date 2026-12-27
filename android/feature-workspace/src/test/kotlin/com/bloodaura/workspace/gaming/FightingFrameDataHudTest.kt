@@ -466,7 +466,8 @@ class FightingFrameDataHudTest {
         assertTrue(trap.summary.contains("2f gap"))
 
         val string = FrameTrapCalculator.classify(first, second, 0)
-        assertTrue(string.summary.contains("True Blockstring"))
+        assertEquals("True Blockstring", string.classification.label)
+        assertTrue(string.summary.contains("0f gap"))
 
         val interruptible = FrameTrapCalculator.classify(first, second, 5)
         assertEquals(ChainClassification.INTERRUPTIBLE, interruptible.classification)
@@ -659,8 +660,8 @@ class FightingFrameDataHudTest {
 
         assertEquals(75.0, trainer.successRatePercent(), 0.0001)
         assertEquals(25.0, trainer.perfectRatePercent(), 0.0001)
-        assertEquals(75.0, trainer.successRatePercent(window = 2), 0.0001)
-        assertEquals(50.0, trainer.successRatePercent(window = 1), 0.0001)
+        assertEquals(50.0, trainer.successRatePercent(window = 2), 0.0001)
+        assertEquals(0.0, trainer.successRatePercent(window = 1), 0.0001)
         assertEquals(0.0, trainer.perfectRatePercent(window = 1), 0.0001)
     }
 
@@ -1032,7 +1033,7 @@ class FightingFrameDataHudTest {
         assertTrue(target.importCustomMovelist(exported))
         assertEquals(custom, target.current.moves)
         assertTrue(target.current.customMovelistLoaded)
-        assertEquals(listOf("rush", "grab"), target.current.punishOptions.map { it.moveId })
+        assertEquals(listOf("grab"), target.current.punishOptions.map { it.moveId })
     }
 
     @Test

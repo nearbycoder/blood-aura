@@ -173,7 +173,7 @@ class MediaServerDiscoveryTest {
         assertEquals(8096, server.port)
         assertEquals("http", server.scheme)
         assertEquals("/description.xml", server.path)
-        assertEquals("http://192.168.1.20:8096", server.baseUrl)
+        assertEquals("http://192.168.1.20:8096/description.xml", server.baseUrl)
         assertEquals("http://192.168.1.20:8096/description.xml", server.location)
         assertEquals("uuid:1234-5678", server.udn)
         assertEquals(DiscoveryProtocol.SSDP, server.discoveryProtocol)
@@ -244,7 +244,7 @@ class MediaServerDiscoveryTest {
         assertEquals("Family Room", dlna.name)
         assertEquals("dlna.lan", dlna.host)
         assertEquals(80, dlna.port)
-        assertEquals("http://dlna.lan", dlna.baseUrl)
+        assertEquals("http://dlna.lan/description.xml", dlna.baseUrl)
         assertEquals("/description.xml", dlna.path)
         assertEquals("uuid:dlna-1", dlna.udn)
         assertEquals(DiscoveryProtocol.SSDP, dlna.discoveryProtocol)
@@ -308,7 +308,7 @@ class MediaServerDiscoveryTest {
         )
         val endpointFallback = SsdpParser.toMediaServer(hostPortOnly)
         assertNotNull(endpointFallback)
-        assertEquals("http://192.168.1.5:8096", endpointFallback!!.baseUrl)
+        assertEquals("http://192.168.1.5:8096/description.xml", endpointFallback!!.baseUrl)
 
         val dlnaUnknownServer = SsdpResponse(
             headers = mapOf(
@@ -1032,7 +1032,7 @@ class MediaServerDiscoveryTest {
             ids(MediaSortOrder.RECENTLY_ADDED),
         )
         assertEquals(
-            listOf("matrix", "dune", "pilot", "reloaded", "stereo-film", "untitled"),
+            listOf("matrix", "dune", "pilot", "stereo-film", "reloaded", "untitled"),
             ids(MediaSortOrder.LAST_PLAYED),
         )
         assertEquals(

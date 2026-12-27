@@ -134,8 +134,8 @@ class NeuTtsModelManager private constructor(
     }
 
     fun availableVoiceFiles(): List<File> =
-        (voicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty() +
-            clonedVoicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty())
+        (voicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") })?.toList().orEmpty() +
+            clonedVoicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") })?.toList().orEmpty())
             .sortedBy { it.name }
 
     fun inspectInstall(): NeuTtsInstallState {

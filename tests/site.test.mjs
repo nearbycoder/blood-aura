@@ -37,6 +37,8 @@ import {
   resolveVoiceId,
 } from '../site/js/protocol-data.js';
 import { verifySite, REQUIRED_FILES, REQUIRED_IDS, KEY_MARKERS } from '../tools/verify-site.mjs';
+import { BLOODXR_ARCADE_WORLDS } from '../site/js/bloodxr-arcade.js';
+import { HERO_MODES, applyHeroMode } from '../site/js/home.js';
 import { createStaticServer } from '../tools/serve-site.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -97,26 +99,28 @@ test('index.html declares a complete, crawlable document head', () => {
   assert.ok(Array.isArray(ld.featureList) && ld.featureList.length >= 4);
 
   // Local stylesheets and module entry
-  for (const css of ['tokens.css', 'base.css', 'site.css', 'simulator.css']) {
+  for (const css of ['tokens.css', 'base.css', 'site.css', 'simulator.css', 'home.css']) {
     assert.ok(html.includes(`href="./styles/${css}"`), `links styles/${css}`);
   }
   assert.ok(html.includes('<script type="module" src="./js/site.js"></script>'));
   assert.match(html, /fonts\.googleapis\.com\/css2\?family=Inter[^"]*Syne|fonts\.googleapis\.com\/css2\?family=[^"]*Syne[^"]*Inter/);
-  for (const font of ['Inter', 'JetBrains+Mono', 'Space+Grotesk', 'Syne']) {
+  for (const font of ['Archivo', 'Inter', 'JetBrains+Mono', 'Syne']) {
     assert.ok(html.includes(font), `font family requested: ${font}`);
   }
 });
 
-test('navigation has sticky brand, five primary links, live GitHub CTA and Try Live button', () => {
+test('navigation has brand, primary links, GitHub CTA and Try it live button', () => {
   assert.match(html, /<header class="site-nav" id="site-nav">/);
   assert.match(html, /id="nav-toggle"[^>]*aria-controls="nav-links"/);
   assert.match(html, /<nav class="nav-links" id="nav-links"/);
   const navLinks = /<nav class="nav-links" id="nav-links"[\s\S]*?<\/nav>/.exec(html)[0];
   for (const [label, href] of [
     ['Features', '#feature-atlas'],
-    ['Playground', '#playground'],
-    ['Voice AI', '#voice'],
-    ['12-World Arcade', './arcade.html'],
+    ['Simulator', '#playground'],
+    ['Voice', '#voice'],
+    ['Worlds', '#blood-xr'],
+    ['Hardware', '#aura'],
+    ['Arcade', './arcade.html'],
     ['Docs', './docs.html'],
   ]) {
     assert.ok(navLinks.includes(`href="${href}"`), `nav link ${label}`);
@@ -128,31 +132,66 @@ test('navigation has sticky brand, five primary links, live GitHub CTA and Try L
   assert.ok(navBlock.includes('aria-label="Toggle navigation menu"'));
 });
 
-test('hero delivers flagship headline, positioning, pitch, demo reel and all five telemetry badges', () => {
+test('hero is a live room with a headline, two calls to action and all five modes', () => {
   const hero = /<section class="hero" id="top"[\s\S]*?<\/section>/.exec(html)[0];
-  assert.ok(hero.includes('Your entire digital world,'));
-  assert.ok(hero.includes('floating in thin air.'));
-  assert.ok(hero.includes('Spatial OS for <strong>XREAL Aura</strong>'));
-  for (const phrase of [
-    '200-inch IMAX Cinema',
-    '120Hz Hyper Gaming',
-    '5-monitor floating desk',
-    'NeuTTS Mini 1',
-    'OpenAI Subscription',
-    'Blood XR',
-  ]) {
-    assert.ok(hero.includes(phrase), `hero pitch mentions ${phrase}`);
+  assert.equal((html.match(/<h1\b/g) || []).length, 1, 'exactly one h1');
+  assert.match(hero, /<h1 id="hero-title">Your room is the screen<\/h1>/);
+  for (const phrase of ['open-source', 'spatial OS', '<strong>XREAL Aura</strong>', 'bare hands', 'by voice']) {
+    assert.ok(hero.includes(phrase), `hero says ${phrase}`);
   }
-  const badges = /<ul class="spec-badges"[\s\S]*?<\/ul>/.exec(hero)[0];
-  for (const badge of ['70° FOV', '1920×1200 ×2', '120 Hz', 'Micro-OLED', '47 ms', 'Local NeuTTS', '49', 'Live Video Demos', '100%', 'Open Source MIT']) {
-    assert.ok(badges.includes(badge), `hero badge: ${badge}`);
-  }
-  assert.ok(hero.includes('id="demo-reel-mount"'), 'hero mounts the 16-chapter demo reel cinema');
-  assert.ok(hero.includes('./media/blood-aura-demo-reel.mp4'), 'hero embeds the master demo reel MP4');
-  assert.ok(hero.includes('id="hero-canvas"'), 'hero contains live spatial canvas mirror');
-  assert.ok(hero.includes('id="hero-status"'));
-  assert.ok(hero.includes('href="./assets/icon.svg"') === false, 'icon referenced in nav/footer, not duplicated in hero');
+  assert.ok(hero.includes('id="hero-canvas"') && hero.includes('id="hero-status"'));
   assert.match(hero, /<button type="button" class="btn btn-primary btn-lg" data-launch-live>/);
+  assert.ok(hero.includes('href="#open-source"'));
+  const heroModes = [...hero.matchAll(/data-hero-set="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual([...heroModes].sort(), protocol.modes.map((mode) => mode.id).sort());
+  assert.deepEqual(Object.keys(HERO_MODES).sort(), [...heroModes].sort(), 'home.js frames every hero mode');
+});
+
+test('applyHeroMode switches the room, lifts panels clear of the headline and rejects unknown modes', () => {
+  for (const mode of Object.keys(HERO_MODES)) {
+    const world = fresh();
+    const plain = fresh();
+    plain.execute('switch_mode', { mode });
+    assert.equal(applyHeroMode(world, mode), true);
+    assert.equal(world.mode, mode);
+    const framed = world.windows.find((win) => win.id === world.focusId);
+    const before = plain.windows.find((win) => win.id === plain.focusId);
+    assert.ok(framed.y > before.y, `${mode} lifts the focused panel`);
+    if (HERO_MODES[mode].dimming != null) assert.equal(world.dimming, HERO_MODES[mode].dimming);
+  }
+  const world = fresh();
+  assert.equal(applyHeroMode(world, 'nope'), false);
+  assert.equal(world.mode, 'command_center');
+});
+
+test('feature explorer covers all eight areas, each with a real clip and eight features', () => {
+  const xp = /<div class="xp" id="xp">[\s\S]*?<\/section>/.exec(html)[0];
+  const tabs = [...xp.matchAll(/role="tab" id="[^"]+" aria-controls="([^"]+)"/g)].map((match) => match[1]);
+  const panels = xp.split('<article class="xp-panel"').slice(1);
+  assert.equal(tabs.length, 8);
+  assert.equal(panels.length, 8);
+  panels.forEach((panel, index) => {
+    assert.ok(panel.includes(`id="${tabs[index]}"`), `tab ${tabs[index]} controls its panel`);
+    assert.equal((panel.match(/<li>/g) || []).length, 8, `${tabs[index]} lists eight features`);
+    const clip = /data-src="\.\/([^"]+)"/.exec(panel)[1];
+    assert.ok(existsSync(join(SITE, clip)), `${clip} exists`);
+  });
+});
+
+test('films, labs hub and all six deep-dive benches have mount points', () => {
+  const films = /<section class="band films" id="films"[\s\S]*?<\/section>/.exec(html)[0];
+  assert.ok(films.includes('id="demo-reel-mount"') && films.includes('./media/blood-aura-demo-reel.mp4'));
+  assert.ok(films.includes('id="feature-atlas-mount"') && films.includes('id="video-library"'));
+  const tabs = /id="bench-tabs">([\s\S]*?)<\/div>/.exec(html)[1];
+  const siteJs = readSite('js/site.js');
+  for (const [panel, mount] of [
+    ['labs', 'experience-demos-mount'], ['gestures', 'gesture-lab-mount'], ['voice-studio', 'voice-studio-mount'],
+    ['architecture', 'architecture-explorer-mount'], ['benchmarks', 'bench-charts-home-mount'], ['compare', 'showcase-extras-mount'],
+  ]) {
+    assert.ok(tabs.includes(`aria-controls="${panel}"`), `bench tab ${panel}`);
+    assert.match(html, new RegExp(`role="tabpanel" id="${panel}"[^>]*><div id="${mount}"`));
+    assert.ok(siteJs.includes(`'${mount}'`), `site.js mounts ${mount}`);
+  }
 });
 
 test('hero viewport markup and simulator stage include every HUD, mode, gesture, inspector and radial control', () => {
@@ -217,7 +256,7 @@ test('XREAL Aura hardware section contains every real Aura specification and the
   for (const marker of KEY_MARKERS) {
     assert.ok(html.toLowerCase().includes(marker.toLowerCase()), `marker present: ${marker}`);
   }
-  const hardware = /<section class="section hardware" id="aura"[\s\S]*?<\/section>/.exec(html)[0];
+  const hardware = /<section class="band hardware white" id="aura"[\s\S]*?<\/section>/.exec(html)[0];
   for (const spec of [
     'Sony Micro-OLED', '1920×1200', '32 PPD', '1050 nits', '100% sRGB', '72 / 90 / 120 Hz',
     '70°', 'X Prism', 'additive', '54° × 34°', '18°–42°',
@@ -233,29 +272,29 @@ test('XREAL Aura hardware section contains every real Aura specification and the
   assert.match(hardware, /id="optics-demo"[^>]*data-mode="additive"/);
   assert.equal((hardware.match(/class="optics-btn[^"]*"[^>]*data-optics-mode=/g) || []).length, 2);
   assert.ok(hardware.includes('data-optics-mode="additive"') && hardware.includes('data-optics-mode="vr"'));
-  assert.equal((hardware.match(/class="spec-card spotlight"/g) || []).length, 8, '8 hardware spec cards');
+  assert.equal((hardware.match(/<li class="spec">/g) || []).length, 8, '8 hardware specs');
 });
 
 test('voice architecture section shows the 6-stage pipeline, 22-voice matrix and 5–8s clone workflow', () => {
-  const voiceSection = /<section class="section voice-section" id="voice"[\s\S]*?<\/section>/.exec(html)[0];
+  const voiceSection = /<section class="band voice-section red" id="voice"[\s\S]*?<\/section>/.exec(html)[0];
   for (const stage of [
     'Aura 4-Mic Array', 'VAD + On-Device STT', 'OpenAI Subscription', '24 Spatial Tool Calls',
     'Local NeuTTS Mini 1', 'Bose Audio + Captions',
   ]) {
     assert.ok(voiceSection.includes(stage), `pipeline stage ${stage}`);
   }
-  assert.equal((voiceSection.match(/class="pipe-node spotlight"/g) || []).length, 6);
+  assert.equal((voiceSection.match(/class="pipe"/g) || []).length, 6);
   for (const detail of ['OAuth PKCE', 'no API keys', '~80 MB', 'Q8_0 GGUF', '22 built-in voices', '9 languages', '5–8 seconds', '47 ms TTFA', 'word-synced spatial captions']) {
     assert.ok(voiceSection.toLowerCase().includes(detail.toLowerCase()), `voice detail present: ${detail}`);
   }
   assert.ok(voiceSection.includes('id="voice-langs"') && voiceSection.includes('id="voice-grid"'));
-  assert.equal((voiceSection.match(/class="clone-step spotlight"/g) || []).length, 3, '3 clone workflow steps');
+  assert.equal((voiceSection.match(/class="clone-s"/g) || []).length, 3, '3 clone workflow steps');
   assert.ok(voiceSection.includes('id="clone-demo-btn"'));
   assert.ok(voiceSection.includes('.mtv'));
 });
 
-test('Blood XR section showcases bloodxr.com, engine stats and all seven playable world cards', () => {
-  const xr = /<section class="section xr-section" id="blood-xr"[\s\S]*?<\/section>/.exec(html)[0];
+test('Blood XR section shows bloodxr.com, engine stats, all twelve WASM worlds and seven titles', () => {
+  const xr = /<section class="band xr-section" id="blood-xr"[\s\S]*?<\/section>/.exec(html)[0];
   assert.ok(xr.includes('href="https://bloodxr.com/"'));
   assert.ok(xr.includes('href="https://github.com/nearbycoder/blood-xr"'));
   for (const stat of ['&lt;250 KB', 'WebAssembly', 'android-arm64', 'Runtime dependencies', 'Single-source', 'Live AI scene editing', 'mutate_xr_scene', 'Blood']) {
@@ -268,12 +307,18 @@ test('Blood XR section showcases bloodxr.com, engine stats and all seven playabl
   for (const title of ['Blood Hunt', 'Veinshot', 'Mechanic VR', 'BloodMart', 'Hold My Beer', 'Interior Designer VR', 'Velour Hair Studio']) {
     assert.ok(xr.includes(`<h3>${title}</h3>`), `world card title ${title}`);
   }
+  const wasmWorlds = [...xr.matchAll(/href="\.\/arcade\.html\?world=([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual([...wasmWorlds].sort(), BLOODXR_ARCADE_WORLDS.map((world) => world.id).sort());
+  for (const world of BLOODXR_ARCADE_WORLDS) {
+    const card = xr.slice(xr.indexOf(`?world=${world.id}"`)).split('</li>')[0];
+    assert.ok(card.includes(`<i>${world.targetHz} Hz</i>`), `${world.id} refresh rate matches the arcade`);
+  }
   assert.ok(xr.includes('WebXR') || html.includes('WebXR'));
 });
 
 test('open source section lists full quick start, architecture layers, MIT license and repo/issues links', () => {
-  const oss = /<section class="section oss-section" id="open-source"[\s\S]*?<\/section>\s*<\/main>/.exec(html)[0];
-  assert.equal((oss.match(/class="step spotlight"/g) || []).length, 5, '5 quick-start steps');
+  const oss = /<section class="band oss-section" id="open-source"[\s\S]*?<\/section>\s*<\/main>/.exec(html)[0];
+  assert.equal((oss.match(/class="qs-step"/g) || []).length, 5, '5 quick-start steps');
   for (const fragment of [
     'git clone https://github.com/nearbycoder/blood-aura.git', 'npm run build:xr', 'npm run build:site', 'npm run serve:site',
     './gradlew :app:assembleDebug', 'adb install',
@@ -287,14 +332,14 @@ test('open source section lists full quick start, architecture layers, MIT licen
     assert.ok(oss.includes(`id="${id}"`), `code block ${id}`);
     assert.ok(oss.includes(`data-copy-target="#${id}"`), `copy button for ${id}`);
   }
-  assert.equal((oss.match(/class="arch-layer"/g) || []).length, 5, '5 architecture layers');
+  assert.equal((oss.match(/class="layer"/g) || []).length, 5, '5 architecture layers');
   for (const layer of ['L5 · Experience', 'L4 · Spatial Shell', 'L3 · Voice Agent', 'L2 · XR Engine', 'L1 · Hardware']) {
     assert.ok(oss.includes(layer), `architecture layer ${layer}`);
   }
   assert.ok(oss.includes('MIT'));
   assert.ok(oss.includes('href="https://github.com/nearbycoder/blood-aura"'));
   assert.ok(oss.includes('href="https://github.com/nearbycoder/blood-aura/issues"'));
-  assert.ok(html.includes('class="site-footer"'));
+  assert.ok(html.includes('class="site-footer red"'));
   assert.ok(html.includes('Not affiliated with or endorsed by XREAL'));
   assert.ok(html.includes('id="nav-toggle"'));
 });
@@ -1762,7 +1807,7 @@ test('serve-site serves the real site with correct MIME types, HEAD support and 
     assert.match(home.headers.get('content-type'), /text\/html/);
     assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
     const homeText = await home.text();
-    assert.ok(homeText.includes('Unlimited Spatial Apps.'));
+    assert.ok(homeText.includes('Your room is the screen'));
     assert.ok(homeText.includes('./js/site.js'));
 
     const head = await fetch(`${base}/index.html`, { method: 'HEAD' });

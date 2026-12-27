@@ -28,12 +28,13 @@ export class SpatialStage {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {import('./world.js').SpatialWorld} world
-   * @param {{interactive?: boolean, compact?: boolean, root?: HTMLElement, dprCap?: number, onToast?: Function, onToolChange?: Function, onFps?: Function}} [options]
+   * @param {{interactive?: boolean, wheel?: boolean, compact?: boolean, root?: HTMLElement, dprCap?: number, onToast?: Function, onToolChange?: Function, onFps?: Function}} [options]
    */
   constructor(canvas, world, options = {}) {
     this.canvas = canvas;
     this.world = world;
     this.interactive = options.interactive !== false;
+    this.wheel = options.wheel !== false;
     this.compact = Boolean(options.compact);
     this.root = options.root || canvas.closest('[data-stage-root]') || canvas.parentElement;
     this.renderer = new SpatialRenderer(canvas, { compact: this.compact, dprCap: options.dprCap });
@@ -389,7 +390,7 @@ export class SpatialStage {
     };
 
     this._onWheel = (event) => {
-      if (!this.interactive) return;
+      if (!this.interactive || !this.wheel) return;
       const point = this._localPoint(event);
       const hit = point.inside ? this.renderer.hitTest(point.x, point.y) : null;
       const win = hit?.hit?.win;

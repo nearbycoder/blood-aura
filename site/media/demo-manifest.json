@@ -13,8 +13,8 @@
     "Productivity",
     "Travel & Smart Home"
   ],
-  "totalClipsBytes": 16662438,
-  "totalPostersBytes": 1600418,
+  "totalClipsBytes": 16591542,
+  "totalPostersBytes": 1599410,
   "masterReel": {
     "videoUrl": "./media/blood-aura-demo-reel.mp4",
     "posterUrl": "./media/blood-aura-demo-reel-poster.webp",
@@ -22,7 +22,7 @@
     "height": 720,
     "fps": 24,
     "durationSec": 36.75,
-    "bytes": 4784179,
+    "bytes": 4825902,
     "chapters": [
       {
         "id": "01-hero-spatial-stage",
@@ -198,8 +198,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 499763,
-      "posterBytes": 26824
+      "mp4Bytes": 525967,
+      "posterBytes": 27092
     },
     {
       "id": "02-mode-studio-focus",
@@ -212,8 +212,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 412124,
-      "posterBytes": 42132
+      "mp4Bytes": 414971,
+      "posterBytes": 45800
     },
     {
       "id": "03-mode-imax-cinema",
@@ -226,8 +226,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 540159,
-      "posterBytes": 38656
+      "mp4Bytes": 532416,
+      "posterBytes": 38272
     },
     {
       "id": "04-mode-hyper-gaming",
@@ -240,8 +240,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 515263,
-      "posterBytes": 36136
+      "mp4Bytes": 527236,
+      "posterBytes": 35540
     },
     {
       "id": "05-mode-zen-ambient",
@@ -254,8 +254,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 433002,
-      "posterBytes": 14770
+      "mp4Bytes": 420721,
+      "posterBytes": 14546
     },
     {
       "id": "06-electrochromic-optics",
@@ -268,8 +268,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 160255,
-      "posterBytes": 36212
+      "mp4Bytes": 142172,
+      "posterBytes": 29662
     },
     {
       "id": "07-voice-console-24-cmds",
@@ -282,8 +282,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.8,
-      "mp4Bytes": 205221,
-      "posterBytes": 41516
+      "mp4Bytes": 180196,
+      "posterBytes": 46604
     },
     {
       "id": "08-voice-studio-22-voices",
@@ -730,8 +730,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 223977,
-      "posterBytes": 20264
+      "mp4Bytes": 229113,
+      "posterBytes": 19474
     },
     {
       "id": "40-docs-hub-security-suite",
@@ -758,8 +758,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 592271,
-      "posterBytes": 31894
+      "mp4Bytes": 532341,
+      "posterBytes": 28796
     },
     {
       "id": "42-wasm-aura-synth",
@@ -786,8 +786,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 133110,
-      "posterBytes": 20464
+      "mp4Bytes": 139116,
+      "posterBytes": 22074
     },
     {
       "id": "44-lab-globe-earth",

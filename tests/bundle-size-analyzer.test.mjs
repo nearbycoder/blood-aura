@@ -114,7 +114,7 @@ test('live repo analysis computes accurate category totals, top largest list, an
   );
 
   assert.equal(report.categories.html.count, 4);
-  assert.equal(report.categories.css.count, 11);
+  assert.equal(report.categories.css.count, 12);
   assert.ok(report.categories.js.count >= 40, `expected >= 40 JS modules, got ${report.categories.js.count}`);
   assert.equal(report.categories.clips.count, 49);
   assert.equal(report.categories.posters.count, 49);

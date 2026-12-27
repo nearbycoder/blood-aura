@@ -15,22 +15,22 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Blood Aura" />
   <meta property="og:locale" content="en_US" />
-  <meta property="og:title" content="Blood Aura — Unlimited Spatial Apps. One Optical Canvas." />
+  <meta property="og:title" content="Blood Aura — Your room is the screen" />
   <meta property="og:description" content="The open-source spatial OS for XREAL Aura. Live interactive simulator, 24 voice tools, on-device NeuTTS Mini 1 voice, and the Blood XR engine." />
   <meta property="og:url" content="https://nearbycoder.github.io/blood-aura/" />
   <meta property="og:image" content="./assets/og-card.svg" />
   <meta property="og:image:type" content="image/svg+xml" />
-  <meta property="og:image:alt" content="Blood Aura — Blood XR v1.0.0 spatial OS showcase" />
+  <meta property="og:image:alt" content="Blood Aura — open-source spatial OS for XREAL Aura" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Blood Aura — The Open-Source Spatial OS for XREAL Aura" />
   <meta name="twitter:description" content="Unlimited floating apps, bare-hand UX, IMAX Cinema, 120Hz Hyper Gaming and local voice AI. Try the live spatial simulator." />
   <meta name="twitter:image" content="./assets/og-card.svg" />
-  <meta name="twitter:image:alt" content="Blood Aura — Blood XR v1.0.0 spatial OS showcase" />
+  <meta name="twitter:image:alt" content="Blood Aura — open-source spatial OS for XREAL Aura" />
   <link rel="image_src" href="./assets/og-card.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@700;800&family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/base.css" />
@@ -43,70 +43,7 @@
   <link rel="stylesheet" href="./styles/showcase-extras.css" />
   <link rel="stylesheet" href="./styles/labs-hub.css" />
   <link rel="stylesheet" href="./styles/redesign.css" />
-
-  <style>
-    /* v1.0.0 flagship showcase + compact nav utility pills */
-    .nav-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 34px;
-      min-width: 34px;
-      padding: 0 10px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--ink-2);
-      font: 600 11.5px/1 var(--font-mono);
-      letter-spacing: 0.04em;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-    }
-    .nav-pill:hover,
-    .nav-pill:focus-visible {
-      color: var(--ink);
-      border-color: var(--line-strong);
-      background: rgba(255, 255, 255, 0.09);
-    }
-    .labs-hub-host,
-    .bench-charts-host {
-      width: 100%;
-    }
-    .bench-charts-host {
-      display: block;
-      margin-top: clamp(28px, 4vw, 52px);
-    }
-    .showcase-cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 4px;
-    }
-    .labs-fallback {
-      padding: 18px 20px;
-      border: 1px dashed var(--line-strong);
-      border-radius: 18px;
-      color: var(--ink-2);
-      background: rgba(255, 255, 255, 0.03);
-    }
-    .labs-fallback a {
-      color: var(--accent-hot);
-      text-decoration: underline;
-    }
-    @media (min-width: 1021px) and (max-width: 1320px) {
-      #nav-links a {
-        padding: 8px 7px;
-        font-size: 12px;
-      }
-      #site-nav .nav-pill {
-        padding: 0 8px;
-      }
-      #site-nav .nav-actions {
-        gap: 5px;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="./styles/home.css" />
 
   <script>document.documentElement.classList.add('js');</script>
   <script type="application/ld+json">
@@ -131,130 +68,129 @@
   }
   </script>
 </head>
-<body>
-  <a class="skip-link" href="#playground">Skip to the live spatial simulator</a>
-  <div class="page-noise" aria-hidden="true"></div>
-  <div class="page-aurora" aria-hidden="true"></div>
+<body class="home">
+  <a class="skip-link" href="#playground">Skip to the live simulator</a>
 
-  <!-- ══════════════════════════════ NAVIGATION ══════════════════════════════ -->
   <header class="site-nav" id="site-nav">
     <div class="nav-inner container">
       <a class="brand" href="#top" aria-label="Blood Aura home">
         <img class="brand-mark" src="./assets/icon.svg" width="36" height="36" alt="" />
-        <span class="brand-word">BLOOD <em>AURA</em></span>
-        <span class="brand-tag">ANDROID XR</span>
+        <span class="brand-word">Blood Aura</span>
       </a>
       <nav class="nav-links" id="nav-links" aria-label="Primary navigation">
         <a href="#feature-atlas">Features</a>
-        <a href="#playground">Playground</a>
-        <a href="#voice">Voice AI</a>
-        <a href="./arcade.html">12-World Arcade</a>
+        <a href="#playground">Simulator</a>
+        <a href="#voice">Voice</a>
+        <a href="#blood-xr">Worlds</a>
+        <a href="#aura">Hardware</a>
+        <a href="./arcade.html">Arcade</a>
         <a href="./docs.html">Docs</a>
       </nav>
       <div class="nav-actions">
-        <button type="button" id="cmd-palette-trigger" class="nav-pill" aria-label="Open Command Palette (Cmd+K)">⌘K</button>
-        <a class="btn btn-ghost btn-sm nav-github" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer" aria-label="Blood Aura on GitHub — MIT licensed">
-          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-          <span>GitHub</span>
-          <span class="star-pill">MIT</span>
-        </a>
-        <button type="button" class="btn btn-primary btn-sm" data-launch-live>Try Live</button>
-        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">
-          <span></span><span></span>
-        </button>
+        <button type="button" id="cmd-palette-trigger" class="nav-pill" aria-label="Search everything (Cmd+K)">⌘K</button>
+        <a class="btn btn-ghost btn-sm nav-github" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer" aria-label="Blood Aura on GitHub, MIT licensed"><svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg><span>GitHub</span></a>
+        <button type="button" class="btn btn-primary btn-sm" data-launch-live>Try it live</button>
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu"><span></span><span></span></button>
       </div>
     </div>
   </header>
 
   <main id="main">
-    <!-- ══════════════════════════════ HERO ══════════════════════════════ -->
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero-showcase container">
+    <!-- Hero: the live room -->
+    <section class="hero" id="top" aria-labelledby="hero-title" data-hero-mode="command_center">
+      <div class="hero-room" data-stage-root>
+        <canvas id="hero-canvas" aria-label="A living room seen through XREAL Aura glasses, with apps floating in it. Drag a panel to move it.">A living room with floating app panels.</canvas>
+      </div>
+      <div class="hero-in container">
         <div class="hero-copy">
-          <p class="hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span> BLOOD AURA v1.1.0 <span class="sep">·</span> OPEN SOURCE SPATIAL OS <span class="sep">·</span> MIT</p>
-          <h1 id="hero-title">Your entire digital world,<br /><span class="grad-text">floating in thin air.</span></h1>
-          <p class="hero-sub">The free, open-source Spatial OS for <strong>XREAL Aura</strong>.</p>
-          <p class="hero-pitch">Turn any room or flight seat into a <strong>200-inch IMAX Cinema</strong>, a <strong>120Hz Hyper Gaming</strong> cockpit, or a <strong>5-monitor floating desk</strong> — controlled with bare hands and a 47 ms local <strong>NeuTTS Mini 1</strong> voice assistant powered by your own <strong>OpenAI Subscription</strong> and <strong>Blood XR</strong>.</p>
+          <h1 id="hero-title">Your room is the screen</h1>
+          <p>Blood Aura is a free, open-source spatial OS for <strong>XREAL Aura</strong> glasses. Open as many apps as you want, place them with your bare hands, and run all of it by voice.</p>
           <div class="hero-ctas">
-            <button type="button" class="btn btn-primary btn-lg" data-launch-live>Try Live Simulator <span class="btn-arrow" aria-hidden="true">→</span></button>
-            <a class="btn btn-glass btn-lg" href="#feature-atlas">Explore All 49 Demos</a>
-            <a class="btn btn-text btn-lg" href="./arcade.html">Play 12 XR Worlds <span aria-hidden="true">↗</span></a>
-          </div>
-          <div class="hero-utility-row" aria-label="Quick tools">
-            <a class="hero-quick-link" href="./remote.html">📱 Phone LAN Remote</a>
-            <button type="button" id="tour-trigger" class="hero-quick-link">▶ 60s Guided Tour</button>
-            <button type="button" id="shortcuts-trigger" class="hero-quick-link">? Shortcuts &amp; Gestures</button>
-            <a class="hero-quick-link" href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">bloodxr.com ↗</a>
-          </div>
-          <ul class="spec-badges" aria-label="Hardware-verified telemetry">
-            <li><b>70° FOV</b><span>1920×1200 ×2</span></li>
-            <li><b>120 Hz</b><span>Micro-OLED</span></li>
-            <li><b>47 ms</b><span>Local NeuTTS</span></li>
-            <li><b>49</b><span>Live Video Demos</span></li>
-            <li><b>100%</b><span>Open Source MIT</span></li>
-          </ul>
-        </div>
-
-        <div class="hero-visual">
-          <div id="demo-reel-mount" aria-label="Blood Aura v1.0.0 16-chapter demo reel">
-            <div class="reel-cinema">
-              <div class="reel-viewport">
-                <video class="reel-video" src="./media/blood-aura-demo-reel.mp4" poster="./media/blood-aura-demo-reel-poster.webp" muted autoplay loop playsinline preload="metadata" aria-label="Blood Aura v1.0.0 flagship interactive demo reel"></video>
-              </div>
-            </div>
+            <button type="button" class="btn btn-primary btn-lg" data-launch-live>Try it in your browser</button>
+            <a class="btn btn-glass btn-lg" href="#open-source">Install on your glasses</a>
           </div>
         </div>
-      </div>
-
-      <div class="container">
-        <div class="hero-mirror-strip">
-          <div class="hero-canvas-wrap" data-stage-root>
-            <canvas id="hero-canvas" aria-label="Live miniature mirror of the Blood Aura spatial simulator">Live 3D mirror of the Blood Aura spatial stage.</canvas>
+        <div class="hero-modes">
+          <div role="group" aria-label="Change the room" id="hero-modes">
+            <button type="button" data-hero-set="command_center" aria-pressed="true">Work</button>
+            <button type="button" data-hero-set="imax_cinema" aria-pressed="false">Watch</button>
+            <button type="button" data-hero-set="hyper_gaming" aria-pressed="false">Play</button>
+            <button type="button" data-hero-set="focus_pod" aria-pressed="false">Focus</button>
+            <button type="button" data-hero-set="spatial_party" aria-pressed="false">Mix</button>
           </div>
-          <div class="hero-mirror-copy">
-            <div class="hero-mirror-meta">
-              <strong>Live Spatial Stage Mirror — Interactive Right in Your Browser</strong>
-              <span id="hero-status">Mirroring live stage · 3 panels · 90 Hz · dim 2/5</span>
-            </div>
-            <div class="showcase-cta-row">
-              <a class="btn btn-glass btn-sm" href="#playground">Jump to Simulator ↓</a>
-              <a class="btn btn-ghost btn-sm" href="#aura">Hardware Specs</a>
-              <a class="btn btn-ghost btn-sm" href="#blood-xr">Blood XR</a>
-              <a class="btn btn-ghost btn-sm" href="#open-source">Open Source</a>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="signal-strip" aria-hidden="true">
-        <div class="signal-track">
-          <span>ANDROID XR</span><i>✦</i><span>XREAL AURA</span><i>✦</i><span>DUAL SONY MICRO-OLED · 1920×1200 ×2</span><i>✦</i><span>70° X PRISM ADDITIVE OPTICS</span><i>✦</i><span>5-LEVEL ELECTROCHROMIC DIMMING</span><i>✦</i><span>X1S CO-PROCESSOR · 3 ms</span><i>✦</i><span>SNAPDRAGON REALITY ELITE · 48 TOPS</span><i>✦</i><span>NEUTTS MINI 1 · 47 ms TTFA</span><i>✦</i><span>OPENAI SUBSCRIPTION · OAUTH PKCE</span><i>✦</i><span>12 COMPILED BLOOD 0.0.22 WASM WORLDS</span><i>✦</i><span>USB-C DP-IN · 120 Hz</span><i>✦</i><span>BOSE SPATIAL AUDIO</span><i>✦</i><span>100% OPEN SOURCE · MIT</span><i>✦</i>
-          <span>ANDROID XR</span><i>✦</i><span>XREAL AURA</span><i>✦</i><span>DUAL SONY MICRO-OLED · 1920×1200 ×2</span><i>✦</i><span>70° X PRISM ADDITIVE OPTICS</span><i>✦</i><span>5-LEVEL ELECTROCHROMIC DIMMING</span><i>✦</i><span>X1S CO-PROCESSOR · 3 ms</span><i>✦</i><span>SNAPDRAGON REALITY ELITE · 48 TOPS</span><i>✦</i><span>NEUTTS MINI 1 · 47 ms TTFA</span><i>✦</i><span>OPENAI SUBSCRIPTION · OAUTH PKCE</span><i>✦</i><span>12 COMPILED BLOOD 0.0.22 WASM WORLDS</span><i>✦</i><span>USB-C DP-IN · 120 Hz</span><i>✦</i><span>BOSE SPATIAL AUDIO</span><i>✦</i><span>100% OPEN SOURCE · MIT</span><i>✦</i>
+          <p id="hero-mode-note" aria-live="off">Every app on a curved arc around you, with the lenses lightly tinted.</p>
+          <p id="hero-status">3 panels · 90 Hz · lens tint 1 of 5</p>
         </div>
       </div>
     </section>
 
-    <!-- ══════════════════════════════ COMPLETE FEATURE ATLAS & 40-VIDEO SHOWCASE ══════════════════════════════ -->
-    <section class="section feature-atlas-section" id="feature-atlas" aria-labelledby="feature-atlas-title">
+    <!-- Features -->
+    <section class="band" id="feature-atlas" aria-labelledby="feature-atlas-title">
       <div class="container">
-        <header class="section-head" data-reveal>
-          <span class="kicker"><i></i> Everything Inside Blood Aura v1.0.0</span>
-          <h2 id="feature-atlas-title">Built for movies, gaming, deep work — <span class="grad-text">and everyday life.</span></h2>
-          <p class="lede">No hidden roadmap slides. Every single feature below is already built, tested across 9,500+ automated checks, and captured live in 40 interactive video demos you can hover to preview or watch in full HD.</p>
-        </header>
-        <div id="feature-atlas-mount" aria-live="polite"></div>
+        <header class="hd"><h2 id="feature-atlas-title">One pair of glasses for all of it</h2><p>Pick one and watch it run. Every clip was recorded live from the web build.</p></header>
+        <div class="xp" id="xp">
+          <div class="xp-list" role="tablist" aria-label="What Blood Aura does">
+            <button type="button" role="tab" id="xp-tab-desktop" aria-controls="xp-desktop" aria-selected="true">Spatial desktop</button>
+            <button type="button" role="tab" id="xp-tab-cinema" aria-controls="xp-cinema" aria-selected="false" tabindex="-1">Cinema</button>
+            <button type="button" role="tab" id="xp-tab-gaming" aria-controls="xp-gaming" aria-selected="false" tabindex="-1">Gaming</button>
+            <button type="button" role="tab" id="xp-tab-voice" aria-controls="xp-voice" aria-selected="false" tabindex="-1">Voice and AI</button>
+            <button type="button" role="tab" id="xp-tab-work" aria-controls="xp-work" aria-selected="false" tabindex="-1">Work and code</button>
+            <button type="button" role="tab" id="xp-tab-travel" aria-controls="xp-travel" aria-selected="false" tabindex="-1">Travel and home</button>
+            <button type="button" role="tab" id="xp-tab-worlds" aria-controls="xp-worlds" aria-selected="false" tabindex="-1">XR worlds</button>
+            <button type="button" role="tab" id="xp-tab-optics" aria-controls="xp-optics" aria-selected="false" tabindex="-1">Fit and privacy</button>
+          </div>
+          <div class="xp-panels">
+            <article class="xp-panel" role="tabpanel" id="xp-desktop" aria-labelledby="xp-tab-desktop">
+              <div class="xp-screen"><video data-src="./media/clips/01-hero-spatial-stage.mp4" poster="./media/posters/01-hero-spatial-stage.webp" muted loop playsinline preload="none" aria-label="Spatial desktop, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>Open as many Android apps, web panels and 3D worlds as you like and leave them where you put them. Pinch to move, use two hands to curve, flick to park. No controllers.</p><a class="go" href="#playground">Try it in the simulator</a></div>
+              <ul><li>Five spatial modes</li><li>Unlimited floating apps</li><li>26-joint hand tracking</li><li>Spring physics on every window</li><li>Room anchors that hold in 6DoF</li><li>12 workspace blueprints</li><li>Shared rooms over LAN</li><li>⌘K search for everything</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-cinema" aria-labelledby="xp-tab-cinema" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/03-mode-imax-cinema.mp4" poster="./media/posters/03-mode-imax-cinema.webp" muted loop playsinline preload="none" aria-label="Cinema, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>A 200-inch screen with a 42° curve, sitting 4.9 metres away. The lenses black out the room by themselves when the film starts.</p><a class="go" href="#labs">Bend the screen yourself</a></div>
+              <ul><li>Level 5 lens blackout</li><li>Watch parties for four</li><li>Six-box sports multiview</li><li>HDR10 tone mapping to 1050 nits</li><li>3D side-by-side and over-under</li><li>10-band Bose EQ</li><li>Head-tracked surround</li><li>Plex, Jellyfin, SMB and karaoke</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-gaming" aria-labelledby="xp-tab-gaming" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/04-mode-hyper-gaming.mp4" poster="./media/posters/04-mode-hyper-gaming.webp" muted loop playsinline preload="none" aria-label="Gaming, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>Plug in a Steam Deck, Switch, PS5 or PC over USB-C, or stream with Moonlight. Everything runs at 120 Hz, with chat and guides floating beside the game.</p><a class="go" href="#labs">Open the 120 Hz bench</a></div>
+              <ul><li>120 Hz USB-C DP-In</li><li>Moonlight, Sunshine and cloud</li><li>TrackIR / OpenTrack head tracking</li><li>GT3 sim-racing telemetry</li><li>CRT shaders and black frame insertion</li><li>Floating stream deck</li><li>Instant replay buffer</li><li>DualSense haptics and aim lab</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-voice" aria-labelledby="xp-tab-voice" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/07-voice-console-24-cmds.mp4" poster="./media/posters/07-voice-console-24-cmds.webp" muted loop playsinline preload="none" aria-label="Voice and AI, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>Sign in with the OpenAI subscription you already have and talk. Replies are spoken on the device by NeuTTS Mini 1, and basic commands keep working offline.</p><a class="go" href="#voice">See how voice works</a></div>
+              <ul><li>24 spatial tools</li><li>22 voices in 9 languages</li><li>Voice cloning in 5–8 seconds</li><li>“Hey Aura” wake word</li><li>On-device speech recognition</li><li>Live interpreter, face to face</li><li>Multi-step planner with undo</li><li>Voice plugin marketplace</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-work" aria-labelledby="xp-tab-work" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/30-multimonitor-5screen.mp4" poster="./media/posters/30-multimonitor-5screen.webp" muted loop playsinline preload="none" aria-label="Work and code, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>Five curved monitors from your Mac, Linux or Windows machine, wherever you are sitting. Terminal, diffs and pull requests get panels of their own.</p><a class="go" href="#labs-hub-section" data-open-lab="multimonitor-desk">Arrange the desk</a></div>
+              <ul><li>Five-monitor remote desktop</li><li>3D tiling window manager</li><li>120×36 true-colour SSH terminal</li><li>Side-by-side Git diffs</li><li>GitHub PRs, CI and issues</li><li>REST and cURL workbench</li><li>Wall kanban, notes and mind maps</li><li>Eye-line teleprompter</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-travel" aria-labelledby="xp-tab-travel" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/33-travel-3dof-horizon.mp4" poster="./media/posters/33-travel-3dof-horizon.webp" muted loop playsinline preload="none" aria-label="Travel and home, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>The horizon lock keeps your screen still through turbulence. At home, lights, blinds and locks sit on the wall where the real switch would be.</p><a class="go" href="./remote.html">Open the phone remote</a></div>
+              <ul><li>Plane and train stabiliser</li><li>Boarding-pass flight HUD</li><li>Home Assistant and Matter</li><li>Phone as remote and touchpad</li><li>Wear OS crown control</li><li>Indoor cycling HUD</li><li>Hands-free recipes and timers</li><li>Weather, sun glare and transit</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-worlds" aria-labelledby="xp-tab-worlds" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/19-wasm-aura-tabletop.mp4" poster="./media/posters/19-wasm-aura-tabletop.webp" muted loop playsinline preload="none" aria-label="XR worlds, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>Twelve worlds written in Blood and compiled to WebAssembly, 844 KB for all of them. They run on the glasses and in this browser.</p><a class="go" href="./arcade.html">Play all twelve</a></div>
+              <ul><li>Stage and Pulse</li><li>Cinema and Zen</li><li>Solar and Beats</li><li>Whiteboard and Tabletop</li><li>Cyber Deck</li><li>Earth</li><li>Synth</li><li>Studio 3D</li></ul></div>
+            </article>
+            <article class="xp-panel" role="tabpanel" id="xp-optics" aria-labelledby="xp-tab-optics" hidden>
+              <div class="xp-screen"><video data-src="./media/clips/06-electrochromic-optics.mp4" poster="./media/posters/06-electrochromic-optics.webp" muted loop playsinline preload="none" aria-label="Fit and privacy, recorded live from the web build"></video></div>
+              <div class="xp-text"><div><p>Calibrated to your eyes and locked to your fingerprint. The lenses dim themselves in sunlight, and nothing here tracks you.</p><a class="go" href="#aura">See the hardware</a></div>
+              <ul><li>Automatic ambient dimming</li><li>IPD from 52 to 78 mm, plus Rx</li><li>Colour-blind correction</li><li>57 W power and heat governor</li><li>Camera tied to its privacy LED</li><li>Biometric vault and guest mode</li><li>Encrypted LAN clipboard</li><li>Signed backups</li></ul></div>
+            </article>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ══════════════════════════════ PLAYGROUND ══════════════════════════════ -->
-    <section class="section playground" id="playground" aria-labelledby="playground-title">
-      <div class="container">
-        <header class="section-head" data-reveal>
-          <span class="kicker"><i></i> 01 · Live Spatial Simulator</span>
-          <h2 id="playground-title">Try Blood Aura <span class="grad-text">in your browser.</span></h2>
-          <p class="lede">A live additive-optics stage modelled on XREAL Aura — 70° FOV, 1920×1200 per eye and a 5-level electrochromic lens you can dim with one finger. Spawn as many panels as you like, reshape them with your hands, park them with a flick, or simply say what you want.</p>
-        </header>
-
+    <!-- Simulator -->
+    <section class="band playground" id="playground" aria-labelledby="playground-title">
+      <div class="container wide">
+        <header class="hd"><h2 id="playground-title">Go on, move things around</h2>
+          <div><p>A working model of the window manager, right in your browser. Drag panels, look around, dim the lenses, open twenty apps, or type what you want.</p>
+          <div class="links"><button type="button" class="go" id="tour-trigger">Take the 60-second tour</button><button type="button" class="go" id="shortcuts-trigger">Shortcuts and gestures</button></div></div></header>
         <div class="sim-shell" id="sim-shell" data-mode="command_center" data-theme="blood_crimson" data-reveal>
           <div class="sim-stage" id="sim-stage" tabindex="0" role="application" aria-label="Blood Aura live spatial stage. Drag panels to move them, drag empty space to look around, scroll over a panel to change its depth, double-click empty space to recenter. Keyboard: 1 to 5 switches modes, bracket keys adjust dimming, P pins, Delete closes and C arms the curve tool.">
             <canvas id="sim-canvas" aria-label="Live 3D canvas of floating Blood Aura panels in a dimmable real-world room">Your browser cannot render the live spatial canvas. Every feature is also described in the sections below.</canvas>
@@ -436,8 +372,8 @@
                   <span class="orb-ring"></span><span class="orb-ring orb-ring-2"></span><span class="orb-core"></span>
                 </div>
                 <div class="voice-title">
-                  <span class="micro-label">VOICE-TO-VOICE // OPENAI SUBSCRIPTION → NEUTTS MINI 1</span>
-                  <h3>Say it. Your space rearranges.</h3>
+                  <span class="micro-label">OpenAI Subscription in, NeuTTS Mini 1 out</span>
+                  <h3>Type or say a command</h3>
                   <p>Your <strong>OpenAI Subscription</strong> routes natural language into <strong>24 spatial tools</strong> (OAuth PKCE, no API keys), then <strong>NeuTTS Mini 1</strong> answers on-device with roughly <strong>47 ms TTFA</strong>.</p>
                 </div>
                 <div class="voice-metrics" aria-label="Voice engine telemetry">
@@ -505,15 +441,190 @@
       </div>
     </section>
 
-    <!-- ══════════════════════════════ HARDWARE ══════════════════════════════ -->
-    <section class="section hardware" id="aura" aria-labelledby="aura-title">
+    <!-- Voice -->
+    <section class="band voice-section red" id="voice" aria-labelledby="voice-title">
       <div class="container">
-        <header class="section-head" data-reveal>
-          <span class="kicker"><i></i> 02 · XREAL Aura Hardware Deep-Dive</span>
-          <h2 id="aura-title">Every mode is tuned to <span class="grad-text">real glass.</span></h2>
-          <p class="lede">Blood Aura is engineered around the actual subsystem budget of XREAL Aura — every shader, gesture and on-device model maps to silicon you can hold. Nothing here is aspirational hardware.</p>
-        </header>
+        <header class="hd"><h2 id="voice-title">Talk to it like it’s in the room</h2><p>Blood Aura signs in to your existing OpenAI Subscription with OAuth PKCE, so there are no API keys and no per-token bill. Replies are spoken on the device by NeuTTS Mini 1.</p></header>
+        <figure class="lat">
+          <figcaption><b>463 ms</b> <span>Latency budget, from the end of your sentence to the first word back</span></figcaption>
+          <div class="lat-bar" aria-hidden="true"><i style="flex:180">Listen 180</i><i style="flex:236">Think and act 236</i><i style="flex:47">Speak 47</i></div>
+          <ol><li class="pipe"><h3>Aura 4-Mic Array</h3><p>Four beamforming mics in the glasses listen for the wake phrase.</p><b>always on</b></li><li class="pipe"><h3>VAD + On-Device STT</h3><p>Silence is trimmed and speech becomes text on the puck.</p><b>180 ms</b></li><li class="pipe"><h3>OpenAI Subscription</h3><p>OAuth PKCE sign-in, tokens in the Android Keystore, no API keys.</p><b>your plan</b></li><li class="pipe"><h3>24 Spatial Tool Calls</h3><p>open_app, switch_mode, arrange_workspace and 21 more.</p><b>236 ms</b></li><li class="pipe"><h3>Local NeuTTS Mini 1</h3><p>A ~80 MB Q8_0 GGUF model on the Snapdragon CPU, 47 ms TTFA.</p><b>47 ms</b></li><li class="pipe"><h3>Bose Audio + Captions</h3><p>Open-ear speakers, with word-synced spatial captions on the glass.</p><b>as it speaks</b></li></ol>
+        </figure>
+        <div class="voices">
+          <div class="sub"><h3>22 built-in voices, 9 languages</h3><p>Pick one and the simulator above starts using it.</p></div>
+          <div class="voice-langs" id="voice-langs" role="group" aria-label="Filter voices by language"></div>
+          <div class="voice-grid" id="voice-grid"></div>
+          <p class="matrix-status" id="voice-matrix-status" role="status" aria-live="polite">All 22 built-in NeuTTS Mini 1 voices.</p>
+        </div>
+        <div class="clone">
+          <div class="sub"><h3>Or use your own</h3><p>5–8 seconds of speech is enough, and the recording never leaves the puck.</p><button type="button" class="btn btn-glass" id="clone-demo-btn">Try a clone in the simulator</button></div>
+          <ol>
+            <li class="clone-s"><b>Read one sentence</b><p>Open the palm menu, choose Clone Voice and hold to record.</p></li>
+            <li class="clone-s"><b>It compiles on the puck</b><p>NeuTTS Mini 1 turns the sample into a small <code>.mtv</code> speaker file.</p></li>
+            <li class="clone-s"><b>Name it and talk</b><p>Call it “Midnight”, switch to it by voice, and use it offline.</p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
 
+    <!-- Worlds -->
+    <section class="band xr-section" id="blood-xr" aria-labelledby="xr-title">
+      <div class="container">
+        <header class="hd"><h2 id="xr-title">Twelve worlds, 844 KB</h2>
+          <div><p>All built with <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">Blood XR</a>, our own engine. One Blood source compiles to WebAssembly for the browser and native <code>android-arm64</code> for the glasses. Pick one to play it in this browser.</p>
+          <div class="links"><a class="go" href="./arcade.html">Open the arcade</a><a class="go" href="https://github.com/nearbycoder/blood-xr" target="_blank" rel="noopener noreferrer">Engine on GitHub</a></div></div></header>
+        <ul class="worlds">
+            <li><a href="./arcade.html?world=blood-aura"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#8f0f2b"/><ellipse cx="120" cy="132" rx="92" ry="17" fill="#5c0719"/><ellipse cx="120" cy="127" rx="62" ry="10" fill="none" stroke="#ff8b9f" stroke-width="2"/><path d="m22 50 50 10v44l-50 9zM218 50l-50 10v44l50 9z" fill="#c92446"/><path d="M80 44q40 8 80 0v64q-40-8-80 0z" fill="#ffe3e0"/><path d="M80 92q24-24 44-10t36-14v40q-40-8-80 0z" fill="#e2234a"/><circle cx="142" cy="62" r="7" fill="#e2234a"/></svg><b>Aura Stage</b><span>The hub every other world launches from</span><i>120 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-pulse"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#f5b8c6"/><g fill="none" stroke="#b4143a"><circle cx="120" cy="80" r="26" stroke-width="7"/><circle cx="120" cy="80" r="46" stroke-width="4"/><circle cx="120" cy="80" r="68" stroke-width="2"/><circle cx="120" cy="80" r="94" stroke-width="1"/></g><circle cx="120" cy="80" r="12" fill="#12090b"/><circle cx="160" cy="57" r="13" fill="#b4143a"/><circle cx="62" cy="116" r="17" fill="#12090b"/><circle cx="199" cy="29" r="8" fill="#12090b"/><path d="M57 109a9 9 0 0 1 9-3" stroke="#f5b8c6" stroke-width="3" fill="none" stroke-linecap="round"/></svg><b>Pulse</b><span>Hit the orbs on the beat, bare-handed</span><i>120 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-cinema"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#140d1c"/><path d="M28 26q92 20 184 0v70q-92-18-184 0z" fill="#f2a65e"/><path d="M28 74q46-34 88-12t96-24v58q-92-18-184 0z" fill="#b4143a"/><circle cx="168" cy="50" r="11" fill="#fff0d8"/><path d="m28 96 184 0 28 64H0z" fill="#2b1b34"/><path d="M14 160v-19q0-13 13-13t13 13v19z" fill="#08050b"/><path d="M51 160v-19q0-13 13-13t13 13v19z" fill="#08050b"/><path d="M88 160v-19q0-13 13-13t13 13v19z" fill="#08050b"/><path d="M125 160v-19q0-13 13-13t13 13v19z" fill="#08050b"/><path d="M162 160v-19q0-13 13-13t13 13v19z" fill="#08050b"/><path d="M199 160v-19q0-13 13-13t13 13v19z" fill="#08050b"/></svg><b>Cinema</b><span>A curved theatre with the lights down</span><i>90 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-zen"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#e4d7be"/><g fill="none" stroke="#c4b18d" stroke-width="3"><ellipse cx="84" cy="92" rx="36" ry="20"/><ellipse cx="84" cy="92" rx="55" ry="33"/><ellipse cx="84" cy="92" rx="74" ry="46"/><ellipse cx="84" cy="92" rx="93" ry="59"/><ellipse cx="84" cy="92" rx="112" ry="72"/><ellipse cx="84" cy="92" rx="131" ry="85"/><ellipse cx="84" cy="92" rx="150" ry="98"/></g><path d="M54 102q-3-34 28-38 34 0 34 36-30 14-62 2z" fill="#4d4a4b"/><path d="M62 82q8-14 24-14" stroke="#8b8788" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M168 48q22-15 38 2l13-9-3 19q-24 15-48-12z" fill="#d6452c"/><circle cx="179" cy="48" r="2.5" fill="#12090b"/></svg><b>Zen</b><span>Breathe beside a raked garden</span><i>90 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-solar"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#17234f"/><circle cx="18" cy="80" r="48" fill="#ffb648"/><g fill="none" stroke="#5a6fb5" stroke-width="1.5"><circle cx="18" cy="80" r="74"/><circle cx="18" cy="80" r="104"/><circle cx="18" cy="80" r="142"/><circle cx="18" cy="80" r="190"/></g><circle cx="80" cy="40" r="6" fill="#e7c9a5"/><circle cx="121" cy="93" r="10" fill="#6cb6ea"/><path d="M114 100a10 10 0 0 0 16-10" fill="#2f77ad"/><circle cx="145" cy="17" r="7" fill="#e26144"/><ellipse cx="203" cy="92" rx="32" ry="8" fill="none" stroke="#f3dcae" stroke-width="4" transform="rotate(-18 203 92)"/><circle cx="203" cy="92" r="17" fill="#d9ab69"/></svg><b>Solar</b><span>Grab eight planets and tilt the system</span><i>90 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-beats"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#d93a1f"/><rect x="22" y="26" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="47.5" y="26" width="20" height="22" rx="4" fill="#a8260f"/><rect x="73" y="26" width="20" height="22" rx="4" fill="#a8260f"/><rect x="98.5" y="26" width="20" height="22" rx="4" fill="#a8260f"/><rect x="124" y="26" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="149.5" y="26" width="20" height="22" rx="4" fill="#a8260f"/><rect x="175" y="26" width="20" height="22" rx="4" fill="#a8260f"/><rect x="200.5" y="26" width="20" height="22" rx="4" fill="#a8260f"/><rect x="22" y="54" width="20" height="22" rx="4" fill="#a8260f"/><rect x="47.5" y="54" width="20" height="22" rx="4" fill="#a8260f"/><rect x="73" y="54" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="98.5" y="54" width="20" height="22" rx="4" fill="#a8260f"/><rect x="124" y="54" width="20" height="22" rx="4" fill="#a8260f"/><rect x="149.5" y="54" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="175" y="54" width="20" height="22" rx="4" fill="#a8260f"/><rect x="200.5" y="54" width="20" height="22" rx="4" fill="#a8260f"/><rect x="22" y="82" width="20" height="22" rx="4" fill="#a8260f"/><rect x="47.5" y="82" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="73" y="82" width="20" height="22" rx="4" fill="#a8260f"/><rect x="98.5" y="82" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="124" y="82" width="20" height="22" rx="4" fill="#a8260f"/><rect x="149.5" y="82" width="20" height="22" rx="4" fill="#a8260f"/><rect x="175" y="82" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="200.5" y="82" width="20" height="22" rx="4" fill="#a8260f"/><rect x="22" y="110" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="47.5" y="110" width="20" height="22" rx="4" fill="#a8260f"/><rect x="73" y="110" width="20" height="22" rx="4" fill="#a8260f"/><rect x="98.5" y="110" width="20" height="22" rx="4" fill="#a8260f"/><rect x="124" y="110" width="20" height="22" rx="4" fill="#ffe9d2"/><rect x="149.5" y="110" width="20" height="22" rx="4" fill="#a8260f"/><rect x="175" y="110" width="20" height="22" rx="4" fill="#a8260f"/><rect x="200.5" y="110" width="20" height="22" rx="4" fill="#ffe9d2"/></svg><b>Beats</b><span>A 32-pad sequencer in mid-air</span><i>120 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-whiteboard"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#eceef0"/><g fill="none" stroke-linecap="round"><path d="M22 116c30-92 58-74 54-28s34 40 52-6 44-46 38-6 26 32 52-34" stroke="#c9ced4" stroke-width="13" transform="translate(5 9)"/><path d="M22 116c30-92 58-74 54-28s34 40 52-6 44-46 38-6 26 32 52-34" stroke="#d3173f" stroke-width="11"/><path d="M36 134q80 16 168-8" stroke="#1967b3" stroke-width="7"/></g><circle cx="218" cy="42" r="9" fill="#12090b"/></svg><b>Whiteboard</b><span>Draw in the air and walk around it</span><i>90 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-tabletop"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#e8a93a"/><path d="m120 50 98 47-98 47-98-47z" fill="#fff1d6"/><path d="m132.25 55.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m156.75 67.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m181.25 79.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m205.75 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 55.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m132.25 67.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m156.75 79.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m181.25 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 67.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m132.25 79.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m156.75 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m181.25 102.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m83.25 67.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 79.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m132.25 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m156.75 102.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m83.25 79.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m132.25 102.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m156.75 114.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m58.75 79.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m83.25 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 102.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m132.25 114.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m58.75 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m83.25 102.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 114.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m132.25 126.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m34.25 91.12 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m58.75 102.87 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m83.25 114.62 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m107.75 126.37 12.25 5.87-12.25 5.87-12.25-5.87z" fill="#7a2f16"/><path d="m22 97 98 47v10l-98-47zM218 97l-98 47v10l98-47z" fill="#571e0c"/><g fill="#12090b"><path d="M86 92q2-20-3-28a9 9 0 1 1 14 0q-5 8-3 28 2 7-4 7t-4-7z"/></g><path d="M140 104q3-28-5-38l4-9 7 5 5-10 5 10 7-5 4 9q-8 10-5 38 0 8-11 8t-11-8z" fill="#d3173f"/></svg><b>Tabletop</b><span>Chess, checkers and dice you can pick up</span><i>90 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-cyberdeck"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#0d4a4a"/><path d="M70 44l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M70 44l12 6v52l-12-6z" fill="#2fae9b"/><path d="M94 44l-12 6v52l12-6z" fill="#177568"/><path d="M98 70l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M98 70l12 6v30l-12-6z" fill="#2fae9b"/><path d="M122 70l-12 6v30l12-6z" fill="#177568"/><path d="M126 34l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M126 34l12 6v70l-12-6z" fill="#2fae9b"/><path d="M150 34l-12 6v70l12-6z" fill="#177568"/><path d="M154 84l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M154 84l12 6v24l-12-6z" fill="#2fae9b"/><path d="M178 84l-12 6v24l12-6z" fill="#177568"/><path d="M68 82l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M68 82l12 6v38l-12-6z" fill="#2fae9b"/><path d="M92 82l-12 6v38l12-6z" fill="#177568"/><path d="M96 60l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M96 60l12 6v64l-12-6z" fill="#2fae9b"/><path d="M120 60l-12 6v64l12-6z" fill="#177568"/><path d="M124 100l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M124 100l12 6v28l-12-6z" fill="#2fae9b"/><path d="M148 100l-12 6v28l12-6z" fill="#177568"/><path d="M152 84l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M152 84l12 6v48l-12-6z" fill="#2fae9b"/><path d="M176 84l-12 6v48l12-6z" fill="#177568"/><path d="M66 124l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M66 124l12 6v20l-12-6z" fill="#2fae9b"/><path d="M90 124l-12 6v20l12-6z" fill="#177568"/><path d="M94 104l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M94 104l12 6v44l-12-6z" fill="#2fae9b"/><path d="M118 104l-12 6v44l12-6z" fill="#177568"/><path d="M122 118l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M122 118l12 6v34l-12-6z" fill="#2fae9b"/><path d="M146 118l-12 6v34l12-6z" fill="#177568"/><path d="M150 98l12-6 12 6-12 6z" fill="#c9fff0"/><path d="M150 98l12 6v58l-12-6z" fill="#2fae9b"/><path d="M174 98l-12 6v58l12-6z" fill="#177568"/></svg><b>Cyber Deck</b><span>Live telemetry as a city of pillars</span><i>120 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-earth"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#0f5fa6"/><circle cx="120" cy="84" r="62" fill="#8fd0f2"/><path d="M76 40q22-14 40-16 8 12-6 20t-8 22-20 12-14-14-6-10zM124 74q26-12 44 4 6 20-10 34t-20 28q-12-8-10-28t-12-20 8-18zM144 32q18 8 28 24-14 2-22-6t-6-18z" fill="#f4f1e6"/><path d="M120 22a62 62 0 0 1 0 124 74 74 0 0 0 0-124z" fill="#0b3f70" opacity=".35"/><ellipse cx="120" cy="84" rx="92" ry="22" fill="none" stroke="#fff" stroke-width="2" transform="rotate(-22 120 84)"/><g fill="#d3173f"><circle cx="94" cy="54" r="5"/><circle cx="148" cy="94" r="5"/><circle cx="158" cy="46" r="5"/></g><rect x="198" y="42" width="12" height="12" rx="2" fill="#fff"/></svg><b>Earth</b><span>Spin the globe and hop between six cities</span><i>90 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-synth"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#c9bdf0"/><rect x="17" y="28" width="38" height="104" rx="5" fill="#2a1d58"/><circle cx="36" cy="50" r="10" fill="#efeaff"/><path d="M36 50l5-7" stroke="#d3173f" stroke-width="3" stroke-linecap="round"/><circle cx="36" cy="90" r="5" fill="#0d0720"/><circle cx="36" cy="114" r="5" fill="#0d0720"/><rect x="59" y="28" width="38" height="104" rx="5" fill="#3b2a78"/><circle cx="78" cy="50" r="10" fill="#efeaff"/><path d="M78 50l-6-7" stroke="#d3173f" stroke-width="3" stroke-linecap="round"/><circle cx="78" cy="90" r="5" fill="#0d0720"/><circle cx="78" cy="114" r="5" fill="#0d0720"/><rect x="101" y="28" width="38" height="104" rx="5" fill="#2a1d58"/><circle cx="120" cy="50" r="10" fill="#efeaff"/><path d="M120 50l0-7" stroke="#d3173f" stroke-width="3" stroke-linecap="round"/><circle cx="120" cy="90" r="5" fill="#0d0720"/><circle cx="120" cy="114" r="5" fill="#0d0720"/><rect x="143" y="28" width="38" height="104" rx="5" fill="#3b2a78"/><circle cx="162" cy="50" r="10" fill="#efeaff"/><path d="M162 50l7-7" stroke="#d3173f" stroke-width="3" stroke-linecap="round"/><circle cx="162" cy="90" r="5" fill="#0d0720"/><circle cx="162" cy="114" r="5" fill="#0d0720"/><rect x="185" y="28" width="38" height="104" rx="5" fill="#2a1d58"/><circle cx="204" cy="50" r="10" fill="#efeaff"/><path d="M204 50l-4-7" stroke="#d3173f" stroke-width="3" stroke-linecap="round"/><circle cx="204" cy="90" r="5" fill="#0d0720"/><circle cx="204" cy="114" r="5" fill="#0d0720"/><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M36 90q42 62 84 24" stroke="#ff6d4a"/><path d="M78 90q62 74 126 0" stroke="#ffc83d"/><path d="M162 90q-20 40-42 0" stroke="#4fc3f0"/></g></svg><b>Synth</b><span>Patch a five-bay modular rack by hand</span><i>120 Hz</i></a></li>
+            <li><a href="./arcade.html?world=aura-studio3d"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#2d6a4a"/><ellipse cx="120" cy="136" rx="84" ry="16" fill="#1c4630"/><path d="m120 84 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m98 95 22 11v22l-22-11z" fill="#d9912c"/><path d="m142 95-22 11v22l22-11z" fill="#a96512"/><path d="m98 95 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m76 106 22 11v22l-22-11z" fill="#d9912c"/><path d="m120 106-22 11v22l22-11z" fill="#a96512"/><path d="m142 95 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m120 106 22 11v22l-22-11z" fill="#d9912c"/><path d="m164 106-22 11v22l22-11z" fill="#a96512"/><path d="m120 106 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m98 117 22 11v22l-22-11z" fill="#d9912c"/><path d="m142 117-22 11v22l22-11z" fill="#a96512"/><path d="m98 73 22 11-22 11-22-11z" fill="#ff8b9f"/><path d="m76 84 22 11v22l-22-11z" fill="#d3173f"/><path d="m120 84-22 11v22l22-11z" fill="#8f0f2b"/><path d="m120 62 22 11-22 11-22-11z" fill="#ff8b9f"/><path d="m98 73 22 11v22l-22-11z" fill="#d3173f"/><path d="m142 73-22 11v22l22-11z" fill="#8f0f2b"/><path d="m98 51 22 11-22 11-22-11z" fill="#ff8b9f"/><path d="m76 62 22 11v22l-22-11z" fill="#d3173f"/><path d="m120 62-22 11v22l22-11z" fill="#8f0f2b"/></svg><b>Studio 3D</b><span>Sculpt in voxels on a turntable</span><i>120 Hz</i></a></li>
+        </ul>
+        <div class="engine">
+          <p><b>&lt;250 KB</b> WebAssembly for the main stage</p>
+          <p><b>0</b> Runtime dependencies</p>
+          <p><b>Single-source</b> Blood to WASM and native</p>
+          <p><b>Live AI scene editing</b> Ask for a change with <code>mutate_xr_scene</code> while you stand in it</p>
+        </div>
+        <div class="sub rail-head"><div><h3>Seven more Blood XR titles</h3><p>WebXR games and studios with hands, controllers, mouse or touch. Launch one into the simulator above.</p></div><div class="rail-nav"><button type="button" data-rail="-1" aria-label="Previous titles">←</button><button type="button" data-rail="1" aria-label="More titles">→</button></div></div>
+        <div class="world-grid" id="titles-rail" tabindex="0" role="group" aria-label="Seven Blood XR titles">
+          <article class="world-card spotlight" data-world="blood-hunt" style="--wc:#ff2e58;--wc2:#38bdf8">
+            <div class="world-art art-blood-hunt" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">BH</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Wave-survival FPS</span>
+              <h3>Blood Hunt</h3>
+              <p>Crimson tide. Zero controllers. A neon-lit horde defence built for 6DoF hands, 26-joint tracking and 120Hz panic.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="blood-hunt">Launch</button></div>
+            </div>
+          </article>
+
+          <article class="world-card spotlight" data-world="veinshot" style="--wc:#38bdf8;--wc2:#ff2e58">
+            <div class="world-art art-veinshot" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">VE</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Arcade rail shooter</span>
+              <h3>Veinshot</h3>
+              <p>Every shot bends the light. Rail-guided precision runs through a prism-lit range with combo scoring and spatial bullet time.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="veinshot">Launch</button></div>
+            </div>
+          </article>
+
+          <article class="world-card spotlight" data-world="mechanic-vr" style="--wc:#f5c451;--wc2:#38bdf8">
+            <div class="world-art art-mechanic-vr" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">MV</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Hands-on garage sim</span>
+              <h3>Mechanic VR</h3>
+              <p>Torque it with your bare hands. Tear down engines, chase a rattle and rebuild them bolt by bolt in a full 6DoF bay.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="mechanic-vr">Launch</button></div>
+            </div>
+          </article>
+
+          <article class="world-card spotlight" data-world="bloodmart" style="--wc:#7dd3fc;--wc2:#ff2e58">
+            <div class="world-art art-bloodmart" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">BM</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Spatial store sim</span>
+              <h3>BloodMart</h3>
+              <p>Open 24/7. Stocked with oddities. Stock shelves, scan strange products and survive the night shift at the strangest corner store in XR.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="bloodmart">Launch</button></div>
+            </div>
+          </article>
+
+          <article class="world-card spotlight" data-world="hold-my-beer" style="--wc:#ffb347;--wc2:#ff2e58">
+            <div class="world-art art-hold-my-beer" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">HB</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Physics party game</span>
+              <h3>Hold My Beer</h3>
+              <p>Balance. Pour. Toss. Repeat. A physics party sandbox of wobbly trays, foam physics and multiplayer dares in passthrough.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="hold-my-beer">Launch</button></div>
+            </div>
+          </article>
+
+          <article class="world-card spotlight" data-world="interior-designer-vr" style="--wc:#a78bfa;--wc2:#38bdf8">
+            <div class="world-art art-interior-designer-vr" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">ID</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Room-scale design studio</span>
+              <h3>Interior Designer VR</h3>
+              <p>Furnish it. Then walk through it. Swap materials, drag furniture with two hands and step inside full room-scale redesigns instantly.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="interior-designer-vr">Launch</button></div>
+            </div>
+          </article>
+
+          <article class="world-card spotlight" data-world="velour-hair-studio" style="--wc:#ff8aa3;--wc2:#f5c451">
+            <div class="world-art art-velour-hair-studio" aria-hidden="true">
+              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
+              <span class="world-art-glyph">VL</span>
+            </div>
+            <div class="world-body">
+              <span class="world-genre">Spatial styling sandbox</span>
+              <h3>Velour Hair Studio</h3>
+              <p>Cut, colour and preview in 3D. Sculpt hair volume with your hands, mix colour live and preview looks in a softly lit virtual studio.</p>
+              <div class="world-foot"><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="velour-hair-studio">Launch</button></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hardware -->
+    <section class="band hardware white" id="aura" aria-labelledby="aura-title">
+      <div class="container">
+        <header class="hd"><h2 id="aura-title">Built around the glass</h2><p>Every mode, gesture and model is sized to what XREAL Aura can actually do.</p></header>
+        <figure class="glasses-fig"><svg class="glasses" viewBox="0 0 1200 430" role="img" aria-label="Drawing of XREAL Aura glasses connected by cable to the Compute Puck, with the main parts labelled">
+            <defs>
+              <linearGradient id="g-fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3437"/><stop offset=".5" stop-color="#1d181a"/><stop offset="1" stop-color="#0f0b0d"/></linearGradient>
+              <linearGradient id="g-ln" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a1424"/><stop offset=".55" stop-color="#22080f"/><stop offset="1" stop-color="#0d0508"/></linearGradient>
+              <linearGradient id="g-pk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#453d40"/><stop offset="1" stop-color="#171214"/></linearGradient>
+              <clipPath id="c-l"><path d="M172 142h256q24 0 21 24l-15 98q-5 34-40 36l-150 4q-42 1-53-36l-31-104q-6-22 12-22z"/></clipPath>
+              <clipPath id="c-r"><path d="M728 142H472q-24 0-21 24l15 98q5 34 40 36l150 4q42 1 53-36l31-104q6-22-12-22z"/></clipPath>
+            </defs>
+            <ellipse cx="450" cy="372" rx="330" ry="13" fill="#d9d3d5"/><ellipse cx="1040" cy="372" rx="104" ry="10" fill="#d9d3d5"/>
+            <path d="M126 112 96 120q-12 3-11 15l5 56q1 11 12 9l34-8zM774 112l30 8q12 3 11 15l-5 56q-1 11-12 9l-34-8z" fill="#0f0b0d"/>
+            <path d="M808 168c100 10 60 160 128 160 34 0 22-60 40-86" fill="none" stroke="#1d181a" stroke-width="7" stroke-linecap="round"/>
+            <path d="M132 104q318-26 636 0 22 3 20 26l-6 44-38 104q-14 46-70 46l-172-6q-38-3-46-42l-6-32h-1l-6 32q-8 39-46 42l-172 6q-56 0-70-46l-38-104-6-44q-2-23 21-26z" fill="url(#g-fr)"/>
+            <path d="M138 110q312-24 624 0" fill="none" stroke="#6b5f63" stroke-width="3" stroke-linecap="round"/>
+            <path d="M172 142h256q24 0 21 24l-15 98q-5 34-40 36l-150 4q-42 1-53-36l-31-104q-6-22 12-22z" fill="url(#g-ln)"/>
+            <path d="M728 142H472q-24 0-21 24l15 98q5 34 40 36l150 4q42 1 53-36l31-104q6-22-12-22z" fill="url(#g-ln)"/>
+            <g clip-path="url(#c-l)"><path d="m190 120 96 0-70 210h-96z" fill="#fff" opacity=".07"/><rect x="258" y="176" width="124" height="74" rx="6" fill="#e2234a" opacity=".85"/><path d="M258 232q30-26 58-8t66-20v40q0 6-6 6H264q-6 0-6-6z" fill="#6d0c22"/><circle cx="350" cy="198" r="10" fill="#ffd9c9"/></g>
+            <g clip-path="url(#c-r)"><path d="m560 120 96 0-70 210h-96z" fill="#fff" opacity=".07"/><rect x="518" y="176" width="124" height="74" rx="6" fill="#e2234a" opacity=".85"/><path d="M518 232q30-26 58-8t66-20v40q0 6-6 6H524q-6 0-6-6z" fill="#6d0c22"/><circle cx="610" cy="198" r="10" fill="#ffd9c9"/></g>
+            <g><circle cx="146" cy="126" r="11" fill="#070506"/><circle cx="146" cy="126" r="5" fill="#4d6f8d"/><circle cx="754" cy="126" r="11" fill="#070506"/><circle cx="754" cy="126" r="5" fill="#4d6f8d"/><circle cx="450" cy="122" r="12" fill="#070506"/><circle cx="450" cy="122" r="6" fill="#4d6f8d"/><circle cx="474" cy="122" r="3" fill="#fff"/></g>
+            <rect x="944" y="146" width="192" height="218" rx="34" fill="url(#g-pk)"/><rect x="962" y="164" width="156" height="118" rx="20" fill="#0f0b0d"/><path d="M978 150h124" stroke="#7d7074" stroke-width="3" stroke-linecap="round"/><circle cx="1040" cy="322" r="18" fill="none" stroke="#7d7074" stroke-width="3"/><path d="M1031 322q9-12 18 0M1034 328q6-8 12 0" fill="none" stroke="#7d7074" stroke-width="2.5" stroke-linecap="round"/>
+            <g class="g-lead" fill="none" stroke="#12090b" stroke-width="1.5"><path d="M146 112V58M450 107V58M754 112V58M320 304v72M100 196v180M600 302v74M1040 146V58"/></g>
+            <g class="g-lab" font-size="19" font-weight="600" fill="#12090b"><text x="40" y="44">Hand-tracking camera</text><text x="450" y="44" text-anchor="middle">RGB camera and privacy LED</text><text x="754" y="44" text-anchor="middle">Hand-tracking camera</text><text x="1040" y="44" text-anchor="middle">Compute Puck</text><text x="40" y="404">Bose speaker</text><text x="320" y="404" text-anchor="middle">70° X Prism lens</text><text x="600" y="404" text-anchor="middle">5-level electrochromic tint</text></g>
+          </svg><figcaption>Our drawing, not a product photo.</figcaption></figure>
+        <ol class="specs">
+            <li class="spec"><b class="spec-n">1920×1200 <small>per eye</small></b><div class="spec-t"><h3>Dual Sony Micro-OLED panels</h3><p>Sharp enough to run code, documents and a film side by side.</p></div><dl><div><dt>Sharpness</dt><dd>32 PPD</dd></div><div><dt>Brightness</dt><dd>Up to 1050 nits</dd></div><div><dt>Color</dt><dd>100% sRGB · ΔE &lt; 3</dd></div><div><dt>Refresh</dt><dd>72 / 90 / 120 Hz</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">70° <small>FOV</small></b><div class="spec-t"><h3>X Prism optical see-through</h3><p>A 70° FOV window that adds light to the room and never hides it.</p></div><dl><div><dt>Blend mode</dt><dd>Additive light</dd></div><div><dt>Pure black</dt><dd>#000000 = transparent</dd></div><div><dt>Eye box</dt><dd>54° × 34° comfort cone</dd></div><div><dt>Peripheral arc</dt><dd>18°–42° inward curve</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">5 <small>levels</small></b><div class="spec-t"><h3>Electrochromic lens dimming</h3><p>From clear glass to cinema dark, by slider, by voice or automatically per mode.</p></div><dl><div><dt>Level 0–1</dt><dd>Passthrough · Party</dd></div><div><dt>Level 2–3</dt><dd>Command Center · Focus Pod</dd></div><div><dt>Level 4</dt><dd>Hyper Gaming</dd></div><div><dt>Level 5</dt><dd>IMAX Cinema blackout</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">~3 ms <small>motion-to-photon</small></b><div class="spec-t"><h3>XREAL X1S spatial co-processor</h3><p>A dedicated chip in the glasses keeps every anchored panel still.</p></div><dl><div><dt>Latency</dt><dd>~3 ms motion-to-photon</dd></div><div><dt>Stabilization</dt><dd>3DoF / 6DoF anchors</dd></div><div><dt>Reprojection</dt><dd>Ultra-low-latency anchor</dd></div><div><dt>Glasses weight</dt><dd>62–95 g</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">48 TOPS <small>NPU</small></b><div class="spec-t"><h3>Snapdragon Reality Elite Compute Puck</h3><p>A pocket computer with active cooling that runs the apps, the voice model and the worlds.</p></div><dl><div><dt>Memory</dt><dd>12 / 16 GB RAM · 256 / 512 GB UFS 4.0</dd></div><div><dt>Battery</dt><dd>4,455 mAh · 34.84 Wh · 57W PD</dd></div><div><dt>Build</dt><dd>265 g · active cooling</dd></div><div><dt>Wireless</dt><dd>Wi-Fi 6E · BT 5.3 · GNSS</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">26 <small>joints</small></b><div class="spec-t"><h3>Bare-hand tracking, camera &amp; Puck touchpad</h3><p>Two corner SLAM cameras and one RGB camera read each pinch, palm and flick.</p></div><dl><div><dt>Wearer tracking</dt><dd>26-joint hand tracking</dd></div><div><dt>Cameras</dt><dd>2 SLAM + 1 RGB w/ privacy LED</dd></div><div><dt>Puck input</dt><dd>Capacitive touchpad · fingerprint</dd></div><div><dt>Controllers</dt><dd>BT 5.3 keyboard, mouse &amp; gamepad</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">Bose <small>open-ear spatial</small></b><div class="spec-t"><h3>Open-ear spatial speakers + 4-mic array</h3><p>Open speakers keep you in the room, and every app sounds like it comes from its own panel.</p></div><dl><div><dt>Speakers</dt><dd>Bose EQ open-ear spatial</dd></div><div><dt>Microphones</dt><dd>4-mic beamforming array</dd></div><div><dt>Spatialization</dt><dd>Per-window audio anchors</dd></div><div><dt>Voice capture</dt><dd>OpenAI Subscription + NeuTTS Mini 1</dd></div></dl></li>
+            <li class="spec"><b class="spec-n">120 Hz <small>DP-In</small></b><div class="spec-t"><h3>USB-C DP Alt Mode video in &amp; out</h3><p>Plug a console or laptop straight in and pin the picture in your space.</p></div><dl><div><dt>Input</dt><dd>USB-C DP Alt Mode capture</dd></div><div><dt>Sources</dt><dd>Steam Deck · Switch · PS5 · laptop</dd></div><div><dt>In Aura</dt><dd>DP-In panel at 120 Hz</dd></div><div><dt>Pair with</dt><dd>Steam Link &amp; gamepad cockpit</dd></div></dl></li>
+        </ol>
         <div class="optics-bench spotlight" id="optics-demo" data-mode="additive" data-reveal>
           <div class="optics-stage">
             <div class="optics-room" aria-hidden="true">
@@ -543,7 +654,7 @@
           </div>
           <div class="optics-copy">
             <span class="micro-label">Why additive optics change the design system</span>
-            <h3>Pure black is <span class="grad-text">transparent air.</span></h3>
+            <h3>Black pixels are clear glass.</h3>
             <div class="optics-toggle" role="group" aria-label="Compare additive optics with standard opaque VR">
               <button type="button" class="optics-btn is-active" data-optics-mode="additive" aria-pressed="true">XREAL Aura · Additive</button>
               <button type="button" class="optics-btn" data-optics-mode="vr" aria-pressed="false">Standard VR · Opaque</button>
@@ -556,590 +667,116 @@
             </ul>
           </div>
         </div>
-
-        <div class="spec-grid">
-          <article class="spec-card spotlight" data-tone="crimson" data-reveal>
-            <div class="spec-top"><span class="spec-index">01</span><span class="spec-tag">DISPLAY · SONY MICRO-OLED</span></div>
-            <div class="spec-stat">1920×1200 <small>×2</small></div>
-            <h3>Dual Sony Micro-OLED panels</h3>
-            <p>4.61 million pixels of crisp spatial canvas across both eyes — sharp enough for multi-window code, docs and cinema at once.</p>
-            <ul class="spec-list">
-              <li><span>Sharpness</span><b>32 PPD</b></li>
-              <li><span>Brightness</span><b>Up to 1050 nits</b></li>
-              <li><span>Color</span><b>100% sRGB · ΔE &lt; 3</b></li>
-              <li><span>Refresh</span><b>72 / 90 / 120 Hz</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="cyan" data-reveal>
-            <div class="spec-top"><span class="spec-index">02</span><span class="spec-tag">OPTICS · X PRISM</span></div>
-            <div class="spec-stat">70° <small>FOV</small></div>
-            <h3>X Prism optical see-through</h3>
-            <p>A wide 70° diagonal window onto your apps, with custom additive optics that keep the real world in view at all times.</p>
-            <ul class="spec-list">
-              <li><span>Blend mode</span><b>Additive light</b></li>
-              <li><span>Pure black</span><b>#000000 = transparent</b></li>
-              <li><span>Eye box</span><b>54° × 34° comfort cone</b></li>
-              <li><span>Peripheral arc</span><b>18°–42° inward curve</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="gold" data-reveal>
-            <div class="spec-top"><span class="spec-index">03</span><span class="spec-tag">OPTICS · ELECTROCHROMIC</span></div>
-            <div class="spec-stat">5 <small>levels</small></div>
-            <h3>Electrochromic lens dimming</h3>
-            <p>Electronic 5-level lens tint from crystal-clear passthrough to cinema blackout — manual by slider or voice, and automatic per mode.</p>
-            <ul class="spec-list">
-              <li><span>Level 0–1</span><b>Passthrough · Party</b></li>
-              <li><span>Level 2–3</span><b>Command Center · Focus Pod</b></li>
-              <li><span>Level 4</span><b>Hyper Gaming</b></li>
-              <li><span>Level 5</span><b>IMAX Cinema blackout</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="violet" data-reveal>
-            <div class="spec-top"><span class="spec-index">04</span><span class="spec-tag">SILICON · X1S CO-PROCESSOR</span></div>
-            <div class="spec-stat">~3 ms <small>motion-to-photon</small></div>
-            <h3>XREAL X1S spatial co-processor</h3>
-            <p>Dedicated stabilization silicon in the glasses keeps every anchored panel rock-solid while the Compute Puck does the heavy lifting.</p>
-            <ul class="spec-list">
-              <li><span>Latency</span><b>~3 ms motion-to-photon</b></li>
-              <li><span>Stabilization</span><b>3DoF / 6DoF anchors</b></li>
-              <li><span>Reprojection</span><b>Ultra-low-latency anchor</b></li>
-              <li><span>Glasses weight</span><b>62–95 g</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="cyan" data-reveal>
-            <div class="spec-top"><span class="spec-index">05</span><span class="spec-tag">COMPUTE · REALITY ELITE PUCK</span></div>
-            <div class="spec-stat">48 TOPS <small>NPU</small></div>
-            <h3>Snapdragon Reality Elite Compute Puck</h3>
-            <p>A pocket supercomputer with active cooling and a 4,455 mAh battery — happy running 12+ spatial apps with local voice AI and Blood XR worlds at once.</p>
-            <ul class="spec-list">
-              <li><span>Memory</span><b>12 / 16 GB RAM · 256 / 512 GB UFS 4.0</b></li>
-              <li><span>Battery</span><b>4,455 mAh · 34.84 Wh · 57W PD</b></li>
-              <li><span>Build</span><b>265 g · active cooling</b></li>
-              <li><span>Wireless</span><b>Wi-Fi 6E · BT 5.3 · GNSS</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="crimson" data-reveal>
-            <div class="spec-top"><span class="spec-index">06</span><span class="spec-tag">INPUT · HANDS + PUCK</span></div>
-            <div class="spec-stat">26 <small>joints</small></div>
-            <h3>Bare-hand tracking, camera &amp; Puck touchpad</h3>
-            <p>Two corner world-facing SLAM/hand cameras and one high-res RGB camera with a privacy LED read every pinch, palm-up glance and wrist flick.</p>
-            <ul class="spec-list">
-              <li><span>Wearer tracking</span><b>26-joint hand tracking</b></li>
-              <li><span>Cameras</span><b>2 SLAM + 1 RGB w/ privacy LED</b></li>
-              <li><span>Puck input</span><b>Capacitive touchpad · fingerprint</b></li>
-              <li><span>Controllers</span><b>BT 5.3 keyboard, mouse &amp; gamepad</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="gold" data-reveal>
-            <div class="spec-top"><span class="spec-index">07</span><span class="spec-tag">AUDIO · BOSE + 4 MICS</span></div>
-            <div class="spec-stat">Bose <small>open-ear spatial</small></div>
-            <h3>Open-ear spatial speakers + 4-mic array</h3>
-            <p>Directional open-ear audio keeps you present in the room while every app gets its own spatial anchor. Four beamforming microphones hear you clearly.</p>
-            <ul class="spec-list">
-              <li><span>Speakers</span><b>Bose EQ open-ear spatial</b></li>
-              <li><span>Microphones</span><b>4-mic beamforming array</b></li>
-              <li><span>Spatialization</span><b>Per-window audio anchors</b></li>
-              <li><span>Voice capture</span><b>OpenAI Subscription + NeuTTS Mini 1</b></li>
-            </ul>
-          </article>
-
-          <article class="spec-card spotlight" data-tone="violet" data-reveal>
-            <div class="spec-top"><span class="spec-index">08</span><span class="spec-tag">I/O · USB-C DP ALT MODE</span></div>
-            <div class="spec-stat">120 Hz <small>DP-In</small></div>
-            <h3>USB-C DP Alt Mode video in &amp; out</h3>
-            <p>Plug a Steam Deck, Switch, PS5 or laptop straight into the glasses and pin the feed as a curved 120Hz screen inside your space.</p>
-            <ul class="spec-list">
-              <li><span>Input</span><b>USB-C DP Alt Mode capture</b></li>
-              <li><span>Sources</span><b>Steam Deck · Switch · PS5 · laptop</b></li>
-              <li><span>In Aura</span><b>DP-In panel at 120 Hz</b></li>
-              <li><span>Pair with</span><b>Steam Link &amp; gamepad cockpit</b></li>
-            </ul>
-          </article>
-        </div>
       </div>
     </section>
 
-    <!-- ══════════════════════════════ VOICE AI ══════════════════════════════ -->
-    <section class="section voice-section" id="voice" aria-labelledby="voice-title">
+    <!-- Films -->
+    <section class="band films" id="films" aria-labelledby="films-title">
       <div class="container">
-        <header class="section-head" data-reveal>
-          <span class="kicker"><i></i> 03 · Voice-to-Voice Architecture</span>
-          <h2 id="voice-title">Your subscription. Your voice. <span class="grad-text">On-device.</span></h2>
-          <p class="lede">No API keys, no per-token meter, no audio leaving the glasses. Blood Aura signs into your existing OpenAI Subscription with OAuth PKCE for tool-calling, then speaks every reply locally through NeuTTS Mini 1 on the Snapdragon Reality Elite CPU.</p>
-        </header>
-
-        <div class="pipeline" data-reveal>
-          <div class="pipeline-rail" aria-hidden="true"><span></span></div>
-          <ol class="pipeline-grid">
-            <li class="pipe-node spotlight">
-              <span class="pipe-step">01</span>
-              <span class="pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2a5 5 0 0 1-10 0H5Z" fill="currentColor"/></svg></span>
-              <h3>Aura 4-Mic Array</h3>
-              <p>Beamformed voice capture built into the glasses, always listening for the wake phrase — even in a noisy room.</p>
-              <span class="pipe-metric">4 MICS · VAD 12 ms</span>
-            </li>
-            <li class="pipe-node spotlight">
-              <span class="pipe-step">02</span>
-              <span class="pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 12v-1M8 12V7M12 12V4M16 12V8M20 12v-2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".5"/></svg></span>
-              <h3>VAD + On-Device STT</h3>
-              <p>Voice-activity detection trims silence and speech becomes text locally on the puck before anything is routed.</p>
-              <span class="pipe-metric">ON-DEVICE · STT 168 ms</span>
-            </li>
-            <li class="pipe-node spotlight">
-              <span class="pipe-step">03</span>
-              <span class="pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><rect x="4" y="10" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor"/></svg></span>
-              <h3>OpenAI Subscription</h3>
-              <p>OAuth PKCE sign-in uses your existing plan for planning and tool-calling. Tokens live in the Android Keystore — no API keys.</p>
-              <span class="pipe-metric">OAUTH PKCE · NO API KEY</span>
-            </li>
-            <li class="pipe-node spotlight">
-              <span class="pipe-step">04</span>
-              <span class="pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 6h16M4 12h10M4 18h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="19" cy="12" r="2" fill="currentColor"/><circle cx="20" cy="18" r="2" fill="currentColor"/></svg></span>
-              <h3>24 Spatial Tool Calls</h3>
-              <p>open_app, switch_mode, arrange_workspace, set_electrochromic_dimming and 20 more mutate your space live.</p>
-              <span class="pipe-metric">24 TOOLS · JSON</span>
-            </li>
-            <li class="pipe-node spotlight">
-              <span class="pipe-step">05</span>
-              <span class="pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M5 10v4M9 6v12M13 3v18M17 7v10M21 10v4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg></span>
-              <h3>Local NeuTTS Mini 1</h3>
-              <p>A ~80 MB Q8_0 GGUF model runs on the Snapdragon CPU with 22 built-in voices, 9 languages and 5–8s voice cloning.</p>
-              <span class="pipe-metric">≈47 ms TTFA · ON-DEVICE</span>
-            </li>
-            <li class="pipe-node spotlight">
-              <span class="pipe-step">06</span>
-              <span class="pipe-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" focusable="false"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
-              <h3>Bose Audio + Captions</h3>
-              <p>Replies play through open-ear spatial speakers while word-synced spatial captions stream directly on the glass.</p>
-              <span class="pipe-metric">SPATIAL · WORD-SYNCED</span>
-            </li>
-          </ol>
-        </div>
-
-        <div class="voice-matrix spotlight" data-reveal>
-          <div class="matrix-head">
-            <div>
-              <span class="micro-label">Interactive Voice Matrix</span>
-              <h3>22 built-in NeuTTS Mini 1 voices. <span class="grad-text">9 languages.</span></h3>
-              <p>Filter by language and click any voice to load it into the live simulator above — or just say “switch voice to Haruka”.</p>
-            </div>
-            <div class="matrix-stats">
-              <div><b>22</b><span>built-in voices</span></div>
-              <div><b>9</b><span>languages · 10 locales</span></div>
-              <div><b>5–8 s</b><span>to clone your voice</span></div>
-            </div>
-          </div>
-          <div class="lang-chips" id="voice-langs" role="group" aria-label="Filter voices by language"></div>
-          <div class="voice-grid" id="voice-grid"></div>
-          <p class="matrix-status" id="voice-matrix-status" role="status" aria-live="polite">Showing all 22 built-in voices · click one to switch the live simulator.</p>
-        </div>
-
-        <div class="clone-flow" data-reveal>
-          <div class="clone-copy">
-            <span class="micro-label">On-device voice cloning</span>
-            <h3>Your voice, in 5–8 seconds. <span class="grad-text">It never leaves the puck.</span></h3>
-            <p>Read one sentence through Aura's 4-mic array. NeuTTS Mini 1 turns that sample into a compact <code>.mtv</code> speaker file locally — no upload, no account, no cloud cloning.</p>
-            <button type="button" class="btn btn-glass btn-sm" id="clone-demo-btn">Try a clone in the simulator <span aria-hidden="true">↗</span></button>
-          </div>
-          <ol class="clone-steps">
-            <li class="clone-step spotlight">
-              <span class="clone-no">01</span>
-              <h4>Record 5–8 s</h4>
-              <p>Bloom the palm-up menu → <em>Clone Voice</em>. The neck-mounted mics capture clean speech in any room.</p>
-              <span class="clone-chip">REC · 4-MIC ARRAY</span>
-            </li>
-            <li class="clone-step spotlight">
-              <span class="clone-no">02</span>
-              <h4>Compile locally</h4>
-              <p>NeuTTS Mini 1 extracts timbre and prosody into a compact <code>.mtv</code> speaker file on-device.</p>
-              <span class="clone-chip">~80 MB Q8_0 · CPU</span>
-            </li>
-            <li class="clone-step spotlight">
-              <span class="clone-no">03</span>
-              <h4>Name &amp; speak</h4>
-              <p>Save it as “Midnight”, switch by voice, and hear replies in roughly 47 ms TTFA — offline.</p>
-              <span class="clone-chip">READY · .mtv</span>
-            </li>
-          </ol>
-        </div>
+        <header class="hd"><h2 id="films-title">See all of it in 49 clips</h2><p>Recorded live from the web build. The reel runs 37 seconds, and every clip is searchable below.</p></header>
+        <div id="demo-reel-mount" aria-label="Blood Aura demo reel"><video class="reel-video" src="./media/blood-aura-demo-reel.mp4" poster="./media/blood-aura-demo-reel-poster.webp" muted loop playsinline controls preload="none"></video></div>
+        <div id="video-library"><div id="feature-atlas-mount" aria-live="polite"></div></div>
       </div>
     </section>
 
-    <!-- ══════════════════════════════ BLOOD XR ══════════════════════════════ -->
-    <section class="section xr-section" id="blood-xr" aria-labelledby="xr-title">
-      <div class="container">
-        <header class="section-head xr-head" data-reveal>
-          <span class="kicker"><i></i> 04 · Blood XR Engine &amp; Playable Ecosystem</span>
-          <h2 id="xr-title">Blood XR is the engine <span class="grad-text">under the glass.</span></h2>
-          <p class="lede">Josh's custom <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">Blood XR</a> engine is written in Blood and compiled from a single source to WebAssembly and native <code>android-arm64</code>. Every Blood XR title runs natively inside Blood Aura — on headsets, in the browser, with hands, controllers, mouse or touch.</p>
-          <div class="xr-links">
-            <a class="btn btn-glass btn-sm" href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">bloodxr.com <span aria-hidden="true">↗</span></a>
-            <a class="btn btn-text btn-sm" href="https://github.com/nearbycoder/blood-xr" target="_blank" rel="noopener noreferrer">Engine on GitHub <span aria-hidden="true">↗</span></a>
-          </div>
-        </header>
-
-        <div class="xr-stats" data-reveal>
-          <div class="xr-stat"><b>&lt;250 KB</b><span>WebAssembly build</span></div>
-          <div class="xr-stat"><b>android-arm64</b><span>Native target</span></div>
-          <div class="xr-stat"><b>0</b><span>Runtime dependencies</span></div>
-          <div class="xr-stat"><b>1 source</b><span>Blood → WASM + native</span></div>
-          <div class="xr-stat"><b>Live edit</b><span>AI scene mutation in-world</span></div>
-        </div>
-
-        <div class="xr-features" data-reveal>
-          <article class="xr-feature spotlight">
-            <span class="micro-label">Single-source compilation</span>
-            <h3>Write once in Blood. Ship to WASM &amp; Android.</h3>
-            <p>One Blood codebase compiles to a sub-250 KB WebAssembly bundle for the browser and a native <code>android-arm64</code> library for XREAL Aura. No second renderer, no engine licence, no runtime dependencies.</p>
-          </article>
-          <article class="xr-feature spotlight">
-            <span class="micro-label">Live AI scene editing</span>
-            <h3>Change the world while you stand in it.</h3>
-            <p>Agents and players edit lighting, geometry, accent glow and stage particles live through the same <code>mutate_xr_scene</code> tool call your voice uses.</p>
-          </article>
-          <article class="xr-feature spotlight">
-            <span class="micro-label">Every input, one API</span>
-            <h3>Hands, controllers, mouse, touch, keyboard.</h3>
-            <p>The same experience works with 26-joint hand tracking on Aura, controllers on Quest, or a mouse and finger on a flat page. Physics, spatial sound, menus and editing come standard.</p>
-          </article>
-        </div>
-
-        <div class="world-grid">
-          <article class="world-card spotlight" data-world="blood-hunt" style="--wc:#ff2e58;--wc2:#38bdf8" data-reveal>
-            <div class="world-art art-blood-hunt" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">BH</span><span class="world-art-label">BLOOD XR WORLD · 6DoF</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Wave-survival FPS</span>
-              <h3>Blood Hunt</h3>
-              <p>Crimson tide. Zero controllers. A neon-lit horde defence built for 6DoF hands, 26-joint tracking and 120Hz panic.</p>
-              <div class="world-foot"><span class="world-tags">BARE HANDS · 120 Hz</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="blood-hunt">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-
-          <article class="world-card spotlight" data-world="veinshot" style="--wc:#38bdf8;--wc2:#ff2e58" data-reveal>
-            <div class="world-art art-veinshot" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">VE</span><span class="world-art-label">BLOOD XR WORLD · RAIL</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Arcade rail shooter</span>
-              <h3>Veinshot</h3>
-              <p>Every shot bends the light. Rail-guided precision runs through a prism-lit range with combo scoring and spatial bullet time.</p>
-              <div class="world-foot"><span class="world-tags">PRECISION · COMBO</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="veinshot">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-
-          <article class="world-card spotlight" data-world="mechanic-vr" style="--wc:#f5c451;--wc2:#38bdf8" data-reveal>
-            <div class="world-art art-mechanic-vr" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">MV</span><span class="world-art-label">BLOOD XR WORLD · GARAGE</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Hands-on garage sim</span>
-              <h3>Mechanic VR</h3>
-              <p>Torque it with your bare hands. Tear down engines, chase a rattle and rebuild them bolt by bolt in a full 6DoF bay.</p>
-              <div class="world-foot"><span class="world-tags">GRAB · TWIST · TORQUE</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="mechanic-vr">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-
-          <article class="world-card spotlight" data-world="bloodmart" style="--wc:#7dd3fc;--wc2:#ff2e58" data-reveal>
-            <div class="world-art art-bloodmart" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">BM</span><span class="world-art-label">BLOOD XR WORLD · NIGHT SHIFT</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Spatial store sim</span>
-              <h3>BloodMart</h3>
-              <p>Open 24/7. Stocked with oddities. Stock shelves, scan strange products and survive the night shift at the strangest corner store in XR.</p>
-              <div class="world-foot"><span class="world-tags">STOCK · SCAN · SURVIVE</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="bloodmart">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-
-          <article class="world-card spotlight" data-world="hold-my-beer" style="--wc:#ffb347;--wc2:#ff2e58" data-reveal>
-            <div class="world-art art-hold-my-beer" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">HB</span><span class="world-art-label">BLOOD XR WORLD · PARTY</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Physics party game</span>
-              <h3>Hold My Beer</h3>
-              <p>Balance. Pour. Toss. Repeat. A physics party sandbox of wobbly trays, foam physics and multiplayer dares in passthrough.</p>
-              <div class="world-foot"><span class="world-tags">PASSTHROUGH · PHYSICS</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="hold-my-beer">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-
-          <article class="world-card spotlight" data-world="interior-designer-vr" style="--wc:#a78bfa;--wc2:#38bdf8" data-reveal>
-            <div class="world-art art-interior-designer-vr" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">ID</span><span class="world-art-label">BLOOD XR WORLD · STUDIO</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Room-scale design studio</span>
-              <h3>Interior Designer VR</h3>
-              <p>Furnish it. Then walk through it. Swap materials, drag furniture with two hands and step inside full room-scale redesigns instantly.</p>
-              <div class="world-foot"><span class="world-tags">ROOM SCALE · MATERIALS</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="interior-designer-vr">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-
-          <article class="world-card spotlight" data-world="velour-hair-studio" style="--wc:#ff8aa3;--wc2:#f5c451" data-reveal>
-            <div class="world-art art-velour-hair-studio" aria-hidden="true">
-              <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
-              <span class="world-art-glyph">VL</span><span class="world-art-label">BLOOD XR WORLD · STUDIO</span>
-            </div>
-            <div class="world-body">
-              <span class="world-genre">Spatial styling sandbox</span>
-              <h3>Velour Hair Studio</h3>
-              <p>Cut, colour and preview in 3D. Sculpt hair volume with your hands, mix colour live and preview looks in a softly lit virtual studio.</p>
-              <div class="world-foot"><span class="world-tags">SCULPT · COLOUR · PREVIEW</span><button type="button" class="btn btn-glass btn-sm world-launch" data-launch-world="velour-hair-studio">Launch in Aura <span aria-hidden="true">↗</span></button></div>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ══════════════════════════════ V1.0.0 SHOWCASE · LABS HUB ══════════════════════════════ -->
-    <section class="section labs-showcase-section" id="labs-hub-section" aria-labelledby="labs-hub-title">
-      <div class="container">
-        <header class="section-head" data-reveal>
-          <span class="kicker"><i></i> 05 · Blood Aura v1.1.0 Flagship Showcase</span>
-          <h2 id="labs-hub-title">24 Interactive Spatial Labs &amp; 12-World WASM Benchmarks</h2>
-          <p class="lede">Blood Aura v1.1.0 ships the complete interactive showcase: 24 lazy-loaded spatial labs, twelve compiled Blood XR WASM worlds, the Compute Puck LAN remote and 15 engineering guides. Launch an experience below or explore the full hub in place.</p>
-          <div class="showcase-cta-row">
-            <a class="btn btn-primary" href="./arcade.html">Play All 12 Blood XR WASM Worlds <span class="btn-arrow" aria-hidden="true">→</span></a>
-            <a class="btn btn-glass" href="./remote.html">Open Compute Puck LAN Remote <span aria-hidden="true">↗</span></a>
-            <a class="btn btn-glass" href="./docs.html">Explore 15 Engineering Guides <span aria-hidden="true">↗</span></a>
-          </div>
-        </header>
+    <!-- Labs -->
+    <section class="band labs-showcase-section" id="labs-hub-section" aria-labelledby="labs-hub-title">
+      <div class="container wide">
+        <header class="hd"><h2 id="labs-hub-title">Take it apart in the labs</h2>
+          <div><p>24 interactive labs, from watch-party sync to a modular synth. They load when you open them.</p>
+          <div class="links"><a class="go" href="./remote.html">Phone remote</a><a class="go" href="./docs.html">18 engineering guides</a></div></div></header>
         <div id="labs-hub-mount" class="labs-hub-host" aria-live="polite"></div>
-        <div id="bench-charts-home-mount" class="bench-charts-host"></div>
+
+        <div class="sub bench-head"><h3>Six deeper benches</h3></div>
+        <div class="bench-tabs" role="tablist" aria-label="Deep-dive benches" id="bench-tabs">
+          <button type="button" role="tab" aria-selected="true" aria-controls="labs" id="tab-labs">Cinema and 120 Hz</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="gestures" id="tab-gestures" tabindex="-1">Hand gestures</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="voice-studio" id="tab-voice-studio" tabindex="-1">Voice studio</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="architecture" id="tab-architecture" tabindex="-1">Architecture and API</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="benchmarks" id="tab-benchmarks" tabindex="-1">WASM benchmarks</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="compare" id="tab-compare" tabindex="-1">Compare, battery, FAQ</button>
+        </div>
+        <div class="bench" role="tabpanel" id="labs" aria-labelledby="tab-labs"><div id="experience-demos-mount"></div></div>
+        <div class="bench" role="tabpanel" id="gestures" aria-labelledby="tab-gestures" hidden><div id="gesture-lab-mount"></div></div>
+        <div class="bench" role="tabpanel" id="voice-studio" aria-labelledby="tab-voice-studio" hidden><div id="voice-studio-mount"></div></div>
+        <div class="bench" role="tabpanel" id="architecture" aria-labelledby="tab-architecture" hidden><div id="architecture-explorer-mount"></div></div>
+        <div class="bench" role="tabpanel" id="benchmarks" aria-labelledby="tab-benchmarks" hidden><div id="bench-charts-home-mount" class="bench-charts-host"></div></div>
+        <div class="bench" role="tabpanel" id="compare" aria-labelledby="tab-compare" hidden><div id="showcase-extras-mount"></div></div>
       </div>
     </section>
 
-    <!-- ══════════════════════════════ OPEN SOURCE ══════════════════════════════ -->
-    <section class="section oss-section" id="open-source" aria-labelledby="oss-title">
+    <!-- Open source -->
+    <section class="band oss-section" id="open-source" aria-labelledby="oss-title">
       <div class="container">
-        <header class="section-head" data-reveal>
-          <span class="kicker"><i></i> 05 · Open Source &amp; Quick Start</span>
-          <h2 id="oss-title">Own the whole stack. <span class="grad-text">MIT, end to end.</span></h2>
-          <p class="lede">From the Android XR shell and the 24-command spatial protocol to the Voice agent, the Blood XR stage and this website — every line is open source. Clone it, build it, install it on your Aura.</p>
-        </header>
-
-        <div class="oss-grid">
-          <div class="quickstart" data-reveal>
-            <ol class="steps">
-              <li class="step spotlight">
-                <div class="step-head">
-                  <span class="step-no">01</span>
-                  <div><h3>Clone &amp; build the Blood XR stage</h3><p>One command compiles the XR engine to WebAssembly and publishes it with the Blood XR host modules to <code>site/xr/</code>.</p></div>
-                </div>
-                <div class="code-wrap">
-                  <pre class="code-block" id="cmd-clone" tabindex="0"><code>git clone https://github.com/nearbycoder/blood-aura.git
+        <header class="hd"><h2 id="oss-title">Build it tonight</h2><div><p>The Android shell, the voice agent, the engine stage and this website are all MIT. Clone the repo and you have everything.</p>
+          <div class="links"><a class="go" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">Repository</a><a class="go" href="https://github.com/nearbycoder/blood-aura/issues" target="_blank" rel="noopener noreferrer">Issues and roadmap</a></div></div></header>
+        <div class="oss">
+          <ol class="qs">
+            <li class="qs-step"><h3>Clone &amp; build the Blood XR stage</h3><p>One command compiles the XR engine to WebAssembly and publishes it with the Blood XR host modules to <code>site/xr/</code>.</p><div class="code-wrap">
+              <pre class="code-block" id="cmd-clone" tabindex="0"><code>git clone https://github.com/nearbycoder/blood-aura.git
 cd blood-aura
 npm install
 npm run build:xr      # → site/xr/blood-aura.wasm (&lt;250 KB)
 npm run build:site    # verify assets + all 24 protocol commands
 npm run serve:site    # preview at http://localhost:4173</code></pre>
                   <button type="button" class="copy-btn" data-copy-target="#cmd-clone" aria-label="Copy build commands">Copy</button>
-                </div>
-              </li>
-
-              <li class="step spotlight">
-                <div class="step-head">
-                  <span class="step-no">02</span>
-                  <div><h3>Install Blood Aura on XREAL Aura</h3><p>Build the Android XR companion shell (Jetpack XR SDK + OpenXR) and install it over ADB — then launch Blood Aura from your Android XR library.</p></div>
-                </div>
-                <div class="code-wrap">
-                  <pre class="code-block" id="cmd-android" tabindex="0"><code>cd android
+            </div></li>
+            <li class="qs-step"><h3>Install Blood Aura on XREAL Aura</h3><p>Build the Android XR companion shell (Jetpack XR SDK + OpenXR) and install it over ADB — then launch Blood Aura from your Android XR library.</p><div class="code-wrap">
+              <pre class="code-block" id="cmd-android" tabindex="0"><code>cd android
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk</code></pre>
                   <button type="button" class="copy-btn" data-copy-target="#cmd-android" aria-label="Copy Android install commands">Copy</button>
-                </div>
-              </li>
-
-              <li class="step spotlight">
-                <div class="step-head">
-                  <span class="step-no">03</span>
-                  <div><h3>Download NeuTTS Mini 1 (~80 MB Q8_0 GGUF)</h3><p>Grab the quantised model from Hugging Face and push it to the app's on-device models folder. It runs at roughly 47 ms TTFA on the Snapdragon Reality Elite CPU.</p></div>
-                </div>
-                <div class="code-wrap">
-                  <pre class="code-block" id="cmd-neutts" tabindex="0"><code>huggingface-cli download neuphonic/neutts-mini-1-gguf \
+            </div></li>
+            <li class="qs-step"><h3>Download NeuTTS Mini 1 (~80 MB Q8_0 GGUF)</h3><p>Grab the quantised model from Hugging Face and push it to the app's on-device models folder. It runs at roughly 47 ms TTFA on the Snapdragon Reality Elite CPU.</p><div class="code-wrap">
+              <pre class="code-block" id="cmd-neutts" tabindex="0"><code>huggingface-cli download neuphonic/neutts-mini-1-gguf \
   neutts-mini-1-Q8_0.gguf --local-dir models/neutts-mini-1
 adb push models/neutts-mini-1/neutts-mini-1-Q8_0.gguf \
   /sdcard/Android/data/com.bloodaura/files/neutts/</code></pre>
                   <button type="button" class="copy-btn" data-copy-target="#cmd-neutts" aria-label="Copy NeuTTS model download commands">Copy</button>
-                </div>
-              </li>
-
-              <li class="step spotlight">
-                <div class="step-head">
-                  <span class="step-no">04</span>
-                  <div><h3>Connect your OpenAI Subscription</h3><p>Sign in through OAuth PKCE in the Android XR browser. Your subscription powers tool-calling; tokens are sealed in Android Keystore. No API keys, no per-token billing.</p></div>
-                </div>
-                <div class="code-wrap">
-                  <pre class="code-block" id="cmd-openai" tabindex="0"><code>Blood Aura → Settings → Voice → Sign in with OpenAI
+            </div></li>
+            <li class="qs-step"><h3>Connect your OpenAI Subscription</h3><p>Sign in through OAuth PKCE in the Android XR browser. Your subscription powers tool-calling; tokens are sealed in Android Keystore. No API keys, no per-token billing.</p><div class="code-wrap">
+              <pre class="code-block" id="cmd-openai" tabindex="0"><code>Blood Aura → Settings → Voice → Sign in with OpenAI
 # OAuth PKCE opens in the Android XR browser.
 # Grant the 24 spatial tools → all 24 voice commands go live.</code></pre>
                   <button type="button" class="copy-btn" data-copy-target="#cmd-openai" aria-label="Copy OpenAI Subscription steps">Copy</button>
-                </div>
-              </li>
-
-              <li class="step spotlight">
-                <div class="step-head">
-                  <span class="step-no">05</span>
-                  <div><h3>Clone your own voice — 5–8 seconds, optional</h3><p>Hold to record one sentence through the 4-mic array. NeuTTS Mini 1 compiles a local <code>.mtv</code> voice that stays on your puck.</p></div>
-                </div>
-                <div class="code-wrap">
-                  <pre class="code-block" id="cmd-clone-voice" tabindex="0"><code>Blood Aura → Settings → Voice → Clone Voice
+            </div></li>
+            <li class="qs-step"><h3>Clone your own voice — 5–8 seconds, optional</h3><p>Hold to record one sentence through the 4-mic array. NeuTTS Mini 1 compiles a local <code>.mtv</code> voice that stays on your puck.</p><div class="code-wrap">
+              <pre class="code-block" id="cmd-clone-voice" tabindex="0"><code>Blood Aura → Settings → Voice → Clone Voice
 # Hold to record 5–8 s → name it → clone saved locally as .mtv</code></pre>
                   <button type="button" class="copy-btn" data-copy-target="#cmd-clone-voice" aria-label="Copy voice cloning steps">Copy</button>
-                </div>
-              </li>
+            </div></li>
+          </ol>
+          <aside>
+            <h3>What you’re building</h3>
+            <ol class="stack">
+              <li class="layer"><span>L5 · Experience</span><b>5 spatial modes · 24 voice tools · additive glass HUD</b><i>Jetpack XR + OpenXR · additive-optics design system</i></li>
+              <li class="layer"><span>L4 · Spatial Shell</span><b>Android XR Window Manager · 6DoF anchors · radial palm menu · snapshots</b><i>androidx.xr.compose · SceneCore · ARCore for Jetpack XR</i></li>
+              <li class="layer"><span>L3 · Voice Agent</span><b>OpenAI Subscription (OAuth PKCE) → 24 tool calls → local NeuTTS Mini 1</b><i>4-mic beamforming · 22 voices · 9 languages · 5–8 s clone</i></li>
+              <li class="layer"><span>L2 · XR Engine</span><b>Blood XR compiled from Blood → WebAssembly &lt;250 KB + android-arm64</b><i>bloodxr.com · physics, spatial audio, live AI editing</i></li>
+              <li class="layer"><span>L1 · Hardware</span><b>XREAL Aura — Dual Sony Micro-OLED · X1S · Snapdragon Reality Elite</b><i>70° X Prism · 5-level electrochromic · USB-C DP-In · Bose audio</i></li>
             </ol>
-          </div>
-
-          <aside class="oss-aside" data-reveal>
-            <div class="arch-card spotlight">
-              <span class="micro-label">Architecture at a glance</span>
-              <h3>Five layers. No black boxes.</h3>
-              <ol class="arch-stack">
-                <li class="arch-layer" data-layer="L5"><span class="arch-tag">L5 · Experience</span><b>5 spatial modes · 24 voice tools · additive glass HUD</b><i>Jetpack XR + OpenXR · additive-optics design system</i></li>
-                <li class="arch-layer" data-layer="L4"><span class="arch-tag">L4 · Spatial Shell</span><b>Android XR Window Manager · 6DoF anchors · radial palm menu · snapshots</b><i>androidx.xr.compose · SceneCore · ARCore for Jetpack XR</i></li>
-                <li class="arch-layer" data-layer="L3"><span class="arch-tag">L3 · Voice Agent</span><b>OpenAI Subscription (OAuth PKCE) → 24 tool calls → local NeuTTS Mini 1</b><i>4-mic beamforming · 22 voices · 9 languages · 5–8 s clone</i></li>
-                <li class="arch-layer" data-layer="L2"><span class="arch-tag">L2 · XR Engine</span><b>Blood XR compiled from Blood → WebAssembly &lt;250 KB + android-arm64</b><i>bloodxr.com · physics, spatial audio, live AI editing</i></li>
-                <li class="arch-layer" data-layer="L1"><span class="arch-tag">L1 · Hardware</span><b>XREAL Aura — Dual Sony Micro-OLED · X1S · Snapdragon Reality Elite</b><i>70° X Prism · 5-level electrochromic · USB-C DP-In · Bose audio</i></li>
-              </ol>
-            </div>
-
-            <div class="oss-card spotlight">
-              <span class="micro-label">Open source · MIT</span>
-              <h3>Fork it. Ship it. Own it.</h3>
-              <p>Every layer is MIT-licensed — the Android XR shell, spatial protocol, voice agent, Blood XR stage and this site. Clone it, file an issue or open a PR.</p>
-              <div class="oss-actions">
-                <a class="btn btn-primary" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">GitHub Repository <span aria-hidden="true">↗</span></a>
-                <a class="btn btn-glass" href="https://github.com/nearbycoder/blood-aura/issues" target="_blank" rel="noopener noreferrer">Issues &amp; Roadmap <span aria-hidden="true">↗</span></a>
-              </div>
-              <ul class="oss-facts">
-                <li><span>License</span><b>MIT · 100% open source</b></li>
-                <li><span>Protocol</span><b>24 commands · v1.0.0 · OpenAI-compatible</b></li>
-                <li><span>Runs on</span><b>Browser canvas · WebXR · Android XR</b></li>
-              </ul>
-            </div>
           </aside>
         </div>
       </div>
     </section>
-    <!-- ══════════════════════════════ INTERACTIVE EXPERIENCE LABS ══════════════════════════════ -->
-    <section class="section labs-section" id="labs" aria-labelledby="labs-title" data-reveal>
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow"><span class="dot"></span>06 · Interactive Cinema &amp; 120Hz Gaming Lab</span>
-          <h2 id="labs-title">Bend a 300&quot; IMAX screen. Test 120Hz motion clarity.</h2>
-          <p>Dial in theater curvature, 3D SBS stereo, Bose 7.1.4 EQ, USB-C DP-In console sources, and additive crosshairs — then apply straight into the live spatial simulator above.</p>
-        </div>
-        <div id="experience-demos-mount"></div>
-      </div>
-    </section>
-
-    <section class="section gestures-section" id="gestures" aria-labelledby="gestures-title" data-reveal>
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow"><span class="dot"></span>07 · 26-Joint Bare-Hand &amp; Puck Gesture Lab</span>
-          <h2 id="gestures-title">Zero controllers. Zero gorilla-arm.</h2>
-          <p>Inspect every XREAL Aura bare-hand skeleton gesture, lap-level micro-gesture, and Compute Puck laser mode — and trigger them live in the simulator.</p>
-        </div>
-        <div id="gesture-lab-mount"></div>
-      </div>
-    </section>
-
-    <section class="section studio-section" id="voice-studio" aria-labelledby="studio-title" data-reveal>
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow"><span class="dot"></span>08 · On-Device NeuTTS Voice Studio &amp; OpenAI PKCE</span>
-          <h2 id="studio-title">Audition 22 voices. Clone yours in 6 seconds.</h2>
-          <p>Explore NeuTTS Mini 1&apos;s 24 kHz streaming speech, test the local 5–8 second voice cloning pipeline, and step through the RFC 7636 OpenAI Subscription OAuth handshake.</p>
-        </div>
-        <div id="voice-studio-mount"></div>
-      </div>
-    </section>
-
-    <section class="section arch-section" id="architecture" aria-labelledby="arch-title" data-reveal>
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow"><span class="dot"></span>09 · Interactive Architecture &amp; 24-Tool Protocol</span>
-          <h2 id="arch-title">Every layer transparent. Every command callable.</h2>
-          <p>Click through all six hardware &amp; software layers, inspect the exact OpenAI JSON schemas for all 24 spatial commands, and execute any tool live.</p>
-        </div>
-        <div id="architecture-explorer-mount"></div>
-      </div>
-    </section>
-
-    <section class="section compare-section" id="compare" aria-labelledby="compare-title" data-reveal>
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow"><span class="dot"></span>10 · Compare, Battery Calculator &amp; FAQ</span>
-          <h2 id="compare-title">Built to outclass stock launchers in every metric.</h2>
-          <p>Compare Blood Aura side-by-side, estimate your XREAL Aura Compute Puck&apos;s 34.84 Wh runtime across 72/90/120 Hz, and get straight answers on privacy and setup.</p>
-        </div>
-        <div id="showcase-extras-mount"></div>
-      </div>
-    </section>
   </main>
 
-  <!-- ══════════════════════════════ FOOTER ══════════════════════════════ -->
-  <footer class="site-footer">
-    <div class="container footer-grid">
-      <div class="footer-brand">
-        <a class="brand" href="#top" aria-label="Blood Aura home">
-          <img class="brand-mark" src="./assets/icon.svg" width="40" height="40" alt="" />
-          <span class="brand-word">BLOOD <em>AURA</em></span>
-        </a>
-        <p>Unlimited spatial apps. One optical canvas. Open source for XREAL Aura, powered by Blood XR.</p>
-        <span class="footer-badge">100% OPEN SOURCE · MIT</span>
-        <button type="button" class="btn btn-primary btn-sm footer-launch" data-launch-live>Launch Live Space <span aria-hidden="true">→</span></button>
-      </div>
-      <nav class="footer-cols" aria-label="Footer navigation">
-        <div>
-          <span class="footer-col-title">Explore</span>
-          <a href="#playground">Live Simulator</a>
-          <a href="#aura">XREAL Aura Hardware</a>
-          <a href="#voice">Voice AI &amp; NeuTTS</a>
-          <a href="#blood-xr">Blood XR Worlds</a>
-          <a href="#open-source">Quick Start</a>
-        </div>
-        <div>
-          <span class="footer-col-title">Build</span>
-          <a href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a>
-          <a href="https://github.com/nearbycoder/blood-aura/issues" target="_blank" rel="noopener noreferrer">Issues &amp; Roadmap ↗</a>
-          <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">bloodxr.com ↗</a>
-          <a href="https://github.com/nearbycoder/blood-xr" target="_blank" rel="noopener noreferrer">Blood XR Engine ↗</a>
-          <a href="./assets/aura_commands.json" download>Protocol JSON · 24 tools</a>
-        </div>
-        <div>
-          <span class="footer-col-title">Stack</span>
-          <a href="https://openai.com/" target="_blank" rel="noopener noreferrer">OpenAI Subscription ↗</a>
-          <a href="https://huggingface.co/neuphonic" target="_blank" rel="noopener noreferrer">NeuTTS on Hugging Face ↗</a>
-          <a href="https://www.khronos.org/openxr/" target="_blank" rel="noopener noreferrer">OpenXR ↗</a>
-          <a href="https://developer.android.com/develop/xr" target="_blank" rel="noopener noreferrer">Android XR ↗</a>
-        </div>
+  <footer class="site-footer red">
+    <div class="container">
+      <a class="brand" href="#top" aria-label="Back to top"><img class="brand-mark" src="./assets/icon.svg" width="44" height="44" alt="" /><span class="brand-word">Blood Aura</span></a>
+      <div class="end"><h2>Try it here, then put it on</h2>
+        <div><button type="button" class="btn btn-lg btn-white" data-launch-live>Open the simulator</button><a class="btn btn-lg btn-glass" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">Get the code</a></div></div>
+      <nav class="ft" aria-label="Footer navigation">
+        <div><b>Explore</b><a href="#playground">Simulator</a><a href="#feature-atlas">Features</a><a href="#blood-xr">Worlds</a><a href="./arcade.html">Arcade</a><a href="./remote.html">Phone remote</a></div>
+        <div><b>Learn</b><a href="./docs.html">Docs and guides</a><a href="#aura">XREAL Aura hardware</a><a href="#voice">Voice</a><a href="#compare">Compare, battery, FAQ</a><a href="#open-source">Quick start</a></div>
+        <div><b>Build</b><a href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://github.com/nearbycoder/blood-aura/issues" target="_blank" rel="noopener noreferrer">Issues and roadmap</a><a href="https://github.com/nearbycoder/blood-xr" target="_blank" rel="noopener noreferrer">Blood XR engine</a><a href="./assets/aura_commands.json" download>Protocol JSON, 24 tools</a></div>
+        <div><b>Built with</b><a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">Blood XR</a><a href="https://openai.com/" target="_blank" rel="noopener noreferrer">OpenAI</a><a href="https://huggingface.co/neuphonic" target="_blank" rel="noopener noreferrer">NeuTTS</a><a href="https://www.khronos.org/openxr/" target="_blank" rel="noopener noreferrer">OpenXR</a><a href="https://developer.android.com/develop/xr" target="_blank" rel="noopener noreferrer">Android XR</a></div>
       </nav>
-    </div>
-    <div class="container footer-bottom">
-      <p>© 2026 Blood Aura contributors · MIT License.</p>
-      <p class="footer-disclaimer">Independent open-source project. Not affiliated with or endorsed by XREAL, Inc. XREAL Aura, Snapdragon, Sony, Bose, OpenAI and NeuTTS are trademarks of their respective owners.</p>
+      <p class="fine">© 2026 Blood Aura contributors, MIT License. An independent project. Not affiliated with or endorsed by XREAL, Inc. XREAL Aura, Snapdragon, Sony, Bose, IMAX, OpenAI and NeuTTS are trademarks of their respective owners.</p>
     </div>
   </footer>
 
-  <noscript>
-    <div class="noscript-note">Blood Aura's live spatial simulator and voice console need JavaScript. The full hardware specs, voice architecture, Blood XR worlds and quick-start guide are all readable above without it.</div>
-  </noscript>
+  <noscript><div class="noscript-note">The simulator and labs need JavaScript. Everything else on this page reads fine without it.</div></noscript>
 
   <script type="module" src="./js/site.js"></script>
 </body>

@@ -5,6 +5,7 @@
 import { SpatialWorld } from './world.js';
 import { SpatialStage, PlaygroundUI } from './simulator.js';
 import { VoiceConsole } from './voice-console.js';
+import { mountHero, mountExplorer, mountBenches, mountTitlesRail, mountJumpLinks, settleOn, whenNear } from './home.js';
 import { createSpatialAudio } from './spatial-audio.js';
 import { mountExperienceDemos } from './experience-demos.js';
 import { mountGestureLab } from './gesture-lab.js';
@@ -75,9 +76,13 @@ function boot() {
   const stageRoot = $('sim-stage');
   const simStage = new SpatialStage($('sim-canvas'), world, { interactive: true, root: stageRoot });
   const heroCanvas = $('hero-canvas');
+  // The hero room is its own world, so the poster never disturbs the playground.
+  const heroWorld = new SpatialWorld();
+  const finePointer = window.matchMedia?.('(pointer: fine)').matches ?? true;
   const heroStage = heroCanvas
-    ? new SpatialStage(heroCanvas, world, {
-        interactive: false,
+    ? new SpatialStage(heroCanvas, heroWorld, {
+        interactive: finePointer,
+        wheel: false,
         compact: true,
         dprCap: 1.6,
         root: heroCanvas.closest('[data-stage-root]') || heroCanvas.parentElement,
@@ -90,15 +95,9 @@ function boot() {
   simStage.start();
   heroStage?.start();
 
-  // Hero mirror status line.
-  const heroStatus = $('hero-status');
-  const updateHeroStatus = () => {
-    if (!heroStatus) return;
-    const live = world.windows.filter((win) => !win.parked).length;
-    heroStatus.textContent = `Mirroring live stage · ${live} panel${live === 1 ? '' : 's'} · ${world.refreshHz} Hz · dim ${world.dimming}/5`;
-  };
-  updateHeroStatus();
-  world.subscribe(updateHeroStatus);
+  const hero = mountHero({ world: heroWorld, reducedMotion });
+  mountExplorer({ reducedMotion });
+  mountTitlesRail({ reducedMotion });
 
   // ── Navigation ──
   const nav = $('site-nav');
@@ -140,6 +139,8 @@ function boot() {
   for (const button of document.querySelectorAll('[data-launch-live]')) {
     button.addEventListener('click', (event) => {
       event.preventDefault();
+      // Carry whatever room the visitor was looking at into the simulator.
+      if (hero && button.closest('#top') && hero.getMode() !== world.mode) world.execute('switch_mode', { mode: hero.getMode() }, { source: 'ui' });
       scrollToPlayground({ focus: true, toast: 'Live space ready — drag a panel, try a hand tool, or say what you want.' });
     });
   }
@@ -381,9 +382,17 @@ function boot() {
       console.warn(`[Blood Aura] failed to mount ${key}`, err);
     }
   };
-  safeMount('experienceDemos', 'experience-demos-mount', (el) => mountExperienceDemos(el, { world }));
-  safeMount('gestureLab', 'gesture-lab-mount', (el) => mountGestureLab(el, { world }));
-  safeMount('voiceStudio', 'voice-studio-mount', (el) =>
+  const mountBenchCharts = () => {
+    const el = $('bench-charts-home-mount');
+    if (!el) return;
+    import('./wasm-bench-charts.js')
+      .then(({ mountWasmBenchCharts: mount }) => {
+        const controller = mount(el, {});
+        if (controller) mountedLabs.wasmBenchCharts = controller;
+      })
+      .catch((err) => console.warn('[Blood Aura] failed to mount wasmBenchCharts', err));
+  };
+  const mountStudio = () => safeMount('voiceStudio', 'voice-studio-mount', (el) =>
     mountVoiceStudio(el, {
       world,
       onVoiceSelect: (voice) => {
@@ -394,8 +403,14 @@ function boot() {
       },
     }),
   );
-  safeMount('architectureExplorer', 'architecture-explorer-mount', (el) => mountArchitectureExplorer(el, { world }));
-  safeMount('showcaseExtras', 'showcase-extras-mount', (el) => mountShowcaseExtras(el));
+  mountBenches({
+    labs: () => safeMount('experienceDemos', 'experience-demos-mount', (el) => mountExperienceDemos(el, { world })),
+    gestures: () => safeMount('gestureLab', 'gesture-lab-mount', (el) => mountGestureLab(el, { world })),
+    'voice-studio': mountStudio,
+    architecture: () => safeMount('architectureExplorer', 'architecture-explorer-mount', (el) => mountArchitectureExplorer(el, { world })),
+    benchmarks: mountBenchCharts,
+    compare: () => safeMount('showcaseExtras', 'showcase-extras-mount', (el) => mountShowcaseExtras(el)),
+  });
 
   // ── Progressive-enhancement mounts (Wave 12 integrations) ────────────────
   // Every integration below is null-safe and isolated: a missing mount point,
@@ -412,60 +427,44 @@ function boot() {
     return false;
   };
 
-  const whenMounted = (selector, callback) => {
-    const existing = document.querySelector(selector);
-    if (existing) {
-      callback(existing);
-      return;
-    }
-    if (typeof MutationObserver !== 'function') return;
-    let timer = null;
-    const observer = new MutationObserver(() => {
-      const el = document.querySelector(selector);
-      if (!el) return;
-      observer.disconnect();
-      if (timer) window.clearTimeout(timer);
-      callback(el);
-    });
-    try {
-      observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
-      timer = window.setTimeout(() => observer.disconnect(), 15000);
-    } catch {
-      observer.disconnect();
-    }
-  };
-
   // 1. Interactive Labs Hub — lazy dynamic import, connected to the live SpatialWorld.
-  whenMounted('#labs-hub-mount', (el) => {
+  const labsHubEl = $('labs-hub-mount');
+  let labsHubRequested = false;
+  const loadLabsHub = () => {
+    if (labsHubRequested || !labsHubEl) return;
+    labsHubRequested = true;
+    const el = labsHubEl;
     import('./labs-hub.js')
       .then(({ mountLabsHub: mount }) => {
         if (typeof mount !== 'function') return;
         try {
-          const controller = mount(el, { world, labOptions: { world } });
+          const controller = mount(el, { world, labOptions: { world }, syncInitialHash: false });
           if (controller) mountedLabs.labsHub = controller;
         } catch (err) {
           console.warn('[Blood Aura] failed to mount labsHub', err);
         }
       })
       .catch((err) => console.warn('[Blood Aura] failed to load labs-hub.js', err));
+  };
+  whenNear(labsHubEl, loadLabsHub);
+  const openLabFromHash = () => {
+    if (window.location.hash.startsWith('#lab=') && !labsHubRequested) {
+      loadLabsHub();
+    }
+  };
+  window.addEventListener('hashchange', openLabFromHash);
+  openLabFromHash();
+  mountJumpLinks();
+  document.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('[data-open-lab]') : null;
+    if (!link) return;
+    event.preventDefault();
+    loadLabsHub();
+    window.location.hash = `lab=${link.dataset.openLab}`;
+    settleOn(labsHubEl);
   });
 
-  // 2. WASM Benchmark Charts — lazy dynamic import for the home showcase mount.
-  whenMounted('#bench-charts-home-mount', (el) => {
-    import('./wasm-bench-charts.js')
-      .then(({ mountWasmBenchCharts: mount }) => {
-        if (typeof mount !== 'function') return;
-        try {
-          const controller = mount(el, {});
-          if (controller) mountedLabs.wasmBenchCharts = controller;
-        } catch (err) {
-          console.warn('[Blood Aura] failed to mount wasmBenchCharts', err);
-        }
-      })
-      .catch((err) => console.warn('[Blood Aura] failed to load wasm-bench-charts.js', err));
-  });
-
-  // 3. Command Palette — Cmd/Ctrl+K, #cmd-palette-trigger click, live action dispatch.
+  // 2. Command Palette — Cmd/Ctrl+K, #cmd-palette-trigger click, live action dispatch.
   const navigateTo = (href, { external = false } = {}) => {
     if (!href) return;
     if (external) {
@@ -612,7 +611,7 @@ function boot() {
     });
   });
 
-  // 4. Onboarding Tour — #tour-trigger click, driving live simulator demos per step.
+  // 3. Onboarding Tour — #tour-trigger click, driving live simulator demos per step.
   const TOUR_MODE_ALIASES = {
     everyday_horizon: 'command_center',
     imax: 'imax_cinema',
@@ -710,7 +709,7 @@ function boot() {
     });
   });
 
-  // 5. Keyboard Shortcuts Overlay — #shortcuts-trigger click + global `?` key.
+  // 4. Keyboard Shortcuts Overlay — #shortcuts-trigger click + global `?` key.
   let shortcutsApi = null;
   let shortcutsPromise = null;
   const ensureShortcuts = () => {
@@ -762,10 +761,10 @@ function boot() {
     });
   });
 
-  // 6. Flagship Demo Reel Cinema & Complete 40-Video Feature Atlas.
+  // 5. Demo reel and the searchable clip library, loaded as they approach.
   const reelMount = document.querySelector('#demo-reel-mount');
   const atlasMount = document.querySelector('#feature-atlas-mount');
-  if (reelMount || atlasMount) {
+  whenNear(reelMount || atlasMount, () => {
     import('./feature-atlas.js')
       .then(({ mountDemoReelCinema, mountFeatureAtlas }) => {
         if (reelMount && typeof mountDemoReelCinema === 'function') {
@@ -777,7 +776,7 @@ function boot() {
         }
         if (atlasMount && typeof mountFeatureAtlas === 'function') {
           try {
-            mountedLabs.featureAtlas = mountFeatureAtlas(atlasMount);
+            mountedLabs.featureAtlas = mountFeatureAtlas(atlasMount, { libraryOnly: true });
           } catch (err) {
             console.warn('[Blood Aura] failed to mount featureAtlas', err);
           }
@@ -786,9 +785,9 @@ function boot() {
       .catch((err) => {
         console.warn('[Blood Aura] failed to load feature-atlas.js', err);
       });
-  }
+  });
 
-  // 7. Offline-first PWA Service Worker (HTTPS / localhost only).
+  // 6. Offline-first PWA Service Worker (HTTPS / localhost only).
   try {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -798,7 +797,7 @@ function boot() {
   }
 
   // Expose a small debugging handle for demos and tests.
-  window.__bloodAura = { world, simStage, heroStage, voiceConsole, ui, spatialAudio, mountedLabs, THEMES, VOICE_BY_ID };
+  window.__bloodAura = { world, simStage, heroWorld, heroStage, voiceConsole, ui, spatialAudio, mountedLabs, THEMES, VOICE_BY_ID };
 }
 
 try {

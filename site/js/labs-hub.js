@@ -1230,7 +1230,7 @@ export function mountLabsHub(containerEl, options = {}) {
     clearStage();
   }
 
-  function selectLab(id) {
+  function selectLab(id, { silentHash = false } = {}) {
     if (destroyed) return Promise.resolve(null);
     const entry = resolveLabById(id, catalog);
     if (!entry) return Promise.resolve(null);
@@ -1246,7 +1246,7 @@ export function mountLabsHub(containerEl, options = {}) {
     state.activeLabId = entry.id;
     state.status = 'loading';
     state.error = null;
-    writeHash(entry.id);
+    if (!silentHash) writeHash(entry.id);
     renderStageBar();
     renderStageLoading(entry);
     renderRail();
@@ -1432,14 +1432,16 @@ export function mountLabsHub(containerEl, options = {}) {
   renderRail();
 
   const autoSelect = opts.autoSelect !== false;
+  const linkedEntry = resolveLabById(parseLabHash(readInitialHash()), catalog);
   const initialEntry =
-    resolveLabById(parseLabHash(readInitialHash()), catalog) ||
+    linkedEntry ||
     resolveLabById(opts.initialLabId ?? opts.labId ?? opts.lab, catalog) ||
     getVisibleLabs()[0] ||
     null;
 
   if (autoSelect && initialEntry) {
-    selectLab(initialEntry.id);
+    // `syncInitialHash: false` keeps the page URL untouched until a visitor picks a lab.
+    selectLab(initialEntry.id, { silentHash: opts.syncInitialHash === false && !linkedEntry });
   } else {
     renderStageIdle();
   }

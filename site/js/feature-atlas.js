@@ -499,7 +499,8 @@ export function mountFeatureAtlas(containerEl, options = {}) {
     }
   }
 
-  containerEl.innerHTML = `
+  // The homepage has its own feature explorer and only needs the clip library.
+  const overview = options.libraryOnly ? '' : `
     <div class="atlas-audience-grid" aria-label="Who Blood Aura is built for">
       ${AUDIENCE_STORIES.map(
         (a) => `
@@ -526,11 +527,12 @@ export function mountFeatureAtlas(containerEl, options = {}) {
           </ul>
         </article>`,
       ).join('')}
-    </div>
+    </div>`;
 
-    <div class="atlas-video-header" id="video-library">
+  containerEl.innerHTML = `${overview}
+    <div class="atlas-video-header"${options.libraryOnly ? '' : ' id="video-library"'}>
       <div>
-        <h3>Every feature captured live in motion.</h3>
+        <h3>All 49 clips</h3>
         <p data-atlas-match-count>Loading 49 real captured 720p demos…</p>
       </div>
       <input type="search" class="atlas-search" data-atlas-search placeholder="Search 49 demos (cinema, earth, synth, 120Hz)…" aria-label="Search 49 demo videos" />

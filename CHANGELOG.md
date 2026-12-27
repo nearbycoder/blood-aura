@@ -8,7 +8,9 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 
 ## [Unreleased]
 
-Planning notes for changes after `1.1.0` will live here until the next release.
+### Changed
+- **Homepage redesign.** The hero is now a live, draggable room with a Work / Watch / Play / Focus / Mix switch. All eight feature areas share one explorer, the twelve WASM worlds have illustrated posters, the hardware section has a labelled drawing, and the five long lab sections became one tabbed workbench that loads each bench on demand (`site/js/home.js`, `site/styles/home.css`).
+- Re-recorded the eight demo clips captured from the homepage and rebuilt the demo reel.
 
 ---
 

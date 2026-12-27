@@ -123,8 +123,10 @@ data: {"type":"response.completed","response":{"id":"resp_round_2"}}
             assertEquals(WindowSlot.LEFT, command.slot)
 
             // ---- NeuTTS received the chunked sentences ----
+            // "Done," (5 chars) is shorter than SentenceChunkerConfig.minClauseChars (12)
+            // after the first chunk has already been emitted, so round 2 stays one natural sentence.
             assertEquals(
-                listOf("Opening YouTube.", "Done,", "YouTube is on the left."),
+                listOf("Opening YouTube.", "Done, YouTube is on the left."),
                 tts.spoken.toList(),
             )
 

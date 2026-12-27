@@ -1,0 +1,815 @@
+/// Aura Synth — a 120 Hz 3D modular patch-cable spatial synthesizer for XREAL Aura.
+///
+/// Five curved modular rack bays (VCO, VCF, LFO, ADSR, Reverb) float about 1.1 m ahead of the
+/// player in a pure `#000000` additive void: panels are gently curved, twelve rotary knobs turn
+/// under LFO modulation, six glowing catenary patch cables sag between jacks across the bays, and
+/// a 16-bar harmonic oscilloscope ribbon hovers above the rack. Bare-hand pinches or a desktop /
+/// touch pointer click a bay to step the synth patch and fire a harmonic pulse.
+///
+/// Everything is spawned hidden once in `setup`, so warm frames never allocate or grow memory.
+namespace aura_synth
+
+pub const TARGET_HZ: u32 = 120
+pub const BAYS: u64 = 5
+pub const KNOBS: u64 = 12
+pub const CABLES: u64 = 6
+pub const CABLE_SEGS: u64 = 6
+pub const CABLE_PARTS: u64 = 36
+pub const SCOPE_BARS: u64 = 16
+pub const PATCHES: u32 = 4
+pub const DEFAULT_STEP: u32 = 2
+
+/// Indices written by `synth_state`.
+pub const STATE_PATCH: u64 = 0
+pub const STATE_BAY: u64 = 1
+pub const STATE_PULSES: u64 = 2
+pub const STATE_STEP: u64 = 3
+pub const STATE_TOUCHES: u64 = 4
+pub const STATE_ENERGY: u64 = 5
+pub const STATE_KNOBS: u64 = 6
+pub const STATE_HARMONIC: u64 = 7
+pub const STATE_WORDS: u64 = 8
+
+/// Rack geometry in corridor space: x right, y offset from the eye, z forward depth.
+const RACK_Y: f32 = -0.03
+const RACK_D: f32 = 1.12
+const CURVE: f32 = 0.10
+const BAY_W: f32 = 0.185
+const BAY_H: f32 = 0.42
+const BAY_PITCH: f32 = 0.215
+const HALF_W: f32 = 2.5 * BAY_PITCH
+const BAY_CURVE: f32 = 0.014
+const TRIM_Y: f32 = 0.152
+const KNOB_Y: f32 = 0.012
+const KNOB_R: f32 = 0.028
+const KNOB_SPIN: f32 = 3.6
+const KNOB_TRAVEL: f32 = 0.017
+const JACK_Y: f32 = RACK_Y - BAY_H * 0.5 + 0.032
+const SCOPE_Y: f32 = 0.275
+const SCOPE_HALF: f32 = 0.50
+const TOUCH_MARGIN: f32 = 0.025
+const TOUCH_DEPTH: f32 = 0.16
+const HAND_DEBOUNCE: f32 = 0.20
+const STEP_LEN: f32 = 0.25
+const NO_BAY: u32 = 0xffff_ffff
+
+/// Linear light of the five bay families.
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const GOLD: math.Vec3 = math.Vec3.new(1.0, 0.584, 0.031)
+const VIOLET: math.Vec3 = math.Vec3.new(0.392, 0.0908, 0.929)
+const EMERALD: math.Vec3 = math.Vec3.new(0.05, 0.86, 0.42)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+/// The 12 knobs across the five bays: three each on VCO and VCF, two on LFO, ADSR and Reverb.
+const KNOB_BAY: [u64; 12] = [0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 4]
+const KNOB_DX: [f32; 12] = [
+    -0.058f32, 0.0, 0.058, -0.058, 0.0, 0.058,
+    -0.042, 0.042, -0.042, 0.042, -0.042, 0.042,
+]
+
+/// Base knob positions for the four synth patches (4 x 12), each value in 0..1.
+const PATCH_KNOBS: [f32; 48] = [
+    0.35f32, 0.50, 0.25, 0.42, 0.60, 0.30, 0.20, 0.35, 0.15, 0.55, 0.45, 0.30,
+    0.70, 0.60, 0.55, 0.78, 0.35, 0.20, 0.55, 0.50, 0.05, 0.80, 0.70, 0.45,
+    0.20, 0.40, 0.10, 0.25, 0.75, 0.55, 0.12, 0.65, 0.60, 0.70, 0.55, 0.25,
+    0.85, 0.70, 0.78, 0.65, 0.50, 0.45, 0.82, 0.72, 0.03, 0.30, 0.40, 0.55,
+]
+
+/// Six patch cables: from bay, to bay, anchor offsets and catenary sag in metres.
+const CABLE_FROM: [u64; 6] = [0, 1, 2, 3, 2, 3]
+const CABLE_TO: [u64; 6] = [1, 4, 1, 4, 4, 0]
+const CABLE_AX: [f32; 6] = [-0.045f32, -0.045, 0.045, -0.045, 0.045, 0.045]
+const CABLE_BX: [f32; 6] = [0.045f32, 0.045, -0.045, 0.045, -0.045, -0.045]
+const CABLE_SAG: [f32; 6] = [0.085f32, 0.155, 0.070, 0.120, 0.140, 0.130]
+
+/// Pentatonic clock pitches for the auto-stepping harmonic pulse.
+const STEP_PITCH: [f32; 8] = [1.0f32, 1.122, 1.26, 1.335, 1.498, 1.682, 1.887, 2.0]
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn fabs(a: f32) -> f32 { if a < 0.0 { -a } else { a } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+@inline(always)
+fn quat_z(angle: f32) -> math.Quat { math.Quat.from_rotation_z(angle) }
+
+/// Faces a ring or disc mesh (local +Y/facing plane) back toward the eye at this head yaw.
+@inline(always)
+fn face_rot(yaw: f32) -> math.Quat { quat_y(yaw).mul(math.Quat.from_rotation_x(std.f32.HALF_PI)) }
+
+@inline(always)
+fn bay_color(b: u64) -> math.Vec3 {
+    if b == 0 { CRIMSON } else if b == 1 { CYAN } else if b == 2 { GOLD } else if b == 3 { VIOLET } else { EMERALD }
+}
+
+/// The band the player faces, flattened to yaw so the rack stays upright.
+@derive(Copy)
+struct Corridor {
+    eye: math.Vec3
+    fwd: math.Vec3
+    right: math.Vec3
+    yaw: f32
+}
+
+fn corridor_of(eye: math.Vec3, yaw: f32) -> Corridor {
+    let (s, c) = std.f32.sin_cos(yaw)
+    Corridor { eye, fwd: math.Vec3.new(-s, 0.0, -c), right: math.Vec3.new(c, 0.0, -s), yaw }
+}
+
+@inline(always)
+fn cpoint(c: Corridor, x: f32, y: f32, d: f32) -> math.Vec3 {
+    c.eye.add(c.right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(c.fwd.scale(d))
+}
+
+fn head_yaw(f: bxr.input.Frame, previous: f32) -> f32 {
+    let dir = f.head.rot.mul_vec3(math.Vec3.NEG_Z)
+    let flat = dir.x * dir.x + dir.z * dir.z
+    if flat < 0.01 { previous } else { std.f32.atan2(-dir.x, -dir.z) }
+}
+
+/// Local X of a bay centre along the curved rack.
+@inline(always)
+fn bay_x(b: u64) -> f32 { (b.to_f32() - 2.0) * BAY_PITCH }
+
+/// Curved forward depth of a point: the outer bays sit nearer the player.
+@inline(always)
+fn curve_depth(x: f32) -> f32 {
+    let u = x / HALF_W
+    RACK_D - CURVE * u * u
+}
+
+/// Yaw tilt of a bay so its face turns toward the eye along the arc.
+@inline(always)
+fn curve_tilt(x: f32) -> f32 {
+    -std.f32.atan2(2.0 * CURVE * x / (HALF_W * HALF_W), 1.0)
+}
+
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+/// Where the desktop cursor or touch ray meets the rack plane.
+fn cursor_point(f: bxr.input.Frame, corr: Corridor) -> math.Vec3 {
+    let dir = f.through(f.desktop.cursor)
+    let denom = dir.dot(corr.fwd)
+    if denom < 0.05 { return cpoint(corr, 0.0, RACK_Y, RACK_D) }
+    let t = RACK_D / denom
+    if t < 0.05 || t > 6.0 { return cpoint(corr, 0.0, RACK_Y, RACK_D) }
+    f.head.pos.add(dir.scale(t))
+}
+
+/// Converts a world point to corridor-local (x, y offset from eye, forward depth).
+fn local_point(p: math.Vec3, corr: Corridor) -> math.Vec3 {
+    let rel = p.sub(corr.eye)
+    math.Vec3.new(rel.dot(corr.right), rel.y, rel.dot(corr.fwd))
+}
+
+/// The bay under a hand or pointer point, or `NO_BAY`.
+fn bay_at_point(p: math.Vec3, corr: Corridor) -> u32 {
+    let local = local_point(p, corr)
+    if fabs(local.y - RACK_Y) > BAY_H * 0.5 + TOUCH_MARGIN { return NO_BAY }
+    for b in 0..BAYS {
+        let bx = bay_x(b)
+        if fabs(local.x - bx) > BAY_W * 0.5 + TOUCH_MARGIN { continue }
+        let d = curve_depth(bx)
+        if fabs(local.z - d) <= TOUCH_DEPTH { return b.to_u32() }
+    }
+    NO_BAY
+}
+
+/// Curved modular bay panel mesh: x spans one bay, z lifts both edges toward the eye.
+fn bay_panel_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let segs: u64 = 8
+    let hw = BAY_W * 0.5
+    let hh = BAY_H * 0.5
+    for i in 0..=segs {
+        let x = -hw + (i.to_f32() / segs.to_f32()) * 2.0 * hw
+        let u = x / hw
+        let z = BAY_CURVE * u * u
+        let slope = 2.0 * BAY_CURVE * x / (hw * hw)
+        let n = math.Vec3.new(-slope, 0.0, 1.0).normalize_or_zero()
+        let _ = m.vertex(math.Vec3.new(x, -hh, z), n, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(x, hh, z), n, 0.0, 1.0)
+    }
+    for i in 0..segs.to_u32() {
+        let a = i * 2
+        let b = a + 1
+        let c = a + 2
+        let d = a + 3
+        m.triangle(a, b, d)
+        m.triangle(a, d, c)
+    }
+    m
+}
+
+/// A point along a glowing catenary patch cable at parameter t in 0..1.
+fn cable_at(corr: Corridor, c: u64, t: f32, time: f32) -> math.Vec3 {
+    let from = CABLE_FROM[c]
+    let to = CABLE_TO[c]
+    let ax = bay_x(from) + CABLE_AX[c]
+    let bx = bay_x(to) + CABLE_BX[c]
+    let x = ax + (bx - ax) * t
+    let sag = 4.0 * t * (1.0 - t)
+    let sway = 0.0035 * std.f32.sin(time * 1.8 + c.to_f32() * 1.3 + t * 5.0) * sag
+    let y = JACK_Y - CABLE_SAG[c] * sag + sway
+    let d = curve_depth(x) - 0.062 - 0.024 * sag
+    cpoint(corr, x, y, d)
+}
+
+/// Spectral ribbon colour sweeping through the five bay hues across 16 bars.
+fn scope_color(i: u64) -> math.Vec3 {
+    let fpos = i.to_f32() * 5.0 / 16.0
+    let b0 = fpos.to_u64() % BAYS
+    let b1 = (b0 + 1) % BAYS
+    let f = fpos - b0.to_f32()
+    mix3(bay_color(b0), bay_color(b1), f)
+}
+
+/// The whole synthesizer and its pre-allocated pools.
+pub struct Synth {
+    tracker: bxr.input.Tracker
+
+    bays: [bxr.Entity; 5]
+    bay_trim: [bxr.Entity; 5]
+    bay_glow: [bxr.Entity; 5]
+    knobs: [bxr.Entity; 12]
+    knob_ticks: [bxr.Entity; 12]
+    knob_glows: [bxr.Entity; 12]
+    cable_segs: [bxr.Entity; 36]
+    cable_plugs: [bxr.Entity; 12]
+    scope_bars: [bxr.Entity; 16]
+    scope_rail: bxr.Entity
+
+    hand_ring: [bxr.Entity; 2]
+    hand_halo: [bxr.Entity; 2]
+    hand_pulse: [f32; 2]
+    hand_shown: [bool; 2]
+    cursor_ring: bxr.Entity
+    cursor_halo: bxr.Entity
+    cursor_pulse: f32
+    cursor_shown: bool
+
+    patch: u32
+    active_bay: u32
+    hover_bay: u32
+    step: u32
+    phase: f32
+    time: f32
+    frames: u64
+    yaw: f32
+    pulse: f32
+    clock_pulse: f32
+    bay_flash: [f32; 5]
+    knob_value: [f32; 12]
+    pulses: u32
+    touches: u32
+    hand_bay: [u32; 2]
+    hand_last: [u32; 2]
+    hand_cool: [f32; 2]
+    ptr_down: bool
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// Builds the world and every pool member once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Synth) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let panel_geo = w.mesh(bay_panel_mesh())
+    let box_geo = w.mesh(bxr.geo.rounded_box(math.Vec3.ONE, 0.16, 1))
+    let knob_geo = w.mesh(bxr.geo.cylinder(1.0, 1.0, 20))
+    let glow_geo = w.mesh(bxr.geo.soft_disc(0.0, 12))
+    let ring_geo = w.mesh(bxr.geo.torus(1.0, 0.055, 24, 5))
+
+    let panel_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.0, 2.1, 0.0, 0.0),
+    })
+    let body_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.9, 1.5, 0.0, 0.0),
+    })
+    let knob_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.3, 1.15, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+
+    let bays: [bxr.Entity; 5] = [zero; 5]
+    let bay_trim: [bxr.Entity; 5] = [zero; 5]
+    let bay_glow: [bxr.Entity; 5] = [zero; 5]
+    for i in 0..BAYS {
+        bays[i] = w.spawn_hidden(panel_geo, panel_mat)
+        bay_trim[i] = w.spawn_hidden(box_geo, body_mat)
+        bay_glow[i] = w.spawn_hidden(glow_geo, halo_mat)
+        w.set_shown(bays[i], true)
+        w.set_shown(bay_trim[i], true)
+        w.set_shown(bay_glow[i], true)
+    }
+
+    let knobs: [bxr.Entity; 12] = [zero; 12]
+    let knob_ticks: [bxr.Entity; 12] = [zero; 12]
+    let knob_glows: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..KNOBS {
+        knobs[i] = w.spawn_hidden(knob_geo, knob_mat)
+        knob_ticks[i] = w.spawn_hidden(box_geo, body_mat)
+        knob_glows[i] = w.spawn_hidden(glow_geo, halo_mat)
+        w.set_shown(knobs[i], true)
+        w.set_shown(knob_ticks[i], true)
+        w.set_shown(knob_glows[i], true)
+    }
+
+    let cable_segs: [bxr.Entity; 36] = [zero; 36]
+    for i in 0..CABLE_PARTS {
+        cable_segs[i] = w.spawn_hidden(box_geo, body_mat)
+        w.set_shown(cable_segs[i], true)
+    }
+    let cable_plugs: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..(CABLES * 2) {
+        cable_plugs[i] = w.spawn_hidden(box_geo, body_mat)
+        w.set_shown(cable_plugs[i], true)
+    }
+
+    let scope_bars: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..SCOPE_BARS {
+        scope_bars[i] = w.spawn_hidden(box_geo, body_mat)
+        w.set_shown(scope_bars[i], true)
+    }
+    let scope_rail = w.spawn_hidden(box_geo, body_mat)
+    w.set_shown(scope_rail, true)
+
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_ring[i] = w.spawn_hidden(ring_geo, ring_mat)
+        hand_halo[i] = w.spawn_hidden(glow_geo, halo_mat)
+    }
+    let cursor_ring = w.spawn_hidden(ring_geo, ring_mat)
+    let cursor_halo = w.spawn_hidden(glow_geo, halo_mat)
+
+    let synth = Synth {
+        tracker: bxr.input.Tracker.new()
+        bays, bay_trim, bay_glow
+        knobs, knob_ticks, knob_glows
+        cable_segs, cable_plugs, scope_bars, scope_rail
+        hand_ring, hand_halo, hand_pulse: [0.0f32; 2], hand_shown: [false; 2]
+        cursor_ring, cursor_halo, cursor_pulse: 0.0, cursor_shown: false
+        patch: 0, active_bay: 0, hover_bay: NO_BAY
+        step: 0, phase: 0.0, time: 0.0, frames: 0, yaw: 0.0
+        pulse: 0.0, clock_pulse: 0.0
+        bay_flash: [0.0f32; 5]
+        knob_value: [0.0f32; 12]
+        pulses: 0, touches: 0
+        hand_bay: [NO_BAY; 2], hand_last: [NO_BAY; 2], hand_cool: [0.0f32; 2]
+        ptr_down: false
+    }
+    synth.prime_visuals()
+    (w, synth)
+}
+
+/// Sets initial knob positions and a soft opening glow on the VCO bay.
+fn Synth.prime_visuals(mut p: Synth) {
+    for i in 0..KNOBS { p.knob_value[i] = PATCH_KNOBS[i] }
+    p.bay_flash[0] = 0.55
+    p.clock_pulse = 0.3
+}
+
+/// Steps the patch and fires a harmonic pulse from state-only entry points.
+pub fn Synth.trigger_state(mut p: Synth, bay: u32) {
+    if bay.to_u64() >= BAYS { return }
+    p.active_bay = bay
+    p.patch = (p.patch + 1) % PATCHES
+    p.pulses += 1
+    p.touches += 1
+    p.pulse = 1.0
+    p.bay_flash[bay.to_u64()] = 1.0
+}
+
+/// Clamps and selects a synth patch 0..3.
+pub fn Synth.set_patch(mut p: Synth, patch: u32) {
+    p.patch = if patch >= PATCHES { PATCHES - 1 } else { patch }
+}
+
+fn Synth.trigger_with_fx(mut p: Synth, mut w: bxr.World, bay: u32, corr: Corridor, source: u32) {
+    p.trigger_state(bay)
+    let b = bay.to_u64()
+    let pos = cpoint(corr, bay_x(b), RACK_Y, curve_depth(bay_x(b)) - 0.05)
+    let snd: u32 = bxr.abi.SND_CHIME
+    let pitch: f32 = 0.85
+    if b == 1 {
+        snd = bxr.abi.SND_SLICE
+        pitch = 1.15
+    } else if b == 2 {
+        snd = bxr.abi.SND_CHIME
+        pitch = 1.5
+    } else if b == 3 {
+        snd = bxr.abi.SND_IMPACT
+        pitch = 0.9
+    } else if b == 4 {
+        snd = bxr.abi.SND_CHIME
+        pitch = 2.0
+    }
+    w.sound(snd, pos, 0.26, pitch, 4.0)
+    if source < 2 { w.haptic(source, 0.26, 10.0) }
+}
+
+fn Synth.fire_step(mut p: Synth, mut w: bxr.World, corr: Corridor) {
+    let b = p.step.to_u64() % BAYS
+    p.clock_pulse = 1.0
+    p.bay_flash[b] = fmax(p.bay_flash[b], 0.55)
+    let pos = cpoint(corr, bay_x(b), RACK_Y, curve_depth(bay_x(b)) - 0.05)
+    let pitch = STEP_PITCH[(p.step % 8).to_u64()]
+    w.sound(bxr.abi.SND_CHIME, pos, 0.10, pitch, 4.0)
+}
+
+/// Interaction, modulation and clock tick, run every active frame.
+fn Synth.tick(mut p: Synth, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor, dt: f32) {
+    p.pulse = fmax(0.0, p.pulse - dt * 3.0)
+    p.clock_pulse = fmax(0.0, p.clock_pulse - dt * 4.5)
+    for i in 0..BAYS { p.bay_flash[i] = fmax(0.0, p.bay_flash[i] - dt * 2.6) }
+    for i in 0..2u64 {
+        p.hand_pulse[i] = fmax(0.0, p.hand_pulse[i] - dt * 4.2)
+        p.hand_cool[i] = fmax(0.0, p.hand_cool[i] - dt)
+    }
+    p.cursor_pulse = fmax(0.0, p.cursor_pulse - dt * 4.6)
+
+    // Each knob eases toward its patch base plus a live LFO and pulse wobble.
+    for i in 0..KNOBS {
+        let base = PATCH_KNOBS[p.patch.to_u64() * KNOBS + i]
+        let rate = 0.65 + 0.27 * (i % 5).to_f32() + 0.09 * p.patch.to_f32()
+        let phase = i.to_f32() * 1.279 + p.active_bay.to_f32() * 0.63
+        let lfo = std.f32.sin(p.time * rate + phase)
+        let wob = 0.08 * std.f32.sin(p.time * 7.3 + i.to_f32() * 0.91) * p.pulse
+        let target = clampf(base + 0.24 * lfo * (0.62 + 0.38 * p.pulse) + wob, 0.0, 1.0)
+        let k = clampf(dt * 9.0, 0.0, 1.0)
+        p.knob_value[i] = p.knob_value[i] + (target - p.knob_value[i]) * k
+    }
+
+    p.hover_bay = NO_BAY
+    let pointer_mode = is_pointer_mode(f)
+    for i in 0..2u64 {
+        if pointer_mode {
+            p.hand_bay[i] = NO_BAY
+            continue
+        }
+        let hs = p.tracker.hands[i]
+        let ok = hs.live && (hs.source == .Hand || hs.source == .Controller)
+        if !ok {
+            p.hand_bay[i] = NO_BAY
+            continue
+        }
+        let hit = bay_at_point(hs.pinch_point, corr)
+        if hit != NO_BAY {
+            p.hover_bay = hit
+            // Entering a different bay fires at once; bouncing back onto the same bay waits out the debounce.
+            if hit != p.hand_bay[i] && (hit != p.hand_last[i] || p.hand_cool[i] <= 0.0) {
+                p.trigger_with_fx(mut w, hit, corr, i.to_u32())
+                p.hand_last[i] = hit
+                p.hand_cool[i] = HAND_DEBOUNCE
+                p.hand_pulse[i] = 1.0
+            }
+            p.hand_bay[i] = hit
+        } else {
+            p.hand_bay[i] = NO_BAY
+        }
+    }
+
+    let tap = (f.desktop.buttons & 1) != 0
+        || p.tracker.hands[0].select.held || p.tracker.hands[1].select.held
+    if pointer_mode {
+        let cursor = cursor_point(f, corr)
+        let hit = bay_at_point(cursor, corr)
+        if hit != NO_BAY { p.hover_bay = hit }
+        if tap && !p.ptr_down && hit != NO_BAY {
+            p.trigger_with_fx(mut w, hit, corr, 2)
+            p.cursor_pulse = 1.0
+        }
+    }
+    p.ptr_down = tap
+
+    // Patch clock: one harmonic step every 0.25 s (30 frames at 120 Hz).
+    p.phase += dt
+    let guard: u32 = 0
+    while p.phase >= STEP_LEN && guard < 8 {
+        p.phase -= STEP_LEN
+        p.step = (p.step + 1) % 16
+        p.fire_step(mut w, corr)
+        guard += 1
+    }
+    if p.phase >= STEP_LEN { p.phase = 0.0 }
+}
+
+/// Five curved rack bays with header trims and additive backing halos.
+fn Synth.draw_bays(mut p: Synth, mut w: bxr.World, corr: Corridor) {
+    let t = p.time
+    for b in 0..BAYS {
+        let base = bay_color(b)
+        let bx = bay_x(b)
+        let depth = curve_depth(bx)
+        let rot = quat_y(corr.yaw + curve_tilt(bx))
+        let flash = p.bay_flash[b]
+        let active = p.active_bay.to_u64() == b
+        let hovered = p.hover_bay.to_u64() == b
+        let lit: f32 = if active { 1.0 } else { 0.0 }
+        let hov: f32 = if hovered { 1.0 } else { 0.0 }
+        let breathe = 0.5 + 0.5 * std.f32.sin(t * 1.35 + b.to_f32() * 1.07)
+
+        let pos = cpoint(corr, bx, RACK_Y, depth)
+        let pcol = mix3(base, WHITE, clampf(0.06 + 0.24 * flash + 0.10 * lit + 0.12 * hov, 0.0, 0.7))
+        let pk = clampf(0.045 + 0.022 * breathe + 0.055 * lit + 0.24 * flash + 0.07 * p.pulse + 0.05 * hov, 0.0, 0.6)
+        place(mut w, p.bays[b], pos, rot, math.Vec3.ONE, tint(pcol, pk))
+        w.set_param(p.bays[b], 0.25 + 0.35 * flash + 0.15 * lit)
+
+        let tpos = cpoint(corr, bx, RACK_Y + TRIM_Y, depth - 0.036)
+        let tcol = mix3(base, WHITE, clampf(0.12 + 0.35 * flash + 0.15 * hov, 0.0, 0.8))
+        let tk = clampf(0.42 + 0.09 * breathe + 0.18 * lit + 0.34 * flash + 0.10 * p.pulse + 0.12 * hov, 0.0, 1.0)
+        place(mut w, p.bay_trim[b], tpos, rot, math.Vec3.new(BAY_W * 0.74, 0.016, 0.020), tint(tcol, tk))
+        w.set_param(p.bay_trim[b], 0.7 + 0.8 * flash)
+
+        let gpos = cpoint(corr, bx, RACK_Y, depth - 0.022)
+        let grx = 0.26 + 0.06 * flash + 0.03 * hov
+        let gry = 0.47 + 0.05 * flash
+        let gk = clampf(0.032 + 0.018 * breathe + 0.045 * lit + 0.20 * flash + 0.025 * p.pulse + 0.06 * hov, 0.0, 0.8)
+        place(mut w, p.bay_glow[b], gpos, face_rot(corr.yaw), math.Vec3.new(grx, gry, 1.0),
+            tint(mix3(base, WHITE, 0.10 * flash), gk))
+        w.set_param(p.bay_glow[b], 0.2 + 0.25 * flash)
+    }
+}
+
+/// Six glowing catenary patch cables with plug ends linking the bays.
+fn Synth.draw_cables(mut p: Synth, mut w: bxr.World, corr: Corridor) {
+    let t = p.time
+    for c in 0..CABLES {
+        let from = CABLE_FROM[c]
+        let to = CABLE_TO[c]
+        let base = mix3(bay_color(from), bay_color(to), 0.5)
+        let flash = fmax(p.bay_flash[from], p.bay_flash[to])
+        let active = p.active_bay.to_u64() == from || p.active_bay.to_u64() == to
+        let lit: f32 = if active { 1.0 } else { 0.0 }
+        let shimmer = 0.5 + 0.5 * std.f32.sin(t * 2.6 + c.to_f32() * 1.17)
+        let col = mix3(base, WHITE, clampf(0.10 + 0.28 * flash + 0.10 * lit, 0.0, 0.75))
+        let kk = clampf(0.34 + 0.08 * shimmer + 0.16 * lit + 0.34 * flash + 0.26 * p.pulse, 0.0, 1.0)
+
+        for s in 0..CABLE_SEGS {
+            let t0 = s.to_f32() / CABLE_SEGS.to_f32()
+            let t1 = (s + 1).to_f32() / CABLE_SEGS.to_f32()
+            let p0 = cable_at(corr, c, t0, t)
+            let p1 = cable_at(corr, c, t1, t)
+            let delta = p1.sub(p0)
+            let len = delta.length()
+            if len < 0.0005 { continue }
+            let mid = p0.add(p1).scale(0.5)
+            let rot = math.Quat.from_rotation_arc(math.Vec3.Y, delta.scale(1.0 / len))
+            let idx = c * CABLE_SEGS + s
+            place(mut w, p.cable_segs[idx], mid, rot, math.Vec3.new(0.0115, len * 1.06, 0.0115), tint(col, kk))
+            w.set_param(p.cable_segs[idx], 0.75 + 0.7 * flash)
+        }
+
+        let ccol = mix3(base, WHITE, clampf(0.35 + 0.35 * flash, 0.0, 0.9))
+        let ck = clampf(0.62 + 0.30 * flash + 0.12 * shimmer, 0.0, 1.0)
+        let pa = cable_at(corr, c, 0.0, t)
+        let pb = cable_at(corr, c, 1.0, t)
+        let ra = quat_y(corr.yaw + curve_tilt(bay_x(from) + CABLE_AX[c]))
+        let rb = quat_y(corr.yaw + curve_tilt(bay_x(to) + CABLE_BX[c]))
+        place(mut w, p.cable_plugs[c * 2], pa, ra, math.Vec3.new(0.026, 0.032, 0.026), tint(ccol, ck))
+        place(mut w, p.cable_plugs[c * 2 + 1], pb, rb, math.Vec3.new(0.026, 0.032, 0.026), tint(ccol, ck))
+        w.set_param(p.cable_plugs[c * 2], 0.8 + 0.6 * flash)
+        w.set_param(p.cable_plugs[c * 2 + 1], 0.8 + 0.6 * flash)
+    }
+}
+
+/// Twelve rotary knobs that animate with modulation, with pointer ticks and soft halos.
+fn Synth.draw_knobs(mut p: Synth, mut w: bxr.World, corr: Corridor) {
+    let t = p.time
+    for i in 0..KNOBS {
+        let bay = KNOB_BAY[i]
+        let base = bay_color(bay)
+        let bx = bay_x(bay)
+        let kx = KNOB_DX[i]
+        let depth = curve_depth(bx + kx)
+        let tilt = curve_tilt(bx)
+        let bay_rot = quat_y(corr.yaw + tilt)
+        let val = p.knob_value[i]
+        let theta = (val - 0.5) * KNOB_SPIN
+        let flash = p.bay_flash[bay]
+        let active = p.active_bay.to_u64() == bay
+        let lit: f32 = if active { 1.0 } else { 0.0 }
+        let jitter = 0.5 + 0.5 * std.f32.sin(t * 2.1 + i.to_f32() * 0.83)
+        let col = mix3(base, WHITE, clampf(0.16 + 0.30 * val + 0.28 * flash, 0.0, 0.85))
+        let kk = clampf(0.50 + 0.10 * jitter + 0.12 * val + 0.16 * lit + 0.30 * flash + 0.10 * p.pulse, 0.0, 1.0)
+        let cx = bx + kx
+        let cy = RACK_Y + KNOB_Y
+
+        let kpos = cpoint(corr, cx, cy, depth - 0.042)
+        place(mut w, p.knobs[i], kpos, face_rot(corr.yaw + tilt),
+            math.Vec3.new(KNOB_R, 0.030, KNOB_R), tint(col, kk))
+        w.set_param(p.knobs[i], 0.65 + 0.55 * val + 0.35 * flash)
+
+        let dx = std.f32.sin(theta) * KNOB_TRAVEL
+        let dy = std.f32.cos(theta) * KNOB_TRAVEL
+        let ppos = cpoint(corr, cx + dx, cy + dy, depth - 0.062)
+        let prot = bay_rot.mul(quat_z(-theta))
+        place(mut w, p.knob_ticks[i], ppos, prot, math.Vec3.new(0.009, 0.024, 0.010),
+            tint(mix3(base, WHITE, 0.62), clampf(0.78 + 0.20 * flash, 0.0, 1.0)))
+        w.set_param(p.knob_ticks[i], 0.9 + 0.5 * flash)
+
+        let gpos = cpoint(corr, cx, cy, depth - 0.034)
+        let gr = 0.060 + 0.018 * flash + 0.010 * val
+        let gk = clampf(0.10 + 0.08 * val + 0.14 * lit + 0.22 * flash + 0.06 * p.pulse, 0.0, 0.9)
+        place(mut w, p.knob_glows[i], gpos, face_rot(corr.yaw), math.Vec3.new(gr, gr, 1.0), tint(base, gk))
+        w.set_param(p.knob_glows[i], 0.25 + 0.25 * flash)
+    }
+}
+
+/// 16-bar live animated harmonic oscilloscope ribbon floating above the rack.
+fn Synth.draw_scope(mut p: Synth, mut w: bxr.World, corr: Corridor) {
+    let t = p.time
+    let energy = clampf(0.60 + 0.42 * p.pulse + 0.22 * p.clock_pulse, 0.0, 1.4)
+    let tone = 1.0 + 0.14 * p.patch.to_f32()
+    for i in 0..SCOPE_BARS {
+        let fi = i.to_f32()
+        let x = -SCOPE_HALF + (2.0 * SCOPE_HALF) * fi / 15.0
+        let depth = curve_depth(x) - 0.058
+        let knob = p.knob_value[i % KNOBS]
+        let phase = fi * 0.61 + t * (2.5 + 0.45 * p.patch.to_f32()) + p.step.to_f32() * 0.37
+        let wave = 0.5 + 0.5 * std.f32.sin(phase)
+        let overtone = 0.5 + 0.5 * std.f32.sin(phase * (1.5 + 0.25 * (i % 4).to_f32()) + 1.15)
+        let amp = clampf(0.20 + 0.52 * wave * (0.55 + 0.45 * overtone) + 0.30 * knob, 0.0, 1.0)
+        let h = clampf(0.016 + 0.145 * amp * energy * tone, 0.016, 0.185)
+        let base = scope_color(i)
+        let col = mix3(base, WHITE, clampf(0.08 + 0.26 * amp + 0.22 * p.pulse, 0.0, 0.8))
+        let kk = clampf(0.34 + 0.44 * amp + 0.30 * p.pulse + 0.18 * p.clock_pulse, 0.0, 1.0)
+        let pos = cpoint(corr, x, SCOPE_Y + h * 0.5, depth)
+        let rot = quat_y(corr.yaw + curve_tilt(x) * 0.55)
+        place(mut w, p.scope_bars[i], pos, rot, math.Vec3.new(0.038, h, 0.020), tint(col, kk))
+        w.set_param(p.scope_bars[i], 0.8 + 0.5 * amp + 0.5 * p.pulse)
+    }
+
+    let rcol = mix3(CYAN, WHITE, 0.35)
+    let rk = clampf(0.26 + 0.18 * p.pulse + 0.12 * p.clock_pulse + 0.04 * std.f32.sin(t * 2.2), 0.0, 1.0)
+    let rpos = cpoint(corr, 0.0, SCOPE_Y - 0.004, curve_depth(0.0) - 0.062)
+    place(mut w, p.scope_rail, rpos, quat_y(corr.yaw),
+        math.Vec3.new(SCOPE_HALF * 2.0 + 0.07, 0.010, 0.018), tint(rcol, rk))
+    w.set_param(p.scope_rail, 0.5)
+}
+
+fn Synth.draw_hands(
+    mut p: Synth, mut w: bxr.World, corr: Corridor,
+    hand_ok: [bool; 2], hand_pos: [math.Vec3; 2],
+    cursor: math.Vec3, tap: bool, pointer_mode: bool,
+) {
+    let t_now = p.time
+    let front = face_rot(corr.yaw)
+    for i in 0..2u64 {
+        let show = !pointer_mode
+        if show != p.hand_shown[i] {
+            p.hand_shown[i] = show
+            w.set_shown(p.hand_ring[i], show)
+            w.set_shown(p.hand_halo[i], show)
+        }
+        if !show { continue }
+        let base = if p.hand_bay[i] != NO_BAY {
+            bay_color(p.hand_bay[i].to_u64())
+        } else {
+            mix3(CYAN, VIOLET, 0.45)
+        }
+        let live = hand_ok[i]
+        let pulse = p.hand_pulse[i]
+        let raw = hand_pos[i]
+        let pos = math.Vec3.new(raw.x, raw.y + 0.005 * std.f32.sin(t_now * 3.2 + i.to_f32() * 1.7), raw.z)
+        let rr = 0.048 + 0.007 * std.f32.sin(t_now * 5.0 + i.to_f32() * 2.0)
+            + 0.042 * pulse + (if live { 0.010 } else { 0.0 })
+        let kk = clampf((if live { 0.78 } else { 0.24 }) + 0.22 * pulse
+            + 0.05 * std.f32.sin(t_now * 4.1 + i.to_f32()), 0.0, 1.0)
+        let twist = if i == 0 { 1.3 } else { -1.3 }
+        place(mut w, p.hand_ring[i], pos, front.mul(math.Quat.from_rotation_z(t_now * twist)),
+            math.Vec3.splat(rr), tint(mix3(base, WHITE, 0.12 + 0.38 * pulse), kk))
+        let hr = 0.13 + 0.04 * (if live { 1.0 } else { 0.0 }) + 0.10 * pulse
+        place(mut w, p.hand_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0),
+            tint(base, clampf((if live { 0.30 } else { 0.10 }) + 0.28 * pulse, 0.0, 1.0)))
+        w.set_param(p.hand_halo[i], 0.2 + 0.3 * pulse)
+    }
+
+    if pointer_mode != p.cursor_shown {
+        p.cursor_shown = pointer_mode
+        w.set_shown(p.cursor_ring, pointer_mode)
+        w.set_shown(p.cursor_halo, pointer_mode)
+    }
+    if pointer_mode {
+        let pulse = p.cursor_pulse
+        let base = if p.hover_bay != NO_BAY {
+            bay_color(p.hover_bay.to_u64())
+        } else {
+            mix3(CYAN, WHITE, 0.35)
+        }
+        let cr = 0.07 + 0.010 * std.f32.sin(t_now * 7.0) + 0.045 * pulse + (if tap { 0.010 } else { 0.0 })
+        let ck = clampf(0.72 + 0.25 * pulse + (if tap { 0.15 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.cursor_ring, cursor, front.mul(math.Quat.from_rotation_z(t_now * 1.8 + 0.6)),
+            math.Vec3.splat(cr), tint(mix3(base, WHITE, 0.25 + 0.35 * pulse), ck))
+        let hr = 0.15 + 0.08 * pulse + (if tap { 0.03 } else { 0.0 })
+        let hk = clampf(0.24 + 0.30 * pulse + (if tap { 0.14 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.cursor_halo, cursor, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(base, hk))
+        w.set_param(p.cursor_halo, 0.25 + 0.3 * pulse)
+    }
+}
+
+/// Pure `#000000` additive void in every mode: no sky, fog, sun or lamp.
+fn Synth.draw_env(mut p: Synth, mut w: bxr.World) {
+    w.env.exposure = 1.0
+    w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.ZERO
+    w.env.sky_top = math.Vec3.ZERO
+    w.env.sky_horizon = math.Vec3.ZERO
+    w.env.sky_ground = math.Vec3.ZERO
+    w.env.fog_start = 0.0
+    w.env.fog_end = 0.0
+    w.env.lamp.pos = math.Vec3.ZERO
+    w.env.lamp.reach = 0.0
+    w.env.lamp.color = math.Vec3.ZERO
+}
+
+/// Advances and draws one frame.
+pub fn Synth.step(mut p: Synth, mut w: bxr.World, f: bxr.input.Frame) {
+    p.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    p.tracker.update(f)
+    p.yaw = head_yaw(f, p.yaw)
+    let corr = corridor_of(f.head.pos, p.yaw)
+    if !f.menu_open && dt > 0.0 {
+        p.time += dt
+        p.tick(mut w, f, corr, dt)
+    }
+
+    let pointer_mode = is_pointer_mode(f)
+    let hand_ok: [bool; 2] = [false; 2]
+    let hand_pos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    for i in 0..2u64 {
+        let hs = p.tracker.hands[i]
+        let ok = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hand_ok[i] = ok
+        if ok {
+            hand_pos[i] = hs.pinch_point
+        } else {
+            let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+            hand_pos[i] = cpoint(corr, side * 0.36, -0.34, 0.62)
+        }
+    }
+    let cursor = cursor_point(f, corr)
+    let tap = (f.desktop.buttons & 1) != 0
+        || p.tracker.hands[0].select.held || p.tracker.hands[1].select.held
+
+    p.draw_bays(mut w, corr)
+    p.draw_cables(mut w, corr)
+    p.draw_knobs(mut w, corr)
+    p.draw_scope(mut w, corr)
+    p.draw_hands(mut w, corr, hand_ok, hand_pos, cursor, tap, pointer_mode)
+    p.draw_env(mut w)
+}
+
+/// Writes live synthesizer state into `out`; see `STATE_*`. Returns words written (up to 8).
+pub fn Synth.fill_state(p: Synth, mut out: [u32]) -> u32 {
+    let ksum: f32 = 0.0
+    for i in 0..KNOBS { ksum += p.knob_value[i] }
+    let harmonic = 1 + ((p.step + p.patch * 3 + p.active_bay) % 16)
+    let values: [u32; 8] = [
+        p.patch,
+        p.active_bay,
+        p.pulses,
+        p.step,
+        p.touches,
+        (clampf(p.pulse, 0.0, 1.0) * 100.0).to_u32(),
+        (ksum * 100.0).to_u32(),
+        harmonic,
+    ]
+    let n = std.num.min(out.len, 8)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

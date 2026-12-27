@@ -1,0 +1,14 @@
+/// Aura Studio 3D — a 120 Hz additive-optics spatial voxel and CAD turntable sculptor for
+/// XREAL Aura, written in Blood XR.
+Package {
+    name: "aura_studio3d"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr", source: .Path { path: "engine/world" } }
+        Dep { name: "bxr.abi", source: .Path { path: "engine/abi" } }
+        Dep { name: "bxr.geo", source: .Path { path: "engine/geo" } }
+        Dep { name: "bxr.input", source: .Path { path: "engine/input" } }
+    ]
+    caps: []
+    ffi: Ffi { symbols: ["bxr_*", "studio_*"] }
+}

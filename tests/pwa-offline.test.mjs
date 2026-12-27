@@ -28,6 +28,9 @@ const WASM_FILES = [
   './xr/aura-whiteboard.wasm',
   './xr/aura-tabletop.wasm',
   './xr/aura-cyberdeck.wasm',
+  './xr/aura-earth.wasm',
+  './xr/aura-synth.wasm',
+  './xr/aura-studio3d.wasm',
 ];
 
 const abs = (rel) => new URL(rel, BASE).href;
@@ -260,18 +263,18 @@ test('sw.js passes node --check syntax validation', () => {
   });
 });
 
-test('sw.js exposes expected constants and precaches all 9 WASM XR worlds', () => {
+test('sw.js exposes expected constants and precaches all 12 WASM XR worlds', () => {
   const sw = createSw();
   const { api } = sw;
-  assert.equal(api.CACHE_VERSION, 'blood-aura-v1.0.0');
-  assert.equal(api.SHELL_CACHE, 'blood-aura-v1.0.0-shell');
-  assert.equal(api.WASM_CACHE, 'blood-aura-v1.0.0-wasm');
+  assert.equal(api.CACHE_VERSION, 'blood-aura-v1.1.0');
+  assert.equal(api.SHELL_CACHE, 'blood-aura-v1.1.0-shell');
+  assert.equal(api.WASM_CACHE, 'blood-aura-v1.1.0-wasm');
 
   for (const wasm of WASM_FILES) {
     assert.ok(api.PRECACHE_URLS.includes(wasm), `PRECACHE_URLS missing ${wasm}`);
     assert.ok(api.WASM_URLS.includes(wasm), `WASM_URLS missing ${wasm}`);
   }
-  assert.equal(api.WASM_URLS.length, 9);
+  assert.equal(api.WASM_URLS.length, 12);
 
   const mustPrecache = [
     './',
@@ -317,7 +320,7 @@ test('install precaches shell and all WASM binaries while tolerating missing opt
   assert.ok(shell.has(abs('./index.html')), 'index.html should be precached');
   assert.ok(shell.has(abs('./assets/icon.svg')), 'icon should be precached');
   assert.ok(shell.has(abs('./assets/aura_commands.json')), 'commands should be precached');
-  assert.equal(wasm.size, 9, 'all 9 wasm binaries should be cached');
+  assert.equal(wasm.size, 12, 'all 12 wasm binaries should be cached');
   for (const rel of WASM_FILES) {
     assert.ok(wasm.has(abs(rel)), `wasm cache missing ${rel}`);
   }
@@ -336,8 +339,8 @@ test('activate purges stale blood-aura caches and claims clients', async () => {
   const caches = createMockCaches({
     'blood-aura-v0.9.0-shell': [[abs('./index.html'), new MockResponse('old')]],
     'blood-aura-v0.9.0-wasm': [[abs(WASM_FILES[0]), new MockResponse('old')]],
-    'blood-aura-v1.0.0-shell': [[abs('./index.html'), new MockResponse('new')]],
-    'blood-aura-v1.0.0-wasm': [[abs(WASM_FILES[0]), new MockResponse('new')]],
+    'blood-aura-v1.1.0-shell': [[abs('./index.html'), new MockResponse('new')]],
+    'blood-aura-v1.1.0-wasm': [[abs(WASM_FILES[0]), new MockResponse('new')]],
     'unrelated-cache': [[abs('./other'), new MockResponse('keep')]]
   });
   const sw = createSw({ caches });
@@ -345,8 +348,8 @@ test('activate purges stale blood-aura caches and claims clients', async () => {
   assert.deepEqual(Array.from(deleted).sort(), ['blood-aura-v0.9.0-shell', 'blood-aura-v0.9.0-wasm']);
   assert.ok(!caches.stores.has('blood-aura-v0.9.0-shell'));
   assert.ok(!caches.stores.has('blood-aura-v0.9.0-wasm'));
-  assert.ok(caches.stores.has('blood-aura-v1.0.0-shell'));
-  assert.ok(caches.stores.has('blood-aura-v1.0.0-wasm'));
+  assert.ok(caches.stores.has('blood-aura-v1.1.0-shell'));
+  assert.ok(caches.stores.has('blood-aura-v1.1.0-wasm'));
   assert.ok(caches.stores.has('unrelated-cache'), 'non blood-aura caches must be preserved');
   assert.equal(sw.getClaimCount(), 1, 'clients.claim should be invoked');
 });
@@ -357,7 +360,7 @@ test('fetch: same-origin WASM is cache-first with background revalidation', asyn
     headers: { 'Content-Type': 'application/wasm' }
   });
   const caches = createMockCaches({
-    'blood-aura-v1.0.0-wasm': [[wasmUrl, cachedResponse]]
+    'blood-aura-v1.1.0-wasm': [[wasmUrl, cachedResponse]]
   });
   let releaseFresh;
   const freshGate = new Promise((r) => { releaseFresh = r; });
@@ -412,7 +415,7 @@ test('fetch: navigation is network-first, caches response, and falls back to ind
 
   // Offline navigation to an uncached deep route falls back to cached index.html.
   const caches = createMockCaches({
-    'blood-aura-v1.0.0-shell': [[abs('./index.html'), new MockResponse('<html>shell</html>')]]
+    'blood-aura-v1.1.0-shell': [[abs('./index.html'), new MockResponse('<html>shell</html>')]]
   });
   const offlineSw = createSw({
     caches,
@@ -429,7 +432,7 @@ test('fetch: navigation is network-first, caches response, and falls back to ind
 test('fetch: static CSS/JS/SVG/JSON uses stale-while-revalidate', async () => {
   const assetUrl = abs('./styles/site.css');
   const caches = createMockCaches({
-    'blood-aura-v1.0.0-shell': [[assetUrl, new MockResponse('css-v1')]]
+    'blood-aura-v1.1.0-shell': [[assetUrl, new MockResponse('css-v1')]]
   });
   const sw = createSw({
     caches,
@@ -505,9 +508,9 @@ test('message: SKIP_WAITING, PRECACHE_ALL_WASMS, GET_CACHE_STATUS, and unknown a
   const wasmReply = messages.at(-1);
   assert.equal(wasmReply.ok, true);
   assert.equal(wasmReply.action, 'PRECACHE_ALL_WASMS');
-  assert.equal(wasmReply.results.length, 9);
+  assert.equal(wasmReply.results.length, 12);
   assert.ok(wasmReply.results.every((r) => r.ok));
-  assert.equal(sw.mockCaches.stores.get(sw.api.WASM_CACHE).size, 9);
+  assert.equal(sw.mockCaches.stores.get(sw.api.WASM_CACHE).size, 12);
 
   // GET_CACHE_STATUS
   sw.api.handleMessage({
@@ -518,11 +521,11 @@ test('message: SKIP_WAITING, PRECACHE_ALL_WASMS, GET_CACHE_STATUS, and unknown a
   await Promise.all(waitTasks);
   const statusReply = messages.at(-1);
   assert.equal(statusReply.ok, true);
-  assert.equal(statusReply.cacheVersion, 'blood-aura-v1.0.0');
-  assert.equal(statusReply.shellCache, 'blood-aura-v1.0.0-shell');
-  assert.equal(statusReply.wasmCache, 'blood-aura-v1.0.0-wasm');
-  assert.equal(statusReply.caches['blood-aura-v1.0.0-wasm'], 9);
-  assert.equal(statusReply.wasmUrls.length, 9);
+  assert.equal(statusReply.cacheVersion, 'blood-aura-v1.1.0');
+  assert.equal(statusReply.shellCache, 'blood-aura-v1.1.0-shell');
+  assert.equal(statusReply.wasmCache, 'blood-aura-v1.1.0-wasm');
+  assert.equal(statusReply.caches['blood-aura-v1.1.0-wasm'], 12);
+  assert.equal(statusReply.wasmUrls.length, 12);
 
   // Unknown action
   sw.api.handleMessage({ data: { action: 'DOES_NOT_EXIST' }, ports: [port] });

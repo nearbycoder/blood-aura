@@ -1,0 +1,1068 @@
+/// Aura Studio 3D — a 120 Hz additive-optics spatial voxel and CAD turntable sculptor floating in
+/// pure `#000000` transparent void for XREAL Aura.
+///
+/// A glowing blueprint turntable floats ahead of the player carrying a seeded 38-voxel cyber-arch
+/// and spire sculpture, a rotating 3D axis gizmo (X crimson / Y mint / Z cyan), four neon material
+/// swatches (Crimson, Cyan, Gold, Violet) and a symmetry-mirror toggle. A fixed pool of 64 rounded
+/// voxel slots is spawned hidden once in `setup`; warm frames only write transforms, tints and
+/// instance parameters, so steady-state linear memory growth is exactly `+0` pages.
+namespace aura_studio3d
+
+pub const TARGET_HZ: u32 = 120
+pub const VOXELS: u64 = 64
+pub const SEEDED: u64 = 38
+pub const SWATCHES: u64 = 4
+pub const TICKS: u64 = 12
+
+/// Interactive voxel grid bounds around the turntable origin.
+pub const GRID_X: i32 = 4
+pub const GRID_Y: i32 = 9
+pub const GRID_Z: i32 = 2
+pub const PITCH: f32 = 0.068
+pub const BASE_Y: f32 = -0.118
+pub const VOXEL_SCALE: f32 = 0.057
+
+/// Stage framing, relative to the eye along the head's flattened corridor.
+const STAGE_D: f32 = 1.12
+const STAGE_Y: f32 = -0.02
+const STAGE_FLOOR_Y: f32 = -0.245
+const STAGE_RADIUS: f32 = 0.40
+const PED_Y: f32 = -0.43
+const PED_D: f32 = 1.02
+const SWATCH_X0: f32 = -0.21
+const SWATCH_STEP: f32 = 0.14
+const MIRROR_X: f32 = 0.36
+const GIZ_X: f32 = -0.46
+const GIZ_Y: f32 = -0.16
+const GIZ_D: f32 = 1.12
+const INIT_ANGLE: f32 = 0.42
+const ORBIT_STEP: f32 = 0.2617993877991494
+
+/// Neon material swatch order: Blood Crimson, Prism Cyan, Solar Gold, Ultraviolet.
+pub const SWATCH_CRIMSON: u8 = 0
+pub const SWATCH_CYAN: u8 = 1
+pub const SWATCH_GOLD: u8 = 2
+pub const SWATCH_VIOLET: u8 = 3
+
+/// Indices written by `studio_state`.
+pub const STATE_SWATCH: u64 = 0
+pub const STATE_MIRROR: u64 = 1
+pub const STATE_ACTIVE_VOXELS: u64 = 2
+pub const STATE_PLACEMENTS: u64 = 3
+pub const STATE_REMOVALS: u64 = 4
+pub const STATE_VOXEL_CAPACITY: u64 = 5
+pub const STATE_TARGET_HZ: u64 = 6
+pub const STATE_FRAMES: u64 = 7
+pub const STATE_TIME_MS: u64 = 8
+pub const STATE_TURNTABLE_DEG: u64 = 9
+pub const STATE_SWATCH_HITS: u64 = 10
+pub const STATE_MIRROR_TOGGLES: u64 = 11
+pub const STATE_ORBIT_CLICKS: u64 = 12
+pub const STATE_SEEDED_VOXELS: u64 = 13
+pub const STATE_SWATCH_COUNT: u64 = 14
+pub const STATE_LAST_ACTION: u64 = 15
+pub const STATE_WORDS: u64 = 16
+
+/// Last interaction written to `STATE_LAST_ACTION`.
+pub const ACT_NONE: u32 = 0
+pub const ACT_PLACE: u32 = 1
+pub const ACT_REMOVE: u32 = 2
+pub const ACT_SWATCH: u32 = 3
+pub const ACT_MIRROR: u32 = 4
+pub const ACT_ORBIT: u32 = 5
+
+/// Linear light of the four neon materials, the mint Y axis and the blueprint stage.
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const GOLD: math.Vec3 = math.Vec3.new(1.0, 0.5600, 0.0900)
+const VIOLET: math.Vec3 = math.Vec3.new(0.3600, 0.1000, 0.9200)
+const MINT: math.Vec3 = math.Vec3.new(0.1000, 0.9500, 0.5800)
+const BLUEPRINT: math.Vec3 = math.Vec3.new(0.0800, 0.3400, 0.9800)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+/// Seeded cyber-arch + spire voxel coordinates and colors.
+const SEED_X: [i32; 38] = [
+    -3, 3, -3, 3, -3, 3, -3, 3, -2, 2, -1, 0, 1, -3, -3, 3, 3, -2, -2, 2, 2,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 0,
+]
+const SEED_Y: [i32; 38] = [
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 0, 0, 0, 0, 4, 4, 4, 4,
+    0, 1, 2, 3, 4, 6, 7, 8, 9, 8, 8, 8, 8, 3, 3, 6, 6,
+]
+const SEED_Z: [i32; 38] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 1, -1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1,
+]
+const SEED_COLOR: [u8; 38] = [
+    1, 3, 1, 3, 1, 3, 1, 3, 1, 3, 2, 0, 2, 1, 1, 3, 3, 1, 1, 3, 3,
+    2, 2, 2, 2, 2, 3, 3, 2, 0, 1, 3, 0, 0, 3, 3, 1, 1,
+]
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+/// Faces a ring or soft-disc card (local +Z) back toward the eye at this head yaw.
+@inline(always)
+fn face_rot(yaw: f32) -> math.Quat { quat_y(yaw).mul(math.Quat.from_rotation_x(std.f32.HALF_PI)) }
+
+@inline(always)
+fn swatch_color(idx: u8) -> math.Vec3 {
+    if idx == SWATCH_CRIMSON { CRIMSON }
+    else if idx == SWATCH_CYAN { CYAN }
+    else if idx == SWATCH_GOLD { GOLD }
+    else { VIOLET }
+}
+
+fn wrap_angle(a: f32) -> f32 {
+    let two_pi = 2.0 * std.f32.PI
+    let v = a
+    while v >= two_pi { v -= two_pi }
+    while v < 0.0 { v += two_pi }
+    v
+}
+
+/// The band of the room the player is facing, flattened to a yaw so the turntable stays upright.
+@derive(Copy)
+struct Corridor {
+    eye: math.Vec3
+    fwd: math.Vec3
+    right: math.Vec3
+    yaw: f32
+}
+
+fn corridor_of(eye: math.Vec3, yaw: f32) -> Corridor {
+    let (s, c) = std.f32.sin_cos(yaw)
+    Corridor { eye, fwd: math.Vec3.new(-s, 0.0, -c), right: math.Vec3.new(c, 0.0, -s), yaw }
+}
+
+@inline(always)
+fn cpoint(c: Corridor, x: f32, y: f32, d: f32) -> math.Vec3 {
+    c.eye.add(c.right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(c.fwd.scale(d))
+}
+
+fn head_yaw(f: bxr.input.Frame, previous: f32) -> f32 {
+    let dir = f.head.rot.mul_vec3(math.Vec3.NEG_Z)
+    let flat = dir.x * dir.x + dir.z * dir.z
+    if flat < 0.01 { previous } else { std.f32.atan2(-dir.x, -dir.z) }
+}
+
+/// Whether this input is a flat page, desktop pointer or phone touch rather than tracked XR hands.
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+@inline(always)
+fn stage_base(corr: Corridor) -> math.Vec3 {
+    cpoint(corr, 0.0, STAGE_Y, STAGE_D)
+}
+
+@inline(always)
+fn voxel_local(gx: i32, gy: i32, gz: i32) -> math.Vec3 {
+    math.Vec3.new(gx.to_f32() * PITCH, BASE_Y + gy.to_f32() * PITCH, gz.to_f32() * PITCH)
+}
+
+@inline(always)
+fn stage_point(corr: Corridor, angle: f32, local: math.Vec3) -> math.Vec3 {
+    stage_base(corr).add(quat_y(angle).mul_vec3(local))
+}
+
+@inline(always)
+fn swatch_world(corr: Corridor, i: u64) -> math.Vec3 {
+    cpoint(corr, SWATCH_X0 + SWATCH_STEP * i.to_f32(), PED_Y, PED_D)
+}
+
+@inline(always)
+fn mirror_world(corr: Corridor) -> math.Vec3 {
+    cpoint(corr, MIRROR_X, PED_Y, PED_D)
+}
+
+fn to_local(corr: Corridor, angle: f32, world: math.Vec3) -> math.Vec3 {
+    quat_y(-angle).mul_vec3(world.sub(stage_base(corr)))
+}
+
+fn ray_sphere(o: math.Vec3, d: math.Vec3, c: math.Vec3, r: f32) -> bool {
+    let to = c.sub(o)
+    let along = to.dot(d)
+    if along < 0.0 || along > 5.0 { return false }
+    let off = to.sub(d.scale(along))
+    off.length_sq() <= r * r
+}
+
+@derive(Copy)
+struct GridHit {
+    ok: bool
+    gx: i32
+    gy: i32
+    gz: i32
+}
+
+/// Intersects a world ray with the sculpture's working plane (local z = 0) and rounds to a voxel cell.
+fn grid_hit(corr: Corridor, angle: f32, origin: math.Vec3, dir: math.Vec3) -> GridHit {
+    let base = stage_base(corr)
+    let rot = quat_y(angle)
+    let ol = rot.conjugate().mul_vec3(origin.sub(base))
+    let dl = rot.conjugate().mul_vec3(dir)
+    if dl.z.abs() < 0.0001 { return GridHit { ok: false, gx: 0, gy: 0, gz: 0 } }
+    let t = -ol.z / dl.z
+    if t < 0.05 || t > 6.0 { return GridHit { ok: false, gx: 0, gy: 0, gz: 0 } }
+    let hit = ol.add(dl.scale(t))
+    let gx = std.f32.round(hit.x / PITCH).to_i32()
+    let gy = std.f32.round((hit.y - BASE_Y) / PITCH).to_i32()
+    if gx < -GRID_X || gx > GRID_X || gy < 0 || gy > GRID_Y {
+        return GridHit { ok: false, gx: 0, gy: 0, gz: 0 }
+    }
+    GridHit { ok: true, gx, gy, gz: 0 }
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// The whole studio: the pre-allocated 64-slot voxel pool, palette, stage, gizmo and live state.
+pub struct Studio {
+    tracker: bxr.input.Tracker
+
+    vox_ent: [bxr.Entity; 64]
+    vox_active: [bool; 64]
+    vox_gx: [i32; 64]
+    vox_gy: [i32; 64]
+    vox_gz: [i32; 64]
+    vox_color: [u8; 64]
+    vox_seed: [bool; 64]
+    vox_phase: [f32; 64]
+    vox_cursor: u64
+    seeded_count: u32
+    active_count: u32
+    placements: u32
+    removals: u32
+    swatch: u8
+    mirror: bool
+
+    swatch_core: [bxr.Entity; 4]
+    swatch_halo: [bxr.Entity; 4]
+    swatch_ring: [bxr.Entity; 4]
+    swatch_flash: [f32; 4]
+    mirror_a: bxr.Entity
+    mirror_b: bxr.Entity
+    mirror_halo: bxr.Entity
+    mirror_ring: bxr.Entity
+    mirror_flash: f32
+
+    stage_disc: bxr.Entity
+    stage_grid: bxr.Entity
+    stage_rim: bxr.Entity
+    stage_ring_in: bxr.Entity
+    stage_glow: bxr.Entity
+    stage_ticks: [bxr.Entity; 12]
+
+    gizmo_origin: bxr.Entity
+    axis_rod: [bxr.Entity; 3]
+    axis_tip: [bxr.Entity; 3]
+
+    beacon_core: bxr.Entity
+    beacon_halo: bxr.Entity
+
+    hover_ring: bxr.Entity
+    hover_halo: bxr.Entity
+    hover_shown: bool
+    hover_swatch: i32
+    hover_mirror: bool
+    hover_cell: bool
+    hover_gx: i32
+    hover_gy: i32
+
+    swatch_hits: u32
+    mirror_toggles: u32
+    orbit_events: u32
+    last_action: u32
+    pointer_prev_down: bool
+    prev_cursor_x: f32
+    orbit_drag: bool
+    hand_prev: [bool; 2]
+
+    time: f32
+    frames: u64
+    angle: f32
+    yaw: f32
+}
+
+/// Finds the active voxel at a grid cell, or -1.
+fn Studio.find_voxel(s: Studio, gx: i32, gy: i32, gz: i32) -> i32 {
+    for i in 0..VOXELS {
+        if s.vox_active[i] && s.vox_gx[i] == gx && s.vox_gy[i] == gy && s.vox_gz[i] == gz {
+            return i.to_i32()
+        }
+    }
+    -1
+}
+
+/// Hides one voxel slot, updating the active count.
+fn Studio.remove_voxel(mut s: Studio, mut w: bxr.World, i: u64) {
+    if !s.vox_active[i] { return }
+    s.vox_active[i] = false
+    s.vox_seed[i] = false
+    s.active_count -= 1
+    w.set_shown(s.vox_ent[i], false)
+}
+
+/// Next inactive slot, or the oldest non-seed slot when all 64 are full, or -1 if only seeds remain.
+fn Studio.free_slot(mut s: Studio) -> i32 {
+    for k in 0..VOXELS {
+        let i = (s.vox_cursor + k) % VOXELS
+        if !s.vox_active[i] {
+            s.vox_cursor = (i + 1) % VOXELS
+            return i.to_i32()
+        }
+    }
+    for k in 0..VOXELS {
+        let i = (s.vox_cursor + k) % VOXELS
+        if !s.vox_seed[i] {
+            s.vox_cursor = (i + 1) % VOXELS
+            return i.to_i32()
+        }
+    }
+    -1
+}
+
+/// Places one voxel into the pool, recycling the oldest editable slot when necessary.
+fn Studio.place_cell(
+    mut s: Studio, mut w: bxr.World, gx: i32, gy: i32, gz: i32, color: u8, count_it: bool,
+) -> i32 {
+    let slot = s.free_slot()
+    if slot < 0 { return -1 }
+    let i = slot.to_u64()
+    if s.vox_active[i] {
+        s.vox_active[i] = false
+        s.active_count -= 1
+        w.set_shown(s.vox_ent[i], false)
+    }
+    s.vox_active[i] = true
+    s.vox_gx[i] = gx
+    s.vox_gy[i] = gy
+    s.vox_gz[i] = gz
+    s.vox_color[i] = color
+    s.vox_seed[i] = false
+    s.vox_phase[i] = s.time * 2.0 + i.to_f32() * 0.61
+    s.active_count += 1
+    w.set_shown(s.vox_ent[i], true)
+    if count_it { s.placements += 1 }
+    slot
+}
+
+/// Toggles a grid cell, adding or removing the mirror partner at `-gx` when symmetry is on.
+fn Studio.toggle_at(mut s: Studio, mut w: bxr.World, gx: i32, gy: i32, gz: i32) -> bool {
+    if gx < -GRID_X || gx > GRID_X || gy < 0 || gy > GRID_Y || gz < -GRID_Z || gz > GRID_Z {
+        return false
+    }
+    let col = s.swatch
+    let mirrored = s.mirror && gx != 0
+    let existing = s.find_voxel(gx, gy, gz)
+    if existing >= 0 {
+        s.remove_voxel(mut w, existing.to_u32().to_u64())
+        s.removals += 1
+        if mirrored {
+            let other = s.find_voxel(-gx, gy, gz)
+            if other >= 0 && other != existing {
+                s.remove_voxel(mut w, other.to_u32().to_u64())
+                s.removals += 1
+            }
+        }
+        s.last_action = ACT_REMOVE
+        return true
+    }
+    let slot = s.place_cell(mut w, gx, gy, gz, col, true)
+    if slot < 0 { return false }
+    if mirrored {
+        let other = s.find_voxel(-gx, gy, gz)
+        if other < 0 {
+            let _ = s.place_cell(mut w, -gx, gy, gz, col, true)
+        }
+    }
+    s.last_action = ACT_PLACE
+    true
+}
+
+/// Clears edits and restores the seeded cyber-arch + spire at the opening turntable angle.
+pub fn Studio.reset(mut s: Studio, mut w: bxr.World) {
+    for i in 0..VOXELS {
+        if s.vox_active[i] {
+            s.vox_active[i] = false
+            w.set_shown(s.vox_ent[i], false)
+        }
+        s.vox_seed[i] = false
+    }
+    s.active_count = 0
+    s.placements = 0
+    s.removals = 0
+    s.last_action = ACT_NONE
+    s.angle = INIT_ANGLE
+    s.orbit_drag = false
+    s.pointer_prev_down = false
+    s.hover_cell = false
+    s.hover_swatch = -1
+    s.hover_mirror = false
+    s.seed_model(mut w)
+}
+
+fn Studio.seed_model(mut s: Studio, mut w: bxr.World) {
+    for i in 0..SEEDED {
+        let e = s.vox_ent[i]
+        s.vox_active[i] = true
+        s.vox_gx[i] = SEED_X[i]
+        s.vox_gy[i] = SEED_Y[i]
+        s.vox_gz[i] = SEED_Z[i]
+        s.vox_color[i] = SEED_COLOR[i]
+        s.vox_seed[i] = true
+        s.vox_phase[i] = i.to_f32() * 0.61
+        s.active_count += 1
+        w.set_shown(e, true)
+    }
+    s.vox_cursor = SEEDED % VOXELS
+    s.seeded_count = SEEDED.to_u32()
+}
+
+/// Selects one of the four neon material swatches programmatically.
+pub fn Studio.set_swatch(mut s: Studio, idx: u32) {
+    if idx < SWATCHES.to_u32() {
+        s.swatch = idx.to_u8()
+        s.swatch_flash[idx.to_u64()] = 1.0
+        s.last_action = ACT_SWATCH
+    }
+}
+
+/// Flips the symmetry-mirror mode.
+pub fn Studio.toggle_mirror(mut s: Studio) {
+    s.mirror = !s.mirror
+    s.mirror_toggles += 1
+    s.mirror_flash = 1.0
+    s.last_action = ACT_MIRROR
+}
+
+/// Resolves the pointer ray or bare-hand hover into a palette swatch, mirror button or voxel cell.
+fn Studio.look_ray(mut s: Studio, corr: Corridor, origin: math.Vec3, dir: math.Vec3) {
+    s.hover_swatch = -1
+    s.hover_mirror = false
+    s.hover_cell = false
+    for i in 0..SWATCHES {
+        if ray_sphere(origin, dir, swatch_world(corr, i), 0.062) {
+            s.hover_swatch = i.to_i32()
+        }
+    }
+    if ray_sphere(origin, dir, mirror_world(corr), 0.070) { s.hover_mirror = true }
+    if s.hover_swatch >= 0 || s.hover_mirror { return }
+    let gh = grid_hit(corr, s.angle, origin, dir)
+    if gh.ok {
+        s.hover_cell = true
+        s.hover_gx = gh.gx
+        s.hover_gy = gh.gy
+    }
+}
+
+fn Studio.look_hand(mut s: Studio, corr: Corridor, at: math.Vec3) {
+    s.hover_swatch = -1
+    s.hover_mirror = false
+    s.hover_cell = false
+    for i in 0..SWATCHES {
+        if at.distance(swatch_world(corr, i)) <= 0.075 {
+            s.hover_swatch = i.to_i32()
+        }
+    }
+    if at.distance(mirror_world(corr)) <= 0.085 { s.hover_mirror = true }
+    if s.hover_swatch >= 0 || s.hover_mirror { return }
+    let local = to_local(corr, s.angle, at)
+    if local.z.abs() <= 0.10 {
+        let gx = std.f32.round(local.x / PITCH).to_i32()
+        let gy = std.f32.round((local.y - BASE_Y) / PITCH).to_i32()
+        if gx >= -GRID_X && gx <= GRID_X && gy >= 0 && gy <= GRID_Y {
+            s.hover_cell = true
+            s.hover_gx = gx
+            s.hover_gy = gy
+        }
+    }
+}
+
+/// Applies a press at the current hover target: swatch, mirror toggle, voxel cell or turntable orbit.
+fn Studio.apply_press(
+    mut s: Studio, mut w: bxr.World, corr: Corridor, hand: u32, from_pointer: bool,
+) {
+    if s.hover_swatch >= 0 {
+        let idx = s.hover_swatch.to_u64()
+        let col = idx.to_u8()
+        s.swatch = col
+        s.swatch_flash[idx] = 1.0
+        s.swatch_hits += 1
+        s.last_action = ACT_SWATCH
+        s.orbit_drag = false
+        w.sound(bxr.abi.SND_CLICK, swatch_world(corr, idx), 0.18, 1.0 + 0.05 * idx.to_f32(), 2.0)
+        if hand < 2 { w.haptic(hand, 0.18, 8.0) }
+        return
+    }
+    if s.hover_mirror {
+        s.mirror = !s.mirror
+        s.mirror_toggles += 1
+        s.mirror_flash = 1.0
+        s.last_action = ACT_MIRROR
+        s.orbit_drag = false
+        let pitch = if s.mirror { 1.14 } else { 0.88 }
+        w.sound(bxr.abi.SND_CLICK, mirror_world(corr), 0.18, pitch, 2.0)
+        if hand < 2 { w.haptic(hand, 0.20, 10.0) }
+        return
+    }
+    if s.hover_cell {
+        let col = s.swatch
+        let gx = s.hover_gx
+        let gy = s.hover_gy
+        let before = s.placements + s.removals
+        let _ = s.toggle_at(mut w, gx, gy, 0)
+        let at = stage_point(corr, s.angle, voxel_local(gx, gy, 0))
+        if s.placements + s.removals != before {
+            if s.last_action == ACT_PLACE {
+                w.sound(bxr.abi.SND_DROP, at, 0.16, 0.92 + 0.04 * col.to_f32(), 2.0)
+            } else {
+                w.sound(bxr.abi.SND_SLICE, at, 0.14, 0.82, 2.0)
+            }
+            if hand < 2 { w.haptic(hand, 0.22, 8.0) }
+        }
+        s.orbit_drag = false
+        return
+    }
+    // Empty space or the turntable rim: step the turntable one notch; pointer drags can keep turning it.
+    s.angle = wrap_angle(s.angle + ORBIT_STEP)
+    s.orbit_events += 1
+    s.last_action = ACT_ORBIT
+    s.orbit_drag = from_pointer
+    w.sound(bxr.abi.SND_CLICK, stage_point(corr, s.angle, math.Vec3.ZERO), 0.10, 0.72, 2.0)
+    if hand < 2 { w.haptic(hand, 0.12, 6.0) }
+}
+
+fn Studio.tick(
+    mut s: Studio, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor, active: bool,
+) {
+    let pm = is_pointer_mode(f)
+    let pointer_down = (f.desktop.buttons & 1) != 0
+    let cursor_x = f.desktop.cursor.x
+
+    let hlive: [bool; 2] = [false; 2]
+    let hpos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    let hheld: [bool; 2] = [false; 2]
+    let hrising: [bool; 2] = [false; 2]
+    for i in 0..2u64 {
+        let hs = s.tracker.hands[i]
+        let ok = !pm && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hlive[i] = ok
+        if ok {
+            hpos[i] = hs.pinch_point
+            let raw = hs.select.held || hs.grab.held || hs.shape.pinch >= 0.55
+            hheld[i] = raw
+            hrising[i] = raw && !s.hand_prev[i]
+        }
+    }
+
+    // Hover stays live even while the host menu pauses interaction.
+    if pm || pointer_down {
+        let dir = f.through(f.desktop.cursor)
+        s.look_ray(corr, f.head.pos, dir)
+    } else {
+        let found = false
+        for i in 0..2u64 {
+            if hlive[i] {
+                s.look_hand(corr, hpos[i])
+                found = true
+                break
+            }
+        }
+        if !found {
+            s.hover_swatch = -1
+            s.hover_mirror = false
+            s.hover_cell = false
+        }
+    }
+
+    if active {
+        if pointer_down && !s.pointer_prev_down {
+            s.apply_press(mut w, corr, 3, true)
+        } else if pointer_down && s.pointer_prev_down && s.orbit_drag {
+            let dx = cursor_x - s.prev_cursor_x
+            if dx.abs() > 0.0005 {
+                s.angle = wrap_angle(s.angle + dx * 2.4)
+            }
+        }
+        if !pointer_down { s.orbit_drag = false }
+
+        for i in 0..2u64 {
+            if !hrising[i] { continue }
+            s.look_hand(corr, hpos[i])
+            s.apply_press(mut w, corr, i.to_u32(), false)
+        }
+    } else {
+        if !pointer_down { s.orbit_drag = false }
+    }
+
+    s.pointer_prev_down = pointer_down
+    s.prev_cursor_x = cursor_x
+    s.hand_prev = hheld
+}
+
+/// Draws the 64-slot voxel sculpture.
+fn Studio.draw_voxels(mut s: Studio, mut w: bxr.World, corr: Corridor) {
+    let base = stage_base(corr)
+    let rot = quat_y(s.angle)
+    let t = s.time
+    for i in 0..VOXELS {
+        if !s.vox_active[i] { continue }
+        let e = s.vox_ent[i]
+        let pos = base.add(rot.mul_vec3(voxel_local(s.vox_gx[i], s.vox_gy[i], s.vox_gz[i])))
+        let base_col = swatch_color(s.vox_color[i])
+        let hovered = s.hover_cell && s.vox_gz[i] == 0
+            && s.hover_gx == s.vox_gx[i] && s.hover_gy == s.vox_gy[i]
+        let shimmer = 0.80 + 0.10 * std.f32.sin(t * 2.4 + s.vox_phase[i])
+        let sc = VOXEL_SCALE * (if hovered { 1.11 } else { 1.0 })
+            + 0.0012 * std.f32.sin(t * 3.1 + s.vox_phase[i])
+        let col = tint(
+            mix3(base_col, WHITE, if hovered { 0.30 } else { 0.0 }),
+            clampf(shimmer + (if hovered { 0.14 } else { 0.0 }), 0.0, 1.0),
+        )
+        place(mut w, e, pos, rot, math.Vec3.splat(sc), col)
+        w.set_param(e, shimmer)
+    }
+}
+
+/// Draws the illuminated blueprint turntable stage.
+fn Studio.draw_stage(mut s: Studio, mut w: bxr.World, corr: Corridor) {
+    let base = stage_base(corr)
+    let floor = base.add(math.Vec3.new(0.0, STAGE_FLOOR_Y, 0.0))
+    let rot = quat_y(s.angle)
+    let t = s.time
+
+    place(
+        mut w, s.stage_disc, floor, rot,
+        math.Vec3.new(STAGE_RADIUS * 0.97, 1.0, STAGE_RADIUS * 0.97),
+        tint(BLUEPRINT, 0.15 + 0.03 * std.f32.sin(t * 1.1)),
+    )
+    w.set_param(s.stage_disc, 0.85)
+
+    place(
+        mut w, s.stage_grid, floor.add(math.Vec3.new(0.0, 0.0015, 0.0)), rot,
+        math.Vec3.new(STAGE_RADIUS * 1.78, 1.0, STAGE_RADIUS * 1.78),
+        tint(mix3(BLUEPRINT, CYAN, 0.25), 0.78),
+    )
+
+    let rim_col = mix3(BLUEPRINT, CYAN, 0.45)
+    place(
+        mut w, s.stage_rim, floor, rot, math.Vec3.splat(STAGE_RADIUS),
+        tint(rim_col, 0.82 + 0.10 * std.f32.sin(t * 1.7)),
+    )
+    w.set_param(s.stage_rim, 0.95)
+
+    place(
+        mut w, s.stage_ring_in, floor.add(math.Vec3.new(0.0, 0.002, 0.0)),
+        quat_y(-s.angle * 0.6), math.Vec3.splat(STAGE_RADIUS * 0.70),
+        tint(CYAN, 0.34 + 0.06 * std.f32.sin(t * 2.1)),
+    )
+
+    let glow_pos = floor.add(math.Vec3.new(0.0, 0.05, 0.0))
+    place(
+        mut w, s.stage_glow, glow_pos, math.Quat.IDENTITY,
+        math.Vec3.new(0.96, 0.96, 1.0),
+        tint(mix3(BLUEPRINT, CYAN, 0.35), 0.15 + 0.03 * std.f32.sin(t * 1.4)),
+    )
+    w.set_param(s.stage_glow, 0.12)
+
+    for i in 0..TICKS {
+        let a = (i.to_f32() / TICKS.to_f32()) * 2.0 * std.f32.PI
+        let (sa, ca) = std.f32.sin_cos(a)
+        let rad = STAGE_RADIUS * 0.915
+        let local = math.Vec3.new(sa * rad, STAGE_FLOOR_Y + 0.004, ca * rad)
+        let pos = base.add(rot.mul_vec3(local))
+        let major = i % 3 == 0
+        let len = if major { 0.040 } else { 0.026 }
+        let k = if major { 0.86 } else { 0.44 }
+        place(
+            mut w, s.stage_ticks[i], pos, quat_y(s.angle + a),
+            math.Vec3.new(0.010, 0.006, len), tint(BLUEPRINT, k),
+        )
+    }
+}
+
+/// Draws the 3D axis gizmo: X crimson, Y mint, Z cyan, turning with the turntable frame.
+fn Studio.draw_gizmo(mut s: Studio, mut w: bxr.World, corr: Corridor) {
+    let o = cpoint(corr, GIZ_X, GIZ_Y, GIZ_D)
+    let rot = quat_y(s.angle)
+    let dirs: [math.Vec3; 3] = [
+        rot.mul_vec3(math.Vec3.X),
+        math.Vec3.Y,
+        rot.mul_vec3(math.Vec3.Z),
+    ]
+    let cols: [math.Vec3; 3] = [CRIMSON, MINT, CYAN]
+    let lens: [f32; 3] = [0.19, 0.20, 0.17]
+    place(mut w, s.gizmo_origin, o, rot, math.Vec3.splat(0.024), tint(WHITE, 0.92))
+    for i in 0..3u64 {
+        let d = dirs[i]
+        let len = lens[i]
+        let rod_rot = math.Quat.from_rotation_arc(math.Vec3.Y, d)
+        let mid = o.add(d.scale(len * 0.5))
+        place(
+            mut w, s.axis_rod[i], mid, rod_rot, math.Vec3.new(0.017, len, 0.017),
+            tint(cols[i], 0.92),
+        )
+        let tip = o.add(d.scale(len + 0.036))
+        place(
+            mut w, s.axis_tip[i], tip, rod_rot, math.Vec3.new(0.052, 0.078, 0.052),
+            tint(cols[i], 0.98),
+        )
+    }
+}
+
+/// Draws the four neon material swatches and the symmetry-mirror toggle.
+fn Studio.draw_palette(mut s: Studio, mut w: bxr.World, corr: Corridor) {
+    let t = s.time
+    let front = face_rot(corr.yaw)
+    for i in 0..SWATCHES {
+        let idx = i.to_u8()
+        let base = swatch_color(idx)
+        let is_active = s.swatch == idx
+        let is_hover = s.hover_swatch == i.to_i32()
+        let flash = s.swatch_flash[i]
+        let pos = swatch_world(corr, i)
+        let breathe = 0.5 + 0.5 * std.f32.sin(t * 3.0 + i.to_f32() * 1.2)
+
+        let core_s = 0.052 + (if is_active { 0.012 } else { 0.0 })
+            + (if is_hover { 0.006 } else { 0.0 }) + 0.006 * flash
+        let core_k = clampf(
+            (if is_active { 0.98 } else { 0.55 + 0.10 * breathe })
+            + (if is_hover { 0.15 } else { 0.0 }) + 0.22 * flash, 0.0, 1.0,
+        )
+        place(
+            mut w, s.swatch_core[i], pos, quat_y(corr.yaw + t * 0.55 + i.to_f32() * 0.8),
+            math.Vec3.splat(core_s),
+            tint(mix3(base, WHITE, 0.14 + 0.20 * flash), core_k),
+        )
+
+        let halo_s = 0.135 + (if is_active { 0.065 } else { 0.0 })
+            + (if is_hover { 0.035 } else { 0.0 }) + 0.05 * flash + 0.010 * breathe
+        let halo_k = clampf(
+            (if is_active { 0.30 } else { 0.12 }) + (if is_hover { 0.14 } else { 0.0 })
+            + 0.20 * flash + 0.03 * breathe, 0.0, 1.0,
+        )
+        place(
+            mut w, s.swatch_halo[i], pos, math.Quat.IDENTITY,
+            math.Vec3.new(halo_s, halo_s, 1.0), tint(base, halo_k),
+        )
+        w.set_param(s.swatch_halo[i], 0.20)
+
+        let ring_s = 0.043 + (if is_active { 0.012 } else { 0.0 })
+            + (if is_hover { 0.005 } else { 0.0 }) + 0.005 * flash
+        let spin = t * (if is_active { 1.5 } else { 0.3 }) + i.to_f32() * 0.7
+        let ring_k = clampf(
+            (if is_active { 0.92 } else { 0.32 + 0.08 * breathe })
+            + (if is_hover { 0.28 } else { 0.0 }) + 0.36 * flash, 0.0, 1.0,
+        )
+        let ring_col = mix3(
+            base, WHITE,
+            0.18 + 0.40 * (if is_active { 1.0 } else { 0.0 }) + 0.30 * flash,
+        )
+        place(
+            mut w, s.swatch_ring[i], pos, front.mul(math.Quat.from_rotation_z(spin)),
+            math.Vec3.splat(ring_s), tint(ring_col, ring_k),
+        )
+    }
+
+    // Symmetry-mirror toggle: a twin cube pair in the active material.
+    let mpos = mirror_world(corr)
+    let base = swatch_color(s.swatch)
+    let on = s.mirror
+    let flash = s.mirror_flash
+    let hover = s.hover_mirror
+    let breathe = 0.5 + 0.5 * std.f32.sin(t * 2.6)
+    let m_k = clampf(
+        (if on { 0.92 } else { 0.42 + 0.08 * breathe })
+        + (if hover { 0.22 } else { 0.0 }) + 0.25 * flash, 0.0, 1.0,
+    )
+    let ms = 0.040 + (if hover { 0.006 } else { 0.0 }) + 0.006 * flash
+    place(
+        mut w, s.mirror_a, mpos.sub(corr.right.scale(0.021)), quat_y(corr.yaw + 0.3),
+        math.Vec3.splat(ms), tint(mix3(base, WHITE, 0.10 + 0.22 * flash), m_k),
+    )
+    place(
+        mut w, s.mirror_b, mpos.add(corr.right.scale(0.021)), quat_y(corr.yaw - 0.3),
+        math.Vec3.splat(ms), tint(mix3(base, WHITE, 0.10 + 0.22 * flash), m_k),
+    )
+    let mh = 0.145 + (if hover { 0.03 } else { 0.0 }) + 0.03 * flash
+    let mh_k = clampf(
+        (if on { 0.28 } else { 0.10 }) + (if hover { 0.14 } else { 0.0 }) + 0.18 * flash,
+        0.0, 1.0,
+    )
+    place(
+        mut w, s.mirror_halo, mpos, math.Quat.IDENTITY,
+        math.Vec3.new(mh, mh, 1.0), tint(mix3(base, CYAN, 0.35), mh_k),
+    )
+    w.set_param(s.mirror_halo, 0.20)
+    let mr = 0.062 + (if hover { 0.006 } else { 0.0 }) + 0.004 * flash
+        + 0.002 * std.f32.sin(t * (if on { 3.0 } else { 1.2 }))
+    let mspin = t * (if on { 1.0 } else { -0.35 })
+    let mr_k = clampf(
+        (if on { 0.85 } else { 0.34 }) + (if hover { 0.20 } else { 0.0 }) + 0.30 * flash,
+        0.0, 1.0,
+    )
+    place(
+        mut w, s.mirror_ring, mpos, front.mul(math.Quat.from_rotation_z(mspin)),
+        math.Vec3.splat(mr), tint(mix3(base, CYAN, 0.50), mr_k),
+    )
+}
+
+/// Draws the spire beacon and the hover reticle.
+fn Studio.draw_extras(mut s: Studio, mut w: bxr.World, corr: Corridor) {
+    let base = stage_base(corr)
+    let rot = quat_y(s.angle)
+    let t = s.time
+
+    let top_local = math.Vec3.new(0.0, BASE_Y + 9.0 * PITCH + 0.075, 0.0)
+    let top = base.add(rot.mul_vec3(top_local))
+    let pulse = 0.55 + 0.25 * std.f32.sin(t * 4.2) + 0.10 * std.f32.sin(t * 7.1)
+    place(
+        mut w, s.beacon_core, top, quat_y(t * 1.3),
+        math.Vec3.splat(0.026 + 0.004 * std.f32.sin(t * 5.0)), tint(GOLD, 0.96),
+    )
+    let bs = 0.24 + 0.05 * std.f32.sin(t * 4.2)
+    place(
+        mut w, s.beacon_halo, top, math.Quat.IDENTITY, math.Vec3.new(bs, bs, 1.0),
+        tint(GOLD, pulse),
+    )
+    w.set_param(s.beacon_halo, 0.35)
+
+    let show = s.hover_cell
+    if show != s.hover_shown {
+        s.hover_shown = show
+        w.set_shown(s.hover_ring, show)
+        w.set_shown(s.hover_halo, show)
+    }
+    if show {
+        let hp = base.add(rot.mul_vec3(voxel_local(s.hover_gx, s.hover_gy, 0)))
+        let occupied = s.find_voxel(s.hover_gx, s.hover_gy, 0) >= 0
+        let col = if occupied { mix3(WHITE, GOLD, 0.35) } else { swatch_color(s.swatch) }
+        let front = face_rot(corr.yaw)
+        let hs = 0.048 + 0.004 * std.f32.sin(t * 5.5)
+        place(
+            mut w, s.hover_ring, hp, front.mul(math.Quat.from_rotation_z(t * 0.9)),
+            math.Vec3.splat(hs), tint(col, 0.95),
+        )
+        let hh = 0.16 + 0.03 * std.f32.sin(t * 4.0)
+        place(
+            mut w, s.hover_halo, hp, math.Quat.IDENTITY, math.Vec3.new(hh, hh, 1.0),
+            tint(col, 0.22),
+        )
+        w.set_param(s.hover_halo, 0.18)
+    }
+}
+
+/// Pure `#000000` transparent void in every mode for additive optics.
+fn draw_env(mut w: bxr.World) {
+    w.env.exposure = 1.0
+    w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.ZERO
+    w.env.sky_top = math.Vec3.ZERO
+    w.env.sky_horizon = math.Vec3.ZERO
+    w.env.sky_ground = math.Vec3.ZERO
+    w.env.fog_start = 0.0
+    w.env.fog_end = 0.0
+    w.env.lamp.reach = 0.0
+    w.env.lamp.color = math.Vec3.ZERO
+}
+
+/// Advances and draws one frame of the studio.
+pub fn Studio.step(mut s: Studio, mut w: bxr.World, f: bxr.input.Frame) {
+    s.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    s.tracker.update(f)
+    s.yaw = head_yaw(f, s.yaw)
+    let corr = corridor_of(f.head.pos, s.yaw)
+    let active = !f.menu_open && dt > 0.0
+    if active {
+        s.time += dt
+        for i in 0..SWATCHES {
+            s.swatch_flash[i] = fmax(0.0, s.swatch_flash[i] - dt * 3.2)
+        }
+        s.mirror_flash = fmax(0.0, s.mirror_flash - dt * 3.0)
+    }
+    s.tick(mut w, f, corr, active)
+    s.draw_stage(mut w, corr)
+    s.draw_gizmo(mut w, corr)
+    s.draw_voxels(mut w, corr)
+    s.draw_palette(mut w, corr)
+    s.draw_extras(mut w, corr)
+    draw_env(mut w)
+}
+
+/// Writes the live studio state into `out`; see `STATE_*`. Returns the count written (up to 16).
+pub fn Studio.fill_state(s: Studio, mut out: [u32]) -> u32 {
+    let ms = ((s.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let deg = ((s.angle * 57.29577951308232) + 0.5).to_u32() % 360
+    let mir: u32 = if s.mirror { 1 } else { 0 }
+    let values: [u32; 16] = [
+        s.swatch.to_u32(), mir, s.active_count, s.placements, s.removals,
+        VOXELS.to_u32(), TARGET_HZ, (s.frames & 0xffff_ffff).to_u32(), ms, deg,
+        s.swatch_hits, s.mirror_toggles, s.orbit_events, s.seeded_count,
+        SWATCHES.to_u32(), s.last_action,
+    ]
+    let n = std.num.min(out.len, STATE_WORDS)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}
+
+/// Builds the world, meshes, materials and all pre-allocated pools once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Studio) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let vox_mesh = w.mesh(bxr.geo.rounded_box(math.Vec3.new(1.0, 1.0, 1.0), 0.16, 1))
+    let disc_mesh = w.mesh(bxr.geo.disc(1.0, 40))
+    let rim_mesh = w.mesh(bxr.geo.torus(1.0, 0.035, 44, 6))
+    let ring_in_mesh = w.mesh(bxr.geo.torus(1.0, 0.012, 36, 5))
+    let grid_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+    let rod_mesh = w.mesh(bxr.geo.cylinder(0.5, 1.0, 8))
+    let tip_mesh = w.mesh(bxr.geo.cone(0.5, 1.0, 8))
+    let ring_mesh = w.mesh(bxr.geo.torus(1.0, 0.06, 20, 5))
+
+    let vox_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.0, 1.4, 0.0, 0.0),
+    })
+    let line_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE,
+    })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.62, emissive: math.Vec3.new(0.045, 0.145, 0.42),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+
+    let vox_ent: [bxr.Entity; 64] = [zero; 64]
+    for i in 0..VOXELS { vox_ent[i] = w.spawn_hidden(vox_mesh, vox_mat) }
+
+    let swatch_core: [bxr.Entity; 4] = [zero; 4]
+    let swatch_halo: [bxr.Entity; 4] = [zero; 4]
+    let swatch_ring: [bxr.Entity; 4] = [zero; 4]
+    for i in 0..SWATCHES {
+        swatch_core[i] = w.spawn_hidden(vox_mesh, vox_mat)
+        swatch_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        swatch_ring[i] = w.spawn_hidden(ring_mesh, line_mat)
+    }
+
+    let mirror_a = w.spawn_hidden(vox_mesh, vox_mat)
+    let mirror_b = w.spawn_hidden(vox_mesh, vox_mat)
+    let mirror_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    let mirror_ring = w.spawn_hidden(ring_mesh, line_mat)
+
+    let stage_disc = w.spawn_hidden(disc_mesh, line_mat)
+    let stage_grid = w.spawn_hidden(grid_mesh, grid_mat)
+    let stage_rim = w.spawn_hidden(rim_mesh, line_mat)
+    let stage_ring_in = w.spawn_hidden(ring_in_mesh, line_mat)
+    let stage_glow = w.spawn_hidden(halo_mesh, halo_mat)
+    let stage_ticks: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..TICKS { stage_ticks[i] = w.spawn_hidden(vox_mesh, line_mat) }
+
+    let gizmo_origin = w.spawn_hidden(vox_mesh, vox_mat)
+    let axis_rod: [bxr.Entity; 3] = [zero; 3]
+    let axis_tip: [bxr.Entity; 3] = [zero; 3]
+    for i in 0..3u64 {
+        axis_rod[i] = w.spawn_hidden(rod_mesh, line_mat)
+        axis_tip[i] = w.spawn_hidden(tip_mesh, line_mat)
+    }
+
+    let beacon_core = w.spawn_hidden(vox_mesh, vox_mat)
+    let beacon_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    let hover_ring = w.spawn_hidden(ring_mesh, line_mat)
+    let hover_halo = w.spawn_hidden(halo_mesh, halo_mat)
+
+    // Everything except the hover reticle and pooled voxel slots is visible from boot.
+    for i in 0..SWATCHES {
+        w.set_shown(swatch_core[i], true)
+        w.set_shown(swatch_halo[i], true)
+        w.set_shown(swatch_ring[i], true)
+    }
+    w.set_shown(mirror_a, true)
+    w.set_shown(mirror_b, true)
+    w.set_shown(mirror_halo, true)
+    w.set_shown(mirror_ring, true)
+    w.set_shown(stage_disc, true)
+    w.set_shown(stage_grid, true)
+    w.set_shown(stage_rim, true)
+    w.set_shown(stage_ring_in, true)
+    w.set_shown(stage_glow, true)
+    for i in 0..TICKS { w.set_shown(stage_ticks[i], true) }
+    w.set_shown(gizmo_origin, true)
+    for i in 0..3u64 {
+        w.set_shown(axis_rod[i], true)
+        w.set_shown(axis_tip[i], true)
+    }
+    w.set_shown(beacon_core, true)
+    w.set_shown(beacon_halo, true)
+
+    let studio = Studio {
+        tracker: bxr.input.Tracker.new()
+        vox_ent
+        vox_active: [false; 64]
+        vox_gx: [0i32; 64]
+        vox_gy: [0i32; 64]
+        vox_gz: [0i32; 64]
+        vox_color: [SWATCH_CYAN; 64]
+        vox_seed: [false; 64]
+        vox_phase: [0.0f32; 64]
+        vox_cursor: 0
+        seeded_count: 0
+        active_count: 0
+        placements: 0
+        removals: 0
+        swatch: SWATCH_CYAN
+        mirror: false
+        swatch_core, swatch_halo, swatch_ring, swatch_flash: [0.0f32; 4]
+        mirror_a, mirror_b, mirror_halo, mirror_ring, mirror_flash: 0.0
+        stage_disc, stage_grid, stage_rim, stage_ring_in, stage_glow, stage_ticks
+        gizmo_origin, axis_rod, axis_tip
+        beacon_core, beacon_halo
+        hover_ring, hover_halo
+        hover_shown: false
+        hover_swatch: -1
+        hover_mirror: false
+        hover_cell: false
+        hover_gx: 0
+        hover_gy: 0
+        swatch_hits: 0
+        mirror_toggles: 0
+        orbit_events: 0
+        last_action: ACT_NONE
+        pointer_prev_down: false
+        prev_cursor_x: 0.5
+        orbit_drag: false
+        hand_prev: [false; 2]
+        time: 0.0
+        frames: 0
+        angle: INIT_ANGLE
+        yaw: 0.0
+    }
+    studio.seed_model(mut w)
+    (w, studio)
+}

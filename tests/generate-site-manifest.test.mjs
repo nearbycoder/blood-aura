@@ -55,10 +55,10 @@ test('collectSiteStats returns exact protocol invariants', () => {
   assert.equal(stats.schemaVersion, '1.0.0');
 });
 
-test('collectSiteStats enumerates all 9 WASM worlds with verified hashes and gzip metrics', () => {
+test('collectSiteStats enumerates all 12 WASM worlds with verified hashes and gzip metrics', () => {
   const stats = collectSiteStats({ root: ROOT });
-  assert.equal(stats.wasmWorldsCount, 9);
-  assert.equal(stats.wasmWorlds.length, 9);
+  assert.equal(stats.wasmWorldsCount, 12);
+  assert.equal(stats.wasmWorlds.length, 12);
 
   let rawSum = 0;
   let gzipSum = 0;

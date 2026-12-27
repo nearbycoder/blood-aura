@@ -1,7 +1,7 @@
 // Blood Aura — Compiled Blood 0.0.22 WASM XR Benchmark Charts.
 //
 // Zero-dependency ES module powering interactive SVG/HTML benchmark
-// visualizations for all 9 real compiled Blood XR worlds in `site/xr/`.
+// visualizations for all 12 real compiled Blood XR worlds in `site/xr/`.
 // Pure data + calculators + SVG builders are 100% testable in Node without a
 // DOM; `mountWasmBenchCharts(containerEl)` is the opt-in browser mount.
 //
@@ -121,6 +121,39 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       p99Us: 16.6,
       rawBytes: 188292,
       gzipKb: 70.2,
+      pageGrowth: 0,
+    },
+    {
+      id: 'aura-earth',
+      name: 'Aura Earth',
+      shortLabel: 'Earth',
+      targetHz: 90,
+      meanUs: 13.8,
+      p99Us: 31.7,
+      rawBytes: 179728,
+      gzipKb: 67.0,
+      pageGrowth: 0,
+    },
+    {
+      id: 'aura-synth',
+      name: 'Aura Synth',
+      shortLabel: 'Synth',
+      targetHz: 120,
+      meanUs: 21.4,
+      p99Us: 35.5,
+      rawBytes: 159473,
+      gzipKb: 62.0,
+      pageGrowth: 0,
+    },
+    {
+      id: 'aura-studio3d',
+      name: 'Aura Studio 3D',
+      shortLabel: 'Studio 3D',
+      targetHz: 120,
+      meanUs: 11.5,
+      p99Us: 20.1,
+      rawBytes: 167372,
+      gzipKb: 65.3,
       pageGrowth: 0,
     },
   ].map((entry) =>
@@ -291,11 +324,18 @@ export function normalizeMetricId(metric) {
 }
 
 export function normalizeFilterId(filter) {
-  if (filter === undefined || filter === null || filter === '' || filter === 'all' || filter === 'All 9') {
+  if (
+    filter === undefined ||
+    filter === null ||
+    filter === '' ||
+    filter === 'all' ||
+    filter === 'All 9' ||
+    filter === 'All 12'
+  ) {
     return 'all';
   }
   const key = String(filter).trim().toLowerCase().replace(/\s+/g, '');
-  if (key === 'all' || key === 'all9') return 'all';
+  if (key === 'all' || key === 'all9' || key === 'all12') return 'all';
   if (key === '90' || key === '90hz') return '90';
   if (key === '120' || key === '120hz') return '120';
   return null;
@@ -1543,7 +1583,7 @@ function renderSummaryChips(summary, baseCount) {
     ['Highest p99', highest, ''],
     ['Max headroom', maxHeadroom, 'is-cyan'],
     ['P99 budget used', `max ${formatPct(summary.maxP99BudgetPct)} of frame budget`, 'is-cyan'],
-    ['Memory growth', `${summary.zeroLeakLabel} zero-leak · 0 pages`, 'is-mint'],
+    ['Memory growth', `${summary.zeroLeakLabel} zero-leak · ${summary.totalGrowthPages} pages`, 'is-mint'],
   ];
   return chips
     .map(
@@ -1738,7 +1778,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
     const frameTitle = `${frameMetric === 'meanUs' ? 'Mean' : 'p99'} Frame Time vs Refresh Budget`;
     const frameSubtitle =
       visible.length > 0
-        ? `${filterLabelDisplay} · ${visible.length} world${visible.length === 1 ? '' : 's'} against the 8,333 µs (120 Hz) and 11,111 µs (90 Hz) ceilings — linear scale, all under 0.3% of budget.`
+        ? `${filterLabelDisplay} · ${visible.length} world${visible.length === 1 ? '' : 's'} against the 8,333 µs (120 Hz) and 11,111 µs (90 Hz) ceilings — linear scale, every world under 0.5% of budget.`
         : 'No worlds match the active filter.';
     const sizeTitle = 'Raw vs Gzip WASM Footprint';
     const sizeSubtitle = 'Compiled Blood 0.0.22 binaries — raw bytes vs gzip payload, in KB.';
@@ -1819,7 +1859,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
   </section>
   <div class="wbc-detail" data-wbc-detail>${buildDetailCardHtml(focusEntry, state)}</div>
   <div class="wbc-panels">${panelOrder.map((key) => panels[key]).join('')}</div>
-  <p class="wbc-footnote">Frozen baseline metrics mirror <code>tools/bench-all-xr.mjs</code> · p99 gate ≤ 50% of 120 Hz / 90 Hz frame budget · 9/9 binaries verified at 0 growth pages after 120 warmup frames. Hover, focus or click any bar, row or table entry for details.</p>
+  <p class="wbc-footnote">Frozen baseline metrics mirror <code>tools/bench-all-xr.mjs</code> · p99 gate ≤ 50% of 120 Hz / 90 Hz frame budget · ${escapeHtml(summary.zeroLeakLabel)} binaries verified at ${escapeHtml(String(summary.totalGrowthPages))} growth pages after 120 warmup frames. Hover, focus or click any bar, row or table entry for details.</p>
 </div>`;
 
     target.innerHTML = html;

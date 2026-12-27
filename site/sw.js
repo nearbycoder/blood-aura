@@ -1,11 +1,11 @@
 /*
  * Blood Aura offline-first Service Worker.
- * Caches the marketing showcase, interactive labs, and all nine compiled
+ * Caches the marketing showcase, interactive labs, and all twelve compiled
  * Blood 0.0.22 WASM XR worlds. Zero dependencies; safe to evaluate in Node
  * with mocked globals for lifecycle and strategy testing.
  */
 
-const CACHE_VERSION = 'blood-aura-v1.0.0';
+const CACHE_VERSION = 'blood-aura-v1.1.0';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const WASM_CACHE = `${CACHE_VERSION}-wasm`;
 
@@ -19,6 +19,9 @@ const WASM_URLS = [
   './xr/aura-whiteboard.wasm',
   './xr/aura-tabletop.wasm',
   './xr/aura-cyberdeck.wasm',
+  './xr/aura-earth.wasm',
+  './xr/aura-synth.wasm',
+  './xr/aura-studio3d.wasm',
 ];
 
 const SHELL_URLS = [

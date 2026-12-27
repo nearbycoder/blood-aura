@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "project": "Blood Aura",
-  "clipCount": 40,
+  "clipCount": 49,
   "categories": [
     "Spatial OS",
     "Cinema & Audio",
@@ -13,8 +13,8 @@
     "Productivity",
     "Travel & Smart Home"
   ],
-  "totalClipsBytes": 14144751,
-  "totalPostersBytes": 1326810,
+  "totalClipsBytes": 16662438,
+  "totalPostersBytes": 1600418,
   "masterReel": {
     "videoUrl": "./media/blood-aura-demo-reel.mp4",
     "posterUrl": "./media/blood-aura-demo-reel-poster.webp",
@@ -450,8 +450,8 @@
       "height": 720,
       "fps": 12,
       "durationSec": 3.5,
-      "mp4Bytes": 191488,
-      "posterBytes": 24126
+      "mp4Bytes": 196030,
+      "posterBytes": 24350
     },
     {
       "id": "20-wasm-aura-cyberdeck",
@@ -746,6 +746,132 @@
       "durationSec": 3.5,
       "mp4Bytes": 289742,
       "posterBytes": 28752
+    },
+    {
+      "id": "41-wasm-aura-earth",
+      "title": "Live WASM #10: Aura Earth 3D Globe",
+      "category": "Blood XR Worlds",
+      "summary": "Real Blood 0.0.22 aura-earth.wasm running live in browser WebAssembly at 90Hz with 6 city beacons, orbital satellites, and +0 page growth.",
+      "clipUrl": "./media/clips/41-wasm-aura-earth.mp4",
+      "posterUrl": "./media/posters/41-wasm-aura-earth.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 592271,
+      "posterBytes": 31894
+    },
+    {
+      "id": "42-wasm-aura-synth",
+      "title": "Live WASM #11: Aura Synth Modular Rack",
+      "category": "Blood XR Worlds",
+      "summary": "Real Blood 0.0.22 aura-synth.wasm 120Hz 3D modular patch-cable synthesizer & 16-bar oscilloscope running live in WebAssembly with +0 page growth.",
+      "clipUrl": "./media/clips/42-wasm-aura-synth.mp4",
+      "posterUrl": "./media/posters/42-wasm-aura-synth.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 584947,
+      "posterBytes": 36512
+    },
+    {
+      "id": "43-wasm-aura-studio3d",
+      "title": "Live WASM #12: Aura Studio 3D Voxel Sculptor",
+      "category": "Blood XR Worlds",
+      "summary": "Real Blood 0.0.22 aura-studio3d.wasm 120Hz 3D spatial voxel turntable with symmetry mirror & neon swatches running live in WebAssembly.",
+      "clipUrl": "./media/clips/43-wasm-aura-studio3d.mp4",
+      "posterUrl": "./media/posters/43-wasm-aura-studio3d.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 133110,
+      "posterBytes": 20464
+    },
+    {
+      "id": "44-lab-globe-earth",
+      "title": "3D Holographic Earth & Flight Arcs Lab",
+      "category": "Blood XR Worlds",
+      "summary": "Interactive great-circle flight paths, 6 global city beacons, polar aurora rings, and live orbital satellites.",
+      "clipUrl": "./media/clips/44-lab-globe-earth.mp4",
+      "posterUrl": "./media/posters/44-lab-globe-earth.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 243756,
+      "posterBytes": 24110
+    },
+    {
+      "id": "45-lab-modular-synth",
+      "title": "3D Modular Patch-Cable Synth Lab",
+      "category": "Cinema & Audio",
+      "summary": "5-bay modular rack with glowing catenary SVG patch cables, interactive filter/LFO controls, and 16-bar oscilloscope.",
+      "clipUrl": "./media/clips/45-lab-modular-synth.mp4",
+      "posterUrl": "./media/posters/45-lab-modular-synth.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 241775,
+      "posterBytes": 34706
+    },
+    {
+      "id": "46-lab-voxel-sculpt",
+      "title": "3D Voxel & CAD Turntable Sculptor Lab",
+      "category": "Blood XR Worlds",
+      "summary": "Additive-optics 3D voxel sculptor with X/Z symmetry mirroring, neon materials, undo/redo, and JSON blueprints.",
+      "clipUrl": "./media/clips/46-lab-voxel-sculpt.mp4",
+      "posterUrl": "./media/posters/46-lab-voxel-sculpt.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 269709,
+      "posterBytes": 29156
+    },
+    {
+      "id": "47-lab-mindmap-notes",
+      "title": "3D Spatial Mind-Map & Wikilink Notes",
+      "category": "Productivity",
+      "summary": "Force-directed spatial mind-map graph paired with clickable Markdown checklists, wikilinks, and Mermaid export.",
+      "clipUrl": "./media/clips/47-lab-mindmap-notes.mp4",
+      "posterUrl": "./media/posters/47-lab-mindmap-notes.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 234094,
+      "posterBytes": 31146
+    },
+    {
+      "id": "48-lab-copresence-room",
+      "title": "LAN Co-Presence, 3D Voice & CRDT Room",
+      "category": "Spatial OS",
+      "summary": "Multi-headset 60Hz spatial room radar, Bose L/R voice spatializer, CRDT stroke convergence, and host failover.",
+      "clipUrl": "./media/clips/48-lab-copresence-room.mp4",
+      "posterUrl": "./media/posters/48-lab-copresence-room.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 119805,
+      "posterBytes": 36820
+    },
+    {
+      "id": "49-lab-perf-profiler",
+      "title": "120Hz Frame Pacer & SIMD Profiler Lab",
+      "category": "Developer",
+      "summary": "Interactive 8.33ms frame flamebar, C++20 4-wide SIMD culling, 32-PPD foveation, and Adaptive DPR spike recovery.",
+      "clipUrl": "./media/clips/49-lab-perf-profiler.mp4",
+      "posterUrl": "./media/posters/49-lab-perf-profiler.webp",
+      "width": 1280,
+      "height": 720,
+      "fps": 12,
+      "durationSec": 3.5,
+      "mp4Bytes": 93678,
+      "posterBytes": 28576
     }
   ]
 }

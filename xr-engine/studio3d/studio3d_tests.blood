@@ -1,0 +1,184 @@
+namespace aura_studio3d
+
+struct Rig {
+    world: bxr.World
+    studio: Studio
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, studio) = setup()
+    Rig {
+        world, studio
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 1024, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 128, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 120.0
+    f.mode = bxr.abi.MODE_AR
+    f.blend = bxr.abi.BLEND_ADDITIVE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.studio.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while edits, swatches, mirror and orbit run" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..48u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for i in 0..720u64 {
+        if i % 120 == 0 { r.studio.set_swatch((i / 120).to_u32() % 4) }
+        if i % 180 == 5 { r.studio.toggle_mirror() }
+        f.desktop.buttons = if i % 60 == 10 { 1u32 } else { 0u32 }
+        f.desktop.cursor = if i % 120 == 10 { math.Vec2.new(0.0, 0.0) } else { math.Vec2.new(-0.92, 0.82) }
+        step(mut r, f)
+    }
+    f.desktop.buttons = 0
+    step(mut r, f)
+    assert std.perf.heap_allocs() == before
+    assert r.world.count() == 108
+    assert r.world.mesh_count() == 9
+    assert r.world.material_count() == 4
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+    let out: [u32; 16] = [0; 16]
+    let n = r.studio.fill_state(mut out)
+    assert n == 16
+    assert out[STATE_TARGET_HZ] == 120
+    assert out[STATE_VOXEL_CAPACITY] == 64
+    assert out[STATE_SEEDED_VOXELS] == 38
+    assert out[STATE_SWATCH_COUNT] == 4
+    assert out[STATE_ACTIVE_VOXELS] > 0
+    assert out[STATE_FRAMES] > 720
+}
+
+test "seeded cyber-arch and spire span the four neon material colors" {
+    let r = rig()
+    assert r.studio.active_count == 38
+    assert r.studio.seeded_count == 38
+    assert r.studio.find_voxel(0, 0, 0) >= 0
+    assert r.studio.find_voxel(0, 9, 0) >= 0
+    assert r.studio.find_voxel(-3, 3, 0) >= 0
+    assert r.studio.find_voxel(3, 3, 0) >= 0
+    assert r.studio.find_voxel(-2, 4, 0) >= 0
+    assert r.studio.find_voxel(2, 4, 0) >= 0
+    assert r.studio.find_voxel(0, 3, 1) >= 0
+    assert r.studio.find_voxel(0, 3, -1) >= 0
+    assert r.studio.find_voxel(4, 0, 0) < 0
+    let seen: [bool; 4] = [false; 4]
+    for i in 0..SEEDED {
+        seen[r.studio.vox_color[i].to_u64()] = true
+    }
+    assert seen[SWATCH_CRIMSON] && seen[SWATCH_CYAN] && seen[SWATCH_GOLD] && seen[SWATCH_VIOLET]
+}
+
+test "symmetry mirror pairs placements, removes pairs, and reset restores the seed" {
+    let r = rig()
+    let f = heading()
+    step(mut r, f)
+    r.studio.set_swatch(3)
+    assert r.studio.swatch == SWATCH_VIOLET
+    r.studio.toggle_mirror()
+    assert r.studio.mirror
+    assert r.studio.mirror_toggles == 1
+    assert r.studio.toggle_at(mut r.world, 2, 1, 0)
+    assert r.studio.active_count == 40
+    assert r.studio.placements == 2
+    assert r.studio.last_action == ACT_PLACE
+    assert r.studio.find_voxel(2, 1, 0) >= 0
+    assert r.studio.find_voxel(-2, 1, 0) >= 0
+    assert r.studio.toggle_at(mut r.world, 2, 1, 0)
+    assert r.studio.active_count == 38
+    assert r.studio.removals == 2
+    assert r.studio.last_action == ACT_REMOVE
+    assert r.studio.find_voxel(2, 1, 0) < 0
+    assert r.studio.find_voxel(-2, 1, 0) < 0
+    r.studio.toggle_mirror()
+    assert !r.studio.mirror
+    assert r.studio.toggle_at(mut r.world, 1, 0, 0)
+    assert r.studio.active_count == 39
+    assert r.studio.find_voxel(1, 0, 0) >= 0
+    assert r.studio.find_voxel(-1, 0, 0) < 0
+    assert !r.studio.toggle_at(mut r.world, 9, 0, 0)
+    assert r.studio.active_count == 39
+    r.studio.reset(mut r.world)
+    assert r.studio.active_count == 38
+    assert r.studio.placements == 0
+    assert r.studio.removals == 0
+    assert r.studio.angle == INIT_ANGLE
+    assert r.studio.find_voxel(0, 2, 0) >= 0
+    assert r.studio.find_voxel(1, 0, 0) < 0
+}
+
+test "AR and VR share the pure black additive void" {
+    let r = rig()
+    let f = heading()
+    f.mode = bxr.abi.MODE_AR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_GROUND] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_FOG_END] == 0.0
+    assert r.env[bxr.abi.ENV_LAMP_REACH] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    f.mode = bxr.abi.MODE_VR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+}
+
+test "pointer click orbits the turntable and toggles a voxel cell" {
+    let r = rig()
+    let f = heading()
+    f.mode = bxr.abi.MODE_FLAT
+    f.device = bxr.abi.DEVICE_DESKTOP
+    f.dt = 1.0 / 120.0
+    for _ in 0..3u64 { step(mut r, f) }
+    let angle0 = r.studio.angle
+    f.desktop.cursor = math.Vec2.new(-0.92, 0.84)
+    f.desktop.buttons = 1
+    step(mut r, f)
+    assert r.studio.orbit_events == 1
+    assert r.studio.last_action == ACT_ORBIT
+    assert r.studio.angle != angle0
+    f.desktop.buttons = 0
+    step(mut r, f)
+    f.desktop.cursor = math.Vec2.new(0.0, 0.0)
+    f.desktop.buttons = 1
+    step(mut r, f)
+    // The centre ray passes through the turntable pivot, so it still lands on the spire voxel.
+    assert r.studio.hover_cell
+    assert r.studio.last_action == ACT_REMOVE
+    assert r.studio.active_count == 37
+    assert r.studio.removals == 1
+    f.desktop.buttons = 0
+    step(mut r, f)
+    f.desktop.buttons = 1
+    step(mut r, f)
+    assert r.studio.last_action == ACT_PLACE
+    assert r.studio.active_count == 38
+    assert r.studio.placements == 1
+}

@@ -1,6 +1,6 @@
 // Blood Aura — Cmd+K / Ctrl+K Spatial Spotlight Command Palette tests.
 // Covers: module syntax/headless hygiene, fuzzy scoring (exact, prefix,
-// acronyms, subsequence, keyword boost), curated 60+ item catalog across 5
+// acronyms, subsequence, keyword boost), curated 79-item catalog across 5
 // groups, recency-aware ranking & group headers, accessible dialog/combobox/
 // listbox markup, keyboard navigation, action dispatch, recent storage guards
 // and clean listener removal on destroy().
@@ -377,14 +377,14 @@ test('buildDefaultPaletteItems returns 50+ fresh items across exactly 5 groups',
   const items = buildDefaultPaletteItems();
   assert.ok(Array.isArray(items));
   assert.ok(items.length >= 50, `expected 50+ items, got ${items.length}`);
-  assert.equal(items.length, 68);
+  assert.equal(items.length, 79);
   const ids = items.map((item) => item.id);
   assert.equal(new Set(ids).size, ids.length, 'all ids are unique');
   const groups = new Set(items.map((item) => item.group));
   assert.deepEqual(Array.from(groups).sort(), [...PALETTE_GROUP_ORDER].sort());
   assert.deepEqual(PALETTE_GROUP_ORDER, [
     'Spatial Modes',
-    'Blood XR 9 Worlds',
+    'Blood XR 12 Worlds',
     'Voice Commands',
     'Interactive Labs',
     'Pages & Docs',
@@ -423,10 +423,10 @@ test('Spatial Modes group contains all 5 named modes with protocol-compatible id
   assert.equal(byKeyword[0].title, 'Everyday Horizon');
 });
 
-test('Blood XR 9 Worlds group has all 9 compiled WASM worlds linking to arcade.html', () => {
+test('Blood XR 12 Worlds group has all 12 compiled WASM worlds linking to arcade.html', () => {
   const items = buildDefaultPaletteItems();
   const worlds = items.filter((item) => item.group === PALETTE_GROUPS.WORLDS);
-  assert.equal(worlds.length, 9);
+  assert.equal(worlds.length, 12);
   const expectedIds = [
     'blood-aura',
     'aura-pulse',
@@ -437,8 +437,15 @@ test('Blood XR 9 Worlds group has all 9 compiled WASM worlds linking to arcade.h
     'aura-whiteboard',
     'aura-tabletop',
     'aura-cyberdeck',
+    'aura-earth',
+    'aura-synth',
+    'aura-studio3d',
   ];
   assert.deepEqual(worlds.map((item) => item.worldId), expectedIds);
+  const titlesById = Object.fromEntries(worlds.map((world) => [world.worldId, world.title]));
+  assert.equal(titlesById['aura-earth'], 'Aura Earth Globe');
+  assert.equal(titlesById['aura-synth'], 'Aura Synth Modular');
+  assert.equal(titlesById['aura-studio3d'], 'Aura Studio 3D');
   for (const world of worlds) {
     assert.equal(world.href, `./arcade.html?world=${world.worldId}`);
     assert.equal(world.action.type, 'world');
@@ -465,7 +472,7 @@ test('Voice Commands group covers all 24 spatial commands with runnable examples
 test('Interactive Labs group jumps to lab tabs and Pages & Docs has required destinations', () => {
   const items = buildDefaultPaletteItems();
   const labs = items.filter((item) => item.group === PALETTE_GROUPS.LABS);
-  assert.ok(labs.length >= 10);
+  assert.equal(labs.length, 26);
   for (const lab of labs) {
     assert.equal(lab.action.type, 'lab');
     assert.ok(lab.tab);
@@ -477,8 +484,26 @@ test('Interactive Labs group jumps to lab tabs and Pages & Docs has required des
   assert.ok(trackir);
   assert.equal(trackir.title, 'TrackIR Demo');
 
+  const newWebXrLabs = {
+    'globe-earth': 'Globe Earth Lab',
+    'modular-synth': 'Modular Synth Lab',
+    'voxel-sculpt': 'Voxel Sculpt Lab',
+    'mindmap-notes': 'Mindmap Notes Lab',
+    'copresence-room': 'Copresence Room Lab',
+    'perf-profiler': 'Perf Profiler Lab',
+  };
+  for (const [labId, title] of Object.entries(newWebXrLabs)) {
+    const lab = labs.find((entry) => entry.tab === labId);
+    assert.ok(lab, `${labId} lab is in the palette catalog`);
+    assert.equal(lab.id, `lab-${labId}`);
+    assert.equal(lab.title, title);
+    assert.equal(lab.href, `./index.html#lab=${labId}`);
+    assert.equal(lab.action.href, lab.href);
+    assert.ok(lab.keywords.includes(labId));
+  }
+
   const pages = items.filter((item) => item.group === PALETTE_GROUPS.PAGES);
-  assert.ok(pages.length >= 5);
+  assert.equal(pages.length, 12);
   const byTitle = Object.fromEntries(pages.map((page) => [page.title, page]));
   assert.ok(byTitle.Simulator);
   assert.match(byTitle.Simulator.href, /#playground$/);
@@ -487,6 +512,10 @@ test('Interactive Labs group jumps to lab tabs and Pages & Docs has required des
   assert.equal(byTitle['Architecture Docs'].href, './docs.html');
   assert.equal(byTitle['GitHub Repo'].href, 'https://github.com/nearbycoder/blood-aura');
   assert.ok(byTitle['GitHub Repo'].external);
+  assert.equal(byTitle['40 Live Feature Demos'].href, './index.html#video-library');
+  assert.equal(byTitle['40 Live Feature Demos'].action.type, 'page');
+  assert.equal(byTitle['16-Chapter Demo Reel'].href, './index.html#demo-reel-mount');
+  assert.equal(byTitle['16-Chapter Demo Reel'].action.type, 'page');
 });
 
 /* ── 4. searchPaletteItems ranking, recency & groups ─────────────────────── */
@@ -560,6 +589,44 @@ test('search matches keywords, subtitles and commands, not only titles', () => {
   assert.ok(wasm.some((item) => item.group === PALETTE_GROUPS.WORLDS));
   const pkce = searchPaletteItems(items, 'pkce', { limit: 10 });
   assert.ok(pkce.some((item) => item.title === 'OpenAI PKCE Handshake'));
+});
+
+test('new worlds, WebXR labs and demo quick jumps are fuzzy-searchable', () => {
+  const items = buildDefaultPaletteItems();
+  const exactEntries = [
+    ['Aura Earth Globe', 'world-aura-earth'],
+    ['Aura Synth Modular', 'world-aura-synth'],
+    ['Aura Studio 3D', 'world-aura-studio3d'],
+    ['Globe Earth Lab', 'lab-globe-earth'],
+    ['Modular Synth Lab', 'lab-modular-synth'],
+    ['Voxel Sculpt Lab', 'lab-voxel-sculpt'],
+    ['Mindmap Notes Lab', 'lab-mindmap-notes'],
+    ['Copresence Room Lab', 'lab-copresence-room'],
+    ['Perf Profiler Lab', 'lab-perf-profiler'],
+    ['40 Live Feature Demos', 'page-video-library'],
+    ['16-Chapter Demo Reel', 'page-demo-reel'],
+  ];
+  for (const [query, expectedId] of exactEntries) {
+    const results = searchPaletteItems(items, query, { limit: 12 });
+    assert.ok(results.length > 0, `${query} returns matches`);
+    assert.equal(results[0].id, expectedId, `${query} ranks ${expectedId} first`);
+  }
+  for (const [query, expectedId] of [
+    ['globe-earth', 'lab-globe-earth'],
+    ['modular-synth', 'lab-modular-synth'],
+    ['voxel-sculpt', 'lab-voxel-sculpt'],
+    ['mindmap-notes', 'lab-mindmap-notes'],
+    ['copresence-room', 'lab-copresence-room'],
+    ['perf-profiler', 'lab-perf-profiler'],
+    ['video library', 'page-video-library'],
+    ['demo reel', 'page-demo-reel'],
+    ['aura earth', 'world-aura-earth'],
+    ['modular synthesizer', 'world-aura-synth'],
+    ['voxel sculptor', 'world-aura-studio3d'],
+  ]) {
+    const results = searchPaletteItems(items, query, { limit: 12 });
+    assert.ok(results.some((item) => item.id === expectedId), `${query} finds ${expectedId}`);
+  }
 });
 
 test('recency boost breaks equal-score ties and lifts recent matches', () => {
@@ -701,7 +768,7 @@ test('mount exposes the complete controller API and starts closed and hidden', (
   assert.equal(root.hidden, true);
   assert.equal(root.getAttribute('hidden'), '');
   assert.equal(controller.getState().isOpen, false);
-  assert.equal(controller.getState().itemCount, 68);
+  assert.equal(controller.getState().itemCount, 79);
   assert.equal(controller.getState().totalResults, 12);
   assert.ok(doc.getElementById(COMMAND_PALETTE_STYLE_ID), 'stylesheet injected');
 

@@ -18,11 +18,11 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const MEDIA_DIR = join(ROOT, 'site/media');
 const MANIFEST_PATH = join(MEDIA_DIR, 'demo-manifest.json');
 
-test('demo-manifest.json declares all 40 captured demo clips and 16-chapter master reel', () => {
+test('demo-manifest.json declares all 49 captured demo clips and 16-chapter master reel', () => {
   assert.ok(existsSync(MANIFEST_PATH), 'site/media/demo-manifest.json exists');
   const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
-  assert.equal(manifest.clipCount, 40, 'manifest includes all 40 captured clips');
-  assert.equal(manifest.clips.length, 40);
+  assert.equal(manifest.clipCount, 49, 'manifest includes all 49 captured clips');
+  assert.equal(manifest.clips.length, 49);
   assert.equal(manifest.masterReel.chapters.length, 16, 'master reel includes 16 chapters');
   assert.ok(manifest.masterReel.durationSec >= 30, 'master reel is at least 30s');
 
@@ -48,9 +48,9 @@ test('AUDIENCE_STORIES and FEATURE_PILLARS cover all pillars cleanly', () => {
 
 test('filterDemoClips filters by category and search query', () => {
   const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
-  assert.equal(filterDemoClips(manifest.clips, { category: 'All', query: '' }).length, 40);
+  assert.equal(filterDemoClips(manifest.clips, { category: 'All', query: '' }).length, 49);
   const wasmClips = filterDemoClips(manifest.clips, { category: 'Blood XR Worlds' });
-  assert.ok(wasmClips.length >= 9, 'at least 9 Blood XR Worlds clips');
+  assert.ok(wasmClips.length >= 12, 'at least 12 Blood XR Worlds clips');
   const solar = filterDemoClips(manifest.clips, { query: 'solar' });
   assert.ok(solar.some((c) => c.id === '16-wasm-aura-solar'));
   assert.equal(filterDemoClips(manifest.clips, { query: 'zz-nonexistent-xyz' }).length, 0);
@@ -73,8 +73,8 @@ test('mountDemoReelCinema and mountFeatureAtlas render and tear down cleanly', (
   const atlasHost = makeHost();
   const atlasCtrl = mountFeatureAtlas(atlasHost, { clips: manifest.clips });
   assert.ok(atlasHost.innerHTML.includes('Movie &amp; Sports Lovers'));
-  assert.ok(atlasHost.innerHTML.includes('9 Real Compiled Blood 0.0.22 WASM Worlds'));
-  assert.equal(atlasCtrl.getClips().length, 40);
+  assert.ok(atlasHost.innerHTML.includes('12 Real Compiled Blood 0.0.22 WASM Worlds'));
+  assert.equal(atlasCtrl.getClips().length, 49);
   atlasCtrl.destroy();
   assert.equal(atlasHost.innerHTML, '');
 });

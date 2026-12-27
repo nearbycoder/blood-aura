@@ -1,0 +1,126 @@
+namespace aura_synth
+
+struct Rig {
+    world: bxr.World
+    synth: Synth
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, synth) = setup()
+    Rig {
+        world, synth
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 1024, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 128, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 120.0
+    f.mode = bxr.abi.MODE_AR
+    f.blend = bxr.abi.BLEND_ADDITIVE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.synth.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while modulation, cables and clock pulses run" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..40u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for _ in 0..720u64 { step(mut r, f) }
+    assert std.perf.heap_allocs() == before
+    let out: [u32; 8] = [0; 8]
+    let n = r.synth.fill_state(mut out)
+    assert n == STATE_WORDS
+    assert out[STATE_STEP] > 0
+    assert out[STATE_KNOBS] > 0
+    assert out[STATE_ENERGY] == 0
+    assert r.world.count() == 122
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+}
+
+test "triggering bays steps patches, fires pulses and clamps patches" {
+    let r = rig()
+    let f = heading()
+    step(mut r, f)
+    let out: [u32; 8] = [0; 8]
+    let _ = r.synth.fill_state(mut out)
+    assert out[STATE_PATCH] == 0
+    assert out[STATE_BAY] == 0
+    assert out[STATE_PULSES] == 0
+    r.synth.trigger_state(3)
+    let _ = r.synth.fill_state(mut out)
+    assert out[STATE_PATCH] == 1
+    assert out[STATE_BAY] == 3
+    assert out[STATE_PULSES] == 1
+    assert out[STATE_TOUCHES] == 1
+    assert out[STATE_ENERGY] == 100
+    assert out[STATE_HARMONIC] == 7
+    r.synth.trigger_state(9)
+    let _ = r.synth.fill_state(mut out)
+    assert out[STATE_PULSES] == 1
+    r.synth.set_patch(99)
+    let _ = r.synth.fill_state(mut out)
+    assert out[STATE_PATCH] == 3
+    r.synth.set_patch(2)
+    let _ = r.synth.fill_state(mut out)
+    assert out[STATE_PATCH] == 2
+}
+
+test "AR, VR and flat environments all stay a pure black void" {
+    let r = rig()
+    let f = heading()
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_GROUND] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+    assert r.env[bxr.abi.ENV_LAMP_REACH] == 0.0
+    f.mode = bxr.abi.MODE_VR
+    f.blend = bxr.abi.BLEND_OPAQUE
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_FOG_END] == 0.0
+    f.mode = bxr.abi.MODE_FLAT
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+}
+
+test "headset menu freezes the clock and trigger interaction" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..30u64 { step(mut r, f) }
+    let out: [u32; 8] = [0; 8]
+    let _ = r.synth.fill_state(mut out)
+    let step0 = out[STATE_STEP]
+    f.menu_open = true
+    for _ in 0..60u64 { step(mut r, f) }
+    let _ = r.synth.fill_state(mut out)
+    assert out[STATE_STEP] == step0
+    assert out[STATE_TOUCHES] == 0
+    assert out[STATE_PULSES] == 0
+}

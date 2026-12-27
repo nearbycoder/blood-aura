@@ -116,7 +116,7 @@ test('navigation has sticky brand, five primary links, live GitHub CTA and Try L
     ['Features', '#feature-atlas'],
     ['Playground', '#playground'],
     ['Voice AI', '#voice'],
-    ['9-World Arcade', './arcade.html'],
+    ['12-World Arcade', './arcade.html'],
     ['Docs', './docs.html'],
   ]) {
     assert.ok(navLinks.includes(`href="${href}"`), `nav link ${label}`);
@@ -144,7 +144,7 @@ test('hero delivers flagship headline, positioning, pitch, demo reel and all fiv
     assert.ok(hero.includes(phrase), `hero pitch mentions ${phrase}`);
   }
   const badges = /<ul class="spec-badges"[\s\S]*?<\/ul>/.exec(hero)[0];
-  for (const badge of ['70° FOV', '1920×1200 ×2', '120 Hz', 'Micro-OLED', '47 ms', 'Local NeuTTS', '40', 'Live Video Demos', '100%', 'Open Source MIT']) {
+  for (const badge of ['70° FOV', '1920×1200 ×2', '120 Hz', 'Micro-OLED', '47 ms', 'Local NeuTTS', '49', 'Live Video Demos', '100%', 'Open Source MIT']) {
     assert.ok(badges.includes(badge), `hero badge: ${badge}`);
   }
   assert.ok(hero.includes('id="demo-reel-mount"'), 'hero mounts the 16-chapter demo reel cinema');

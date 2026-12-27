@@ -1,0 +1,124 @@
+/// The wasm boundary for Aura Studio 3D (bxr.abi version 1), matching the Blood Aura stage exports
+/// plus `studio_state`, `studio_set_swatch`, `studio_toggle_mirror`, `studio_place` and
+/// `studio_reset` for the page HUD, simulators and tests.
+namespace aura_studio3d
+
+struct State {
+    world: bxr.World
+    studio: Studio
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+/// Boots the studio: 120 Hz, VR + AR + bare hands, all pools pre-allocated hidden.
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 1024
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 64
+    cfg[bxr.abi.CFG_MAX_EVENTS] = 128
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_AR | bxr.abi.WANT_HANDS
+    cfg[bxr.abi.CFG_TARGET_HZ] = TARGET_HZ
+    let (world, studio) = setup()
+    std.hot.box_new<State>(State { world, studio })
+}
+
+/// One host frame: decode input, step interactions, write instances, draws, events and environment.
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    s.studio.step(mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = 0
+    out[bxr.abi.OUT_HOLDS] = 0
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+/// Writes the live studio state words; see `STATE_*` in `studio3d.blood`. Returns the count written.
+@export("studio_state")
+pub fn studio_state(h: u64, mut out: [u32]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.studio.fill_state(mut out)
+    close(move lease, move s)
+    n
+}
+
+/// Selects one of the four neon material swatches (0 Crimson, 1 Cyan, 2 Gold, 3 Violet).
+@export("studio_set_swatch")
+pub fn studio_set_swatch(h: u64, idx: u32) {
+    let (lease, s) = open(h)
+    s.studio.set_swatch(idx)
+    close(move lease, move s)
+}
+
+/// Flips symmetry-mirror mode.
+@export("studio_toggle_mirror")
+pub fn studio_toggle_mirror(h: u64) {
+    let (lease, s) = open(h)
+    s.studio.toggle_mirror()
+    close(move lease, move s)
+}
+
+/// Toggles the voxel at a grid cell (`gx in -4..4`, `gy in 0..9`, `gz in -2..2`) using the active
+/// swatch and mirror setting. Returns the action taken (`1` place, `2` remove, `0` out of bounds).
+@export("studio_place")
+pub fn studio_place(h: u64, gx: i32, gy: i32, gz: i32) -> u32 {
+    let (lease, s) = open(h)
+    let ok = s.studio.toggle_at(mut s.world, gx, gy, gz)
+    let act = if ok { s.studio.last_action } else { ACT_NONE }
+    close(move lease, move s)
+    act
+}
+
+/// Clears edits and restores the seeded cyber-arch + spire at the opening turntable angle.
+@export("studio_reset")
+pub fn studio_reset(h: u64) {
+    let (lease, s) = open(h)
+    s.studio.reset(mut s.world)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }

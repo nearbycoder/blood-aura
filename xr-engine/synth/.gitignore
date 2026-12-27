@@ -1,0 +1,2 @@
+# Refreshed from vendor/blood-xr by tools/build-synth.mjs so this package builds as its own workspace.
+/engine/

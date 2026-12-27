@@ -74,10 +74,10 @@ function makeTempSite(t) {
     writeFileSync(full, content);
   }
 
-  // Nine tiny synthetic WASM binaries mirror the Blood XR world bundle layout.
+  // Twelve tiny synthetic WASM binaries mirror the Blood XR world bundle layout.
   const wasm = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
   mkdirSync(join(dir, 'xr'), { recursive: true });
-  for (let i = 1; i <= 9; i++) {
+  for (let i = 1; i <= 12; i++) {
     writeFileSync(join(dir, 'xr', `fixture-world-${i}.wasm`), wasm);
   }
 
@@ -115,7 +115,7 @@ test('real site passes every performance, accessibility and best-practices budge
   assert.ok(result.score >= 90, `expected score >= 90, got ${result.score}`);
   assert.equal(result.score, 100);
   assert.ok(result.score >= 0 && result.score <= 100);
-  assert.equal(result.metrics.wasmCount, 9);
+  assert.equal(result.metrics.wasmCount, 12);
   assert.ok(result.metrics.indexHtmlGzipBytes <= DEFAULT_BUDGETS.indexHtmlGzipBytes);
   assert.ok(result.metrics.cssMaxGzipBytes <= DEFAULT_BUDGETS.cssFileGzipBytes);
   assert.ok(result.metrics.jsMaxGzipBytes <= DEFAULT_BUDGETS.jsFileGzipBytes);
@@ -143,7 +143,7 @@ test('real site passes every performance, accessibility and best-practices budge
   // The default site directory resolves to the repository's site/.
   const defaultResult = auditSiteBudgets();
   assert.equal(defaultResult.ok, true);
-  assert.equal(defaultResult.metrics.wasmCount, 9);
+  assert.equal(defaultResult.metrics.wasmCount, 12);
 });
 
 test('CLI prints a scored report and supports --json, --strict and --help', () => {
@@ -163,7 +163,7 @@ test('CLI prints a scored report and supports --json, --strict and --help', () =
   const report = JSON.parse(jsonRun.stdout);
   assert.equal(report.ok, true);
   assert.equal(report.score, 100);
-  assert.equal(report.metrics.wasmCount, 9);
+  assert.equal(report.metrics.wasmCount, 12);
   assert.ok(Array.isArray(report.checks));
   assert.equal(report.errors.length, 0);
   assert.equal(report.warnings.length, 0);
@@ -192,7 +192,7 @@ test('baseline synthetic fixture passes all checks', (t) => {
     `baseline fixture should pass: ${result.errors.map((error) => error.message).join('; ')}`,
   );
   assert.equal(result.score, 100);
-  assert.equal(result.metrics.wasmCount, 9);
+  assert.equal(result.metrics.wasmCount, 12);
   assert.equal(result.metrics.images, 1);
   assert.equal(result.metrics.cssFiles, 1);
   assert.equal(result.metrics.jsFiles, 1);
@@ -230,14 +230,14 @@ test('catches oversized index.html, CSS, JS and WASM bundles', (t) => {
   assert.match(jsError.message, /huge\.js/);
   assert.ok(jsResult.metrics.jsMaxGzipBytes > DEFAULT_BUDGETS.jsFileGzipBytes);
 
-  // Oversized total WASM payload (> 800 KB gzip across 9 binaries).
+  // Oversized total WASM payload (> 1050 KB gzip across 12 binaries).
   const wasmDir = makeTempSite(t);
-  for (let i = 1; i <= 9; i++) {
+  for (let i = 1; i <= 12; i++) {
     writeSiteFile(wasmDir, `xr/fixture-world-${i}.wasm`, randomBytes(120 * 1024));
   }
   const wasmResult = auditSiteBudgets({ siteDir: wasmDir });
   assert.equal(wasmResult.ok, false);
-  assert.equal(wasmResult.metrics.wasmCount, 9);
+  assert.equal(wasmResult.metrics.wasmCount, 12);
   const wasmError = findError(wasmResult, 'wasm-total-gzip-budget');
   assert.ok(wasmError, 'oversized total WASM should fail');
   assert.match(wasmError.message, /WASM/);
@@ -467,7 +467,7 @@ test('catches javascript: hrefs, hardcoded secrets and unsafe target="_blank"', 
   assert.equal(auditSiteBudgets({ siteDir: noreferrerDir }).ok, true);
 });
 
-test('requires .nojekyll and exactly 9 WASM binaries when site/xr exists', (t) => {
+test('requires .nojekyll and exactly 12 WASM binaries when site/xr exists', (t) => {
   const noJekyllDir = makeTempSite(t);
   rmSync(join(noJekyllDir, '.nojekyll'), { force: true });
   const noJekyllResult = auditSiteBudgets({ siteDir: noJekyllDir });
@@ -477,13 +477,13 @@ test('requires .nojekyll and exactly 9 WASM binaries when site/xr exists', (t) =
   assert.match(noJekyllError.message, /nojekyll/);
 
   const wasmCountDir = makeTempSite(t);
-  rmSync(join(wasmCountDir, 'xr', 'fixture-world-9.wasm'), { force: true });
+  rmSync(join(wasmCountDir, 'xr', 'fixture-world-12.wasm'), { force: true });
   const countResult = auditSiteBudgets({ siteDir: wasmCountDir });
   assert.equal(countResult.ok, false);
-  assert.equal(countResult.metrics.wasmCount, 8);
+  assert.equal(countResult.metrics.wasmCount, 11);
   const countError = findError(countResult, 'wasm-count');
   assert.ok(countError, 'missing WASM binary should fail');
-  assert.match(countError.message, /expected 9.*found 8/);
+  assert.match(countError.message, /expected 12.*found 11/);
 });
 
 test('CLI exits non-zero for a failing site and serializes the failure with --json', (t) => {

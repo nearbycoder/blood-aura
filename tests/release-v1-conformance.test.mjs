@@ -1,13 +1,14 @@
-// Blood Aura v1.0.0 — Release Conformance Gate.
+// Blood Aura v1.1.0 — Release Conformance Gate.
 // The grand-finale gate verifying every major deliverable of the 200-subagent
-// expansion exists, parses cleanly, and satisfies its invariants:
+// expansion and the Wave 13–17 v1.1.0 release exists, parses cleanly, and
+// satisfies its invariants:
 //   1. Version & zero-dependency supply chain
-//   2. All 9 compiled Blood 0.0.22 WASM XR worlds
-//   3. Android 7-module multi-module + R8 + Wave 12 runtime coordinators
-//   4. C++20 performance & Vulkan engine headers
-//   5. Multi-page web showcase, 18 labs, offline PWA assets
+//   2. All 12 compiled Blood 0.0.22 WASM XR worlds
+//   3. Android 7-module multi-module + R8 + Wave 12/17 runtime coordinators
+//   4. C++20 performance & Vulkan engine headers (10 headers)
+//   5. Multi-page web showcase, 24 labs (18 + 6 Wave 16), offline PWA assets
 //   6. Protocol parity & CI / release workflows
-//   7. Complete v1.0.0 documentation suite
+//   7. Complete v1.0.0 + v1.1.0 documentation suite and perf/reel tooling
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -105,11 +106,43 @@ test('package.json declares verify:all, bench:xr, preflight, and doctor scripts'
   }
 });
 
+test('package.json is v1.1.0+ with perf:gate and analyze:bundles scripts and zero runtime dependencies', () => {
+  const pkg = JSON.parse(readText('package.json'));
+  const semver = /^(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/;
+  const match = semver.exec(String(pkg.version ?? ''));
+  assert.ok(match, `version must be valid semver, got ${JSON.stringify(pkg.version)}`);
+  const [major, minor] = match.slice(1, 3).map(Number);
+  assert.ok(
+    major > 1 || (major === 1 && minor >= 1),
+    `v1.1.0 version must be >= 1.1.0, got ${pkg.version}`,
+  );
+
+  const deps = pkg.dependencies ?? {};
+  assert.equal(
+    Object.keys(deps).length,
+    0,
+    `runtime dependencies must be empty/absent, got ${JSON.stringify(deps)}`,
+  );
+
+  const scripts = pkg.scripts ?? {};
+  for (const name of ['perf:gate', 'analyze:bundles']) {
+    assert.equal(
+      typeof scripts[name],
+      'string',
+      `scripts.${name} must be declared`,
+    );
+    assert.ok(
+      scripts[name].trim().length > 0,
+      `scripts.${name} must not be empty`,
+    );
+  }
+});
+
 // ---------------------------------------------------------------------------
-// 2. All 9 Compiled Blood 0.0.22 WASM XR Worlds
+// 2. All 12 Compiled Blood 0.0.22 WASM XR Worlds
 // ---------------------------------------------------------------------------
 
-const WASM_WORLDS = [
+const WASM_WORLDS_V1 = [
   'blood-aura.wasm',
   'aura-pulse.wasm',
   'aura-cinema.wasm',
@@ -120,6 +153,24 @@ const WASM_WORLDS = [
   'aura-tabletop.wasm',
   'aura-cyberdeck.wasm',
 ];
+
+const WASM_WORLDS_V11 = [
+  'aura-earth.wasm',
+  'aura-synth.wasm',
+  'aura-studio3d.wasm',
+];
+
+const WASM_WORLDS = [...WASM_WORLDS_V1, ...WASM_WORLDS_V11];
+
+test('all 12 Blood 0.0.22 WASM XR worlds are declared for conformance', () => {
+  assert.equal(WASM_WORLDS_V1.length, 9);
+  assert.equal(WASM_WORLDS_V11.length, 3);
+  assert.equal(WASM_WORLDS.length, 12);
+  assert.equal(new Set(WASM_WORLDS).size, 12);
+  for (const world of WASM_WORLDS) {
+    assert.ok(exists(path.join('site', 'xr', world)), `site/xr/${world} must exist`);
+  }
+});
 
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 const MIN_WASM_BYTES = 50 * 1024;
@@ -236,8 +287,28 @@ test('android/app ships Wave 12 runtime coordinators', () => {
   );
 });
 
+test('android/app ships the Wave 17 v1.1.0 AuraExpansionV11Coordinator', () => {
+  const rel = path.join(
+    'android',
+    'app',
+    'src',
+    'main',
+    'kotlin',
+    'com',
+    'bloodaura',
+    'app',
+    'AuraExpansionV11Coordinator.kt',
+  );
+  const content = assertNonEmptyFile(rel);
+  assert.ok(content.includes('package '), `${rel} must declare a Kotlin package`);
+  assert.ok(
+    /(class|object|interface|fun|val|data\s+class)\b/.test(content),
+    `${rel} must contain valid Kotlin declarations`,
+  );
+});
+
 // ---------------------------------------------------------------------------
-// 4. C++20 Performance & Vulkan Engine Headers
+// 4. C++20 Performance & Vulkan Engine Headers (6 original + 4 Wave 13 perf)
 // ---------------------------------------------------------------------------
 
 const CPP_HEADERS = [
@@ -249,13 +320,38 @@ const CPP_HEADERS = [
   'xr_staging_ring.hpp',
 ];
 
-for (const header of CPP_HEADERS) {
-  test(`C++20 header ${header} exists under native-bloodxr cpp root`, () => {
-    const found = findByName(
-      path.join('android', 'native-bloodxr', 'src', 'main', 'cpp'),
-      header,
-    );
-    assert.ok(found, `${header} must exist under android/native-bloodxr/src/main/cpp/`);
+const CPP_PERF_HEADERS_V11 = [
+  'bxr_simd_culler.hpp',
+  'xr_pose_predictor.hpp',
+  'xr_glass_sorter.hpp',
+  'neutts_audio_ring.hpp',
+];
+
+const ALL_CPP_HEADERS = [...CPP_HEADERS, ...CPP_PERF_HEADERS_V11];
+
+function findCppHeader(header) {
+  const root = path.join(repoRoot, 'android');
+  return (
+    walkFiles(
+      root,
+      (full) =>
+        path.basename(full) === header &&
+        full.split(path.sep).includes('cpp'),
+    )[0] ?? null
+  );
+}
+
+test('all 10 C++20 headers are tracked (6 original + 4 Wave 13 perf headers)', () => {
+  assert.equal(CPP_HEADERS.length, 6);
+  assert.equal(CPP_PERF_HEADERS_V11.length, 4);
+  assert.equal(ALL_CPP_HEADERS.length, 10);
+  assert.equal(new Set(ALL_CPP_HEADERS).size, 10);
+});
+
+for (const header of ALL_CPP_HEADERS) {
+  test(`C++20 header ${header} exists under an android cpp root`, () => {
+    const found = findCppHeader(header);
+    assert.ok(found, `${header} must exist under an android/**/src/main/cpp/ tree`);
     const content = fs.readFileSync(found, 'utf8');
     assert.ok(content.trim().length > 0, `${header} must not be empty`);
     assert.ok(content.includes('C++20'), `${header} must document its C++20 contract`);
@@ -323,9 +419,16 @@ test('PWA manifest and site stats parse cleanly with v1 invariants', () => {
   const stats = JSON.parse(readText('site/assets/site-stats.json'));
   assert.equal(stats.commandsCount, 24, 'site-stats commandsCount must be 24');
   assert.equal(stats.modesCount, 5, 'site-stats modesCount must be 5');
-  assert.equal(stats.wasmWorldsCount, 9, 'site-stats wasmWorldsCount must be 9');
+  assert.ok(
+    stats.wasmWorldsCount >= 9,
+    `site-stats wasmWorldsCount must be >= 9, got ${stats.wasmWorldsCount}`,
+  );
   assert.ok(Array.isArray(stats.wasmWorlds), 'site-stats wasmWorlds must be an array');
-  assert.equal(stats.wasmWorlds.length, 9, 'site-stats must list all 9 worlds');
+  assert.equal(
+    stats.wasmWorlds.length,
+    stats.wasmWorldsCount,
+    'site-stats wasmWorlds must list every counted world',
+  );
 });
 
 test('site/sw.js implements an offline service worker cache', () => {
@@ -392,4 +495,63 @@ for (const doc of DOCS) {
 test('CHANGELOG.md documents the v1.0.0 release', () => {
   const changelog = readText('CHANGELOG.md');
   assert.ok(changelog.includes('1.0.0'), 'CHANGELOG.md must mention 1.0.0');
+});
+
+test('CHANGELOG.md documents the v1.1.0 release', () => {
+  const changelog = readText('CHANGELOG.md');
+  assert.ok(
+    /^##\s+\[?1\.1\.0\]?(?:\s|—|-|$)/m.test(changelog),
+    'CHANGELOG.md must contain a ## [1.1.0] release section',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 8. Blood Aura v1.1.0 — Wave 13–17 Tooling, Docs, Site Media & Labs
+// ---------------------------------------------------------------------------
+
+const V11_REQUIRED_FILES = [
+  'tools/perf-regression-gate.mjs',
+  'tools/bundle-size-analyzer.mjs',
+  'tools/capture-demo-clip.mjs',
+  'tools/build-demo-reel.mjs',
+  'docs/PERFORMANCE_ENGINEERING.md',
+  'docs/WORLDS_12_SHOWCASE.md',
+  'site/media/blood-aura-demo-reel.mp4',
+  'site/media/demo-manifest.json',
+  'site/styles/redesign.css',
+  'site/js/feature-atlas.js',
+];
+
+const WAVE16_LAB_MODULES = [
+  'site/js/copresence-room-lab.js',
+  'site/js/globe-earth-lab.js',
+  'site/js/mindmap-notes-lab.js',
+  'site/js/modular-synth-lab.js',
+  'site/js/perf-profiler-lab.js',
+  'site/js/voxel-sculpt-lab.js',
+];
+
+test('v1.1.0 Wave 13–17 tools, docs, demo reel, redesign CSS and feature atlas all exist', () => {
+  assert.equal(V11_REQUIRED_FILES.length, 10);
+  for (const rel of V11_REQUIRED_FILES) {
+    const text = assertNonEmptyFile(rel);
+    assert.ok(text.trim().length > 0, `${rel} must have content`);
+  }
+  const manifest = JSON.parse(readText('site/media/demo-manifest.json'));
+  assert.equal(typeof manifest, 'object');
+  assert.ok(
+    statOf('site/media/blood-aura-demo-reel.mp4').size > 1024,
+    'demo reel must be a non-trivial MP4',
+  );
+});
+
+test('all 6 Wave 16 lab modules exist with matching test files', () => {
+  assert.equal(WAVE16_LAB_MODULES.length, 6);
+  for (const rel of WAVE16_LAB_MODULES) {
+    const text = assertNonEmptyFile(rel);
+    assert.ok(text.trim().length > 0, `${rel} must have content`);
+    const base = path.basename(rel, '.js');
+    const testRel = path.join('tests', `${base}.test.mjs`);
+    assert.ok(exists(testRel), `${testRel} must exist for ${rel}`);
+  }
 });

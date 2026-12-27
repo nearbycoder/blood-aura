@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-const EXPECTED_WASM_COUNT = 9;
+const EXPECTED_WASM_COUNT = 12;
 const EXPECTED_ANDROID_MODULES = 7;
 
 const WASM_V1_HEADER = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);

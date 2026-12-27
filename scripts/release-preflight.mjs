@@ -1,19 +1,21 @@
 #!/usr/bin/env node
-// Blood Aura — v1.0.0 Release Readiness Preflight Runner (zero dependencies).
+// Blood Aura — v1.1.0 Release Readiness Preflight Runner (zero dependencies).
 //
 // Runs every release gate programmatically in-process:
 //   1. Site Verification            (tools/verify-site.mjs)
 //   2. Lighthouse Budget Gate       (tools/lighthouse-budget.mjs, score >= 95)
 //   3. Security & Supply-Chain      (tools/security-audit-cli.mjs, Grade A+ / ok)
-//   4. Repo Manifest Freshness      (tools/generate-site-manifest.mjs)
-//   5. All-9-WASM Benchmark Gate    (tools/bench-all-xr.mjs, optional via --fast)
+//   4. Repo Manifest Freshness      (tools/generate-site-manifest.mjs, >= 12 WASM worlds)
+//   5. Bundle Size Budget Gate      (tools/bundle-size-analyzer.mjs)
+//   6. Performance Regression Gate  (tools/perf-regression-gate.mjs, skipped with --fast)
+//   7. All-12-WASM Benchmark Gate   (tools/bench-all-xr.mjs, skipped with --fast)
 //
 // Usage:
 //   node scripts/release-preflight.mjs [--json] [--fast]
 //   node scripts/release-preflight.mjs --help
 //
 // Exports:
-//   runReleasePreflight({ root, runBench }) -> {
+//   runReleasePreflight({ root, runBench, runPerf }) -> {
 //     ok, passedCount, totalCount, durationMs,
 //     gates: [{ id, label, ok, summary, durationMs }]
 //   }
@@ -28,14 +30,17 @@ import { verifySite } from '../tools/verify-site.mjs';
 import { auditSiteBudgets } from '../tools/lighthouse-budget.mjs';
 import { runSecurityAudit } from '../tools/security-audit-cli.mjs';
 import { collectSiteStats } from '../tools/generate-site-manifest.mjs';
+import { analyzeSiteBundles } from '../tools/bundle-size-analyzer.mjs';
+import { runPerfRegressionGate } from '../tools/perf-regression-gate.mjs';
 import { benchAllXr } from '../tools/bench-all-xr.mjs';
 
 const SITE_BUDGET_MIN_SCORE = 95;
 const BENCH_FRAMES = 30;
-const EXPECTED_WASM_WORLDS = 9;
+const MIN_WASM_WORLDS = 12;
 const EXPECTED_COMMANDS = 24;
 const EXPECTED_MODES = 5;
 const EXPECTED_ANDROID_MODULES = 7;
+const RELEASE_VERSION = '1.1.0';
 
 const formatMs = (ms) => `${ms.toFixed(0)}ms`;
 
@@ -64,9 +69,13 @@ async function runGate(id, label, fn) {
 /**
  * Run all release readiness gates in-process.
  *
- * @param {{ root?: string, runBench?: boolean }} [options]
+ * @param {{ root?: string, runBench?: boolean, runPerf?: boolean }} [options]
  */
-export async function runReleasePreflight({ root = REPO_ROOT, runBench = true } = {}) {
+export async function runReleasePreflight({
+  root = REPO_ROOT,
+  runBench = true,
+  runPerf = runBench,
+} = {}) {
   const rootDir = resolve(root);
   const started = performance.now();
   const gates = [];
@@ -120,8 +129,8 @@ export async function runReleasePreflight({ root = REPO_ROOT, runBench = true } 
     await runGate('manifest-freshness', 'Repo Manifest Freshness', async () => {
       const stats = collectSiteStats({ root: rootDir });
       const problems = [];
-      if (stats.wasmWorldsCount !== EXPECTED_WASM_WORLDS) {
-        problems.push(`WASM worlds ${stats.wasmWorldsCount}/${EXPECTED_WASM_WORLDS}`);
+      if (stats.wasmWorldsCount < MIN_WASM_WORLDS) {
+        problems.push(`WASM worlds ${stats.wasmWorldsCount} (requires >= ${MIN_WASM_WORLDS})`);
       }
       if (stats.commandsCount !== EXPECTED_COMMANDS) {
         problems.push(`commands ${stats.commandsCount}/${EXPECTED_COMMANDS}`);
@@ -142,10 +151,48 @@ export async function runReleasePreflight({ root = REPO_ROOT, runBench = true } 
     }),
   );
 
-  // 5. Optional All-9-WASM Benchmark Gate
+  // 5. Bundle Size Budget Gate
+  gates.push(
+    await runGate('bundle-size', 'Bundle Size Budget Gate', async () => {
+      const report = analyzeSiteBundles({ root: rootDir });
+      const total = report.checks?.length ?? 0;
+      const passed = report.checks?.filter((check) => check.ok).length ?? 0;
+      const ok = Boolean(report.ok) && total > 0;
+      const gzipKb = ((report.totals?.gzipBytes ?? 0) / 1024).toFixed(1);
+      const failure = report.failures?.[0]?.message;
+      return {
+        ok,
+        summary: `${passed}/${total} gzip budget checks passed · ${report.wasmCount} WASM worlds · ${gzipKb} KB text/WASM gzip${ok ? '' : ` — ${failure || 'budget check failed'}`}`,
+      };
+    }),
+  );
+
+  // 6. Performance Regression Gate (optional via --fast)
+  if (runPerf) {
+    gates.push(
+      await runGate('perf-regression', 'Performance Regression Gate', async () => {
+        const report = await runPerfRegressionGate({ root: rootDir });
+        const count = report.summary?.count ?? 0;
+        const passed = report.summary?.passed ?? 0;
+        const wasmBinaries = report.workload?.wasmBinaries ?? 0;
+        const ok =
+          Boolean(report.pass) &&
+          count > 0 &&
+          passed === count &&
+          wasmBinaries >= MIN_WASM_WORLDS;
+        const failure = report.summary?.failures?.[0];
+        return {
+          ok,
+          summary: `${passed}/${count} workloads within p99 SLA · ${wasmBinaries} WASM worlds (+0 page growth)${ok ? '' : ` — ${failure || `requires >= ${MIN_WASM_WORLDS} WASM worlds`}`}`,
+        };
+      }),
+    );
+  }
+
+  // 7. Optional All-12-WASM Benchmark Gate
   if (runBench) {
     gates.push(
-      await runGate('wasm-bench', 'All-9-WASM Benchmark Gate', async () => {
+      await runGate('wasm-bench', 'All-12-WASM Benchmark Gate', async () => {
         // Retry once on failure to absorb a one-off cold-start/GC timing spike.
         let report = await benchAllXr({ frames: BENCH_FRAMES, root: rootDir });
         if (!report.pass) {
@@ -153,12 +200,15 @@ export async function runReleasePreflight({ root = REPO_ROOT, runBench = true } 
         }
         const count = report.summary?.count ?? 0;
         const passed = report.summary?.passed ?? 0;
-        const ok = Boolean(report.pass) && count === EXPECTED_WASM_WORLDS && passed === EXPECTED_WASM_WORLDS;
+        const ok =
+          Boolean(report.pass) &&
+          count >= MIN_WASM_WORLDS &&
+          passed === count;
         const worst = report.summary?.worstP99;
         const worstText = worst ? ` · worst p99 ${worst.name} ${Math.round(worst.p99Us)}µs (${worst.budgetPct}%)` : '';
         return {
           ok,
-          summary: `${passed}/${count} binaries within budget${worstText}${ok ? '' : ` — requires ${EXPECTED_WASM_WORLDS}/${EXPECTED_WASM_WORLDS}`}`,
+          summary: `${passed}/${count} binaries within budget${worstText}${ok ? '' : ` — requires >= ${MIN_WASM_WORLDS} WASM worlds`}`,
         };
       }),
     );
@@ -184,7 +234,7 @@ export function formatPreflightReport(result) {
   const gates = Array.isArray(result.gates) ? result.gates : [];
   const labelWidth = Math.max(6, ...gates.map((gate) => gate.label.length));
   const lines = [];
-  lines.push('Blood Aura — v1.0.0 Release Readiness Preflight');
+  lines.push(`Blood Aura — v${RELEASE_VERSION} Release Readiness Preflight`);
   lines.push('===============================================');
   lines.push('');
   lines.push(
@@ -204,19 +254,19 @@ export function formatPreflightReport(result) {
   );
   lines.push(
     result.ok
-      ? 'Verdict: READY FOR V1.0.0 RELEASE'
-      : 'Verdict: BLOCKED — resolve failing gates before tagging v1.0.0',
+      ? `Verdict: READY FOR V${RELEASE_VERSION} RELEASE`
+      : `Verdict: BLOCKED — resolve failing gates before tagging v${RELEASE_VERSION}`,
   );
   return lines.join('\n');
 }
 
-const HELP = `Blood Aura — v1.0.0 Release Readiness Preflight Runner (zero dependencies)
+const HELP = `Blood Aura — v${RELEASE_VERSION} Release Readiness Preflight Runner (zero dependencies)
 
 Usage:
   node scripts/release-preflight.mjs [options]
 
 Options:
-  --fast       Skip the all-9-WASM benchmark gate (faster, no 30-frame bench)
+  --fast       Skip the performance regression gate and all-12-WASM benchmark gate
   --json       Print the structured result as JSON
   -h, --help   Show this help
 
@@ -224,10 +274,12 @@ Gates:
   Site Verification            tools/verify-site.mjs
   Lighthouse Budget Gate       tools/lighthouse-budget.mjs (score >= 95)
   Security & Supply-Chain      tools/security-audit-cli.mjs (Grade A+ / ok)
-  Repo Manifest Freshness      9 WASM worlds · 24 commands · 5 modes · 7 Android modules
-  All-9-WASM Benchmark Gate    tools/bench-all-xr.mjs (frames=30, skipped with --fast)
+  Repo Manifest Freshness      >= 12 WASM worlds · 24 commands · 5 modes · 7 Android modules
+  Bundle Size Budget Gate      tools/bundle-size-analyzer.mjs (gzip budgets)
+  Performance Regression Gate  tools/perf-regression-gate.mjs (p99 SLA + zero page growth, skipped with --fast)
+  All-12-WASM Benchmark Gate   tools/bench-all-xr.mjs (frames=30, skipped with --fast)
 
-Exit codes: 0 = ready for v1.0.0 release, 1 = blocked, 2 = bad usage.`;
+Exit codes: 0 = ready for v${RELEASE_VERSION} release, 1 = blocked, 2 = bad usage.`;
 
 function parseArgs(argv) {
   const options = { json: false, fast: false, help: false, invalid: null };
@@ -252,7 +304,10 @@ async function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    const result = await runReleasePreflight({ runBench: !options.fast });
+    const result = await runReleasePreflight({
+      runBench: !options.fast,
+      runPerf: !options.fast,
+    });
     if (options.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {

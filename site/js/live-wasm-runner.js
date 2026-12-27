@@ -142,7 +142,7 @@ const MAX_STORED_MESH_EDGES = 160;
 const DIMMING_LUT = Object.freeze([1, 0.9, 0.8, 0.7, 0.6, 0.5]);
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * 2. Catalog of all nine compiled Blood XR WASM worlds
+ * 2. Catalog of all twelve compiled Blood XR WASM worlds
  * ───────────────────────────────────────────────────────────────────────────── */
 
 function liveWorld(def) {
@@ -153,11 +153,11 @@ function liveWorld(def) {
     category: def.category,
     accent: def.accent,
     defaultDimming: def.defaultDimming,
-    wasmPath: `./xr/${def.id}.wasm`,
+    wasmPath: def.wasmPath || `./xr/${def.id}.wasm`,
   });
 }
 
-/** All nine compiled bxr.abi v1 worlds, frozen in launch order. */
+/** All twelve compiled bxr.abi v1 worlds, frozen in launch order. */
 export const LIVE_WASM_WORLDS = Object.freeze([
   liveWorld({ id: 'blood-aura', title: 'Blood Aura Stage', targetHz: 120, category: 'OS Stage', accent: '#ff2e58', defaultDimming: 2 }),
   liveWorld({ id: 'aura-pulse', title: 'Aura Pulse', targetHz: 120, category: 'Arcade', accent: '#2dffb3', defaultDimming: 4 }),
@@ -168,6 +168,9 @@ export const LIVE_WASM_WORLDS = Object.freeze([
   liveWorld({ id: 'aura-whiteboard', title: 'Aura Whiteboard', targetHz: 90, category: 'Creative', accent: '#38bdf8', defaultDimming: 2 }),
   liveWorld({ id: 'aura-tabletop', title: 'Aura Tabletop', targetHz: 90, category: 'Tabletop', accent: '#ff8aa3', defaultDimming: 2 }),
   liveWorld({ id: 'aura-cyberdeck', title: 'Aura Cyber Deck', targetHz: 120, category: 'Telemetry', accent: '#22d3ee', defaultDimming: 4 }),
+  liveWorld({ id: 'aura-earth', wasmPath: './xr/aura-earth.wasm', title: 'Aura Earth Globe', targetHz: 90, category: 'Education', accent: '#38bdf8', defaultDimming: 3 }),
+  liveWorld({ id: 'aura-synth', wasmPath: './xr/aura-synth.wasm', title: 'Aura Synth Modular', targetHz: 120, category: 'Creative', accent: '#f472b6', defaultDimming: 4 }),
+  liveWorld({ id: 'aura-studio3d', wasmPath: './xr/aura-studio3d.wasm', title: 'Aura Studio 3D', targetHz: 120, category: 'Creative', accent: '#fbbf24', defaultDimming: 3 }),
 ]);
 
 export const LIVE_WASM_WORLD_IDS = Object.freeze(LIVE_WASM_WORLDS.map((world) => world.id));
@@ -187,6 +190,9 @@ const WORLD_CENTER_Y = Object.freeze({
   'aura-whiteboard': 0.72,
   'aura-tabletop': 0.95,
   'aura-cyberdeck': 0.0,
+  'aura-earth': 1.35,
+  'aura-synth': 1.05,
+  'aura-studio3d': 1.0,
 });
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -707,6 +713,14 @@ function parseMeshCopy(vertices, indices, meta) {
   };
 }
 
+/** In-memory compiled WebAssembly.Module cache keyed by world wasmPath. */
+const COMPILED_WASM_MODULE_CACHE = new Map();
+
+async function compileWasmModule(source) {
+  if (typeof WebAssembly.compile === 'function') return WebAssembly.compile(source);
+  return new WebAssembly.Module(source);
+}
+
 /**
  * One live `bxr.abi` v1 Blood XR world running in linear WebAssembly memory.
  * No DOM, no WebXR, no GPU dependencies — works identically in browser and Node.
@@ -755,6 +769,55 @@ export class BloodXrWasmSession {
     this._buffer = null;
   }
 
+  /** Shared in-memory compiled module cache keyed by wasmPath. */
+  static get moduleCache() {
+    return COMPILED_WASM_MODULE_CACHE;
+  }
+
+  /** Looks up a previously compiled WebAssembly.Module by wasmPath. */
+  static getCachedModule(wasmPath) {
+    if (typeof wasmPath !== 'string' || !wasmPath) return null;
+    return COMPILED_WASM_MODULE_CACHE.get(wasmPath) || null;
+  }
+
+  /** Stores a compiled WebAssembly.Module under wasmPath for reuse. */
+  static cacheModule(wasmPath, module) {
+    if (typeof wasmPath !== 'string' || !wasmPath) return null;
+    if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Module !== 'function') return null;
+    if (!(module instanceof WebAssembly.Module)) return null;
+    COMPILED_WASM_MODULE_CACHE.set(wasmPath, module);
+    return module;
+  }
+
+  /** Clears one wasmPath (or the whole cache when omitted). */
+  static clearModuleCache(wasmPath) {
+    if (wasmPath === undefined) {
+      COMPILED_WASM_MODULE_CACHE.clear();
+      return true;
+    }
+    return COMPILED_WASM_MODULE_CACHE.delete(wasmPath);
+  }
+
+  /** Compiles raw WASM bytes to a reusable WebAssembly.Module. */
+  static async compileModule(bytes) {
+    if (typeof WebAssembly === 'undefined') {
+      throw new Error('BloodXrWasmSession: WebAssembly is not available in this environment');
+    }
+    if (bytes === null || bytes === undefined) {
+      throw new Error('BloodXrWasmSession: compileModule requires WASM bytes');
+    }
+    if (typeof WebAssembly.Module === 'function' && bytes instanceof WebAssembly.Module) return bytes;
+    let source = bytes;
+    if (ArrayBuffer.isView(source)) {
+      source = new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
+    }
+    try {
+      return await compileWasmModule(source);
+    } catch (error) {
+      throw new Error(`BloodXrWasmSession: failed to instantiate bxr.abi v1 module: ${error.message}`, { cause: error });
+    }
+  }
+
   /**
    * Instantiates real Blood 0.0.22 WASM bytes, calls `bxr_boot`, validates ABI
    * version 1, allocates the exact ABI buffers, runs one boot frame to populate
@@ -764,24 +827,35 @@ export class BloodXrWasmSession {
     if (typeof WebAssembly === 'undefined') {
       throw new Error('BloodXrWasmSession: WebAssembly is not available in this environment');
     }
+    const cfg = config && typeof config === 'object' ? config : {};
+    const cacheKey = typeof cfg.wasmPath === 'string' && cfg.wasmPath ? cfg.wasmPath : null;
+    const isModule = typeof WebAssembly.Module === 'function' && bytes instanceof WebAssembly.Module;
+    const cachedModule = cacheKey && !isModule ? COMPILED_WASM_MODULE_CACHE.get(cacheKey) || null : null;
     if (bytes === null || bytes === undefined) {
       throw new Error('BloodXrWasmSession: loadFromBytes requires WASM bytes');
     }
     let instance;
     let module = null;
     try {
-      if (typeof WebAssembly.Module === 'function' && bytes instanceof WebAssembly.Module) {
+      if (isModule) {
         module = bytes;
-        instance = await WebAssembly.instantiate(bytes, {});
+      } else if (cachedModule) {
+        module = cachedModule;
       } else {
         let source = bytes;
         if (ArrayBuffer.isView(source)) {
           source = new Uint8Array(source.buffer, source.byteOffset, source.byteLength);
         }
-        const result = await WebAssembly.instantiate(source, {});
-        instance = result.instance;
-        module = result.module || null;
+        module = await compileWasmModule(source);
+        if (cacheKey) COMPILED_WASM_MODULE_CACHE.set(cacheKey, module);
       }
+      if (cacheKey) {
+        if (!(module instanceof WebAssembly.Module)) {
+          throw new Error('compiled module was not a WebAssembly.Module');
+        }
+        if (!COMPILED_WASM_MODULE_CACHE.has(cacheKey)) COMPILED_WASM_MODULE_CACHE.set(cacheKey, module);
+      }
+      instance = await WebAssembly.instantiate(module, {});
     } catch (error) {
       throw new Error(`BloodXrWasmSession: failed to instantiate bxr.abi v1 module: ${error.message}`, { cause: error });
     }
@@ -2196,6 +2270,10 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
   }
 
   // ── WASM loading ──────────────────────────────────────────────────────────
+  // Per-mount compiled module cache keyed by world.wasmPath: revisiting a world
+  // skips both fetch and WebAssembly compilation.
+  const compiledModuleCache = new Map();
+
   function resolveWasmUrl(world) {
     if (opts.wasmUrls && opts.wasmUrls[world.id]) return opts.wasmUrls[world.id];
     if (opts.wasmBase) return `${String(opts.wasmBase).replace(/\/+$/, '')}/${world.id}.wasm`;
@@ -2290,14 +2368,23 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     renderFrame();
 
     try {
-      const bytes = await fetchWorldBytes(def);
-      if (state.destroyed || token !== state.loadToken) return null;
-      const session = await BloodXrWasmSession.loadFromBytes(bytes, {
+      const cacheKey = def.wasmPath;
+      let module = compiledModuleCache.get(cacheKey) || null;
+      if (!module) {
+        const bytes = await fetchWorldBytes(def);
+        if (state.destroyed || token !== state.loadToken) return null;
+        module = await BloodXrWasmSession.compileModule(bytes);
+        if (state.destroyed || token !== state.loadToken) return null;
+        compiledModuleCache.set(cacheKey, module);
+        BloodXrWasmSession.cacheModule(cacheKey, module);
+      }
+      const session = await BloodXrWasmSession.loadFromBytes(module, {
         mode: 'ar',
         blend: 'additive',
         device: 'android_xr',
         targetHz: def.targetHz,
         ...(opts.sessionConfig || {}),
+        wasmPath: cacheKey,
       });
       if (state.destroyed || token !== state.loadToken) {
         session.dispose();
@@ -2706,6 +2793,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
       dimValue: dimValueEl,
     },
     ready: null,
+    moduleCache: compiledModuleCache,
     get disposed() { return state.destroyed; },
     get world() { return state.world; },
     get session() { return state.session; },

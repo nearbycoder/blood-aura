@@ -8,7 +8,60 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 
 ## [Unreleased]
 
-Planning notes for changes after `1.0.0` will live here until the next release.
+Planning notes for changes after `1.1.0` will live here until the next release.
+
+---
+
+## [1.1.0] — 2026-12-27 (Waves 13–17 · Performance, 12 WASM Worlds & 24 Labs)
+
+The **Performance, 12-World & 24-Lab** release — Blood Aura advances from `1.0.0` to `1.1.0` across five waves (**Waves 13–17**, 100 expansion agents), adding zero-GC performance engineering, three new compiled Blood 0.0.22 WASM worlds (9 → 12), 37 new productivity / multiplayer / hardware subsystems, a flagship website redesign, six new WebXR labs (18 → 24), 49 live HD feature demos, and a 16-chapter master demo reel. The Android XR shell, 24-command protocol, `bxr.abi` v1 contract, and all `1.0.0` features remain fully backward-compatible.
+
+### Wave 13 — Performance & Zero-GC Acceleration
+
+- **Fixed** `AnsiTerminalBuffer` Int-overflow defects in CSI parameter parsing and grid/count arithmetic (saturated `Long` parsing, clamped dimensions) and added a ground-state printable-ASCII fast path for allocation-free SSH bursts.
+- **Added** 4 new C++20 `-O2 -Werror` performance headers under `android/native-bloodxr/src/main/cpp/perf/` and `android/native-neutts/src/main/cpp/perf/`:
+  - `bxr_simd_culler.hpp` — lane-major SIMD dual-eye culling benchmarked at **1.02M stereo batches/sec**.
+  - `neutts_audio_ring.hpp` — lock-free SPSC PCM ring between NeuTTS synthesis and `AudioTrack` with zero-allocation push/pop.
+  - `xr_pose_predictor.hpp` — fixed-size 3 ms X1S photon-pose extrapolation with bounded history and zero heap use.
+  - `xr_glass_sorter.hpp` — deterministic LSD radix sort for additive/glass draws at **~7 µs/frame**.
+- **Added** 10 zero-GC Kotlin performance engines with JVM unit tests: `ZeroAllocFramePacer`, `SpatialBvhFastPath`, `SpatialTextureAtlasPacker`, `OpticalWarpLutCache`, `HandSkeletonSmoother`, `SpatialRenderBatchScheduler`, `VoiceAudioWorkletPool`, `NeuTtsPhonemeLruCache`, `OpenAiPromptCacheOptimizer`, and `BloodXrWasmSnapshotPool`.
+- **Added** Web performance layer: `AdaptiveDprGovernor` (hysteresis DPR/frame-time governor), `WasmModuleCache` (shared compiled-module cache and worker pool), and `VideoDecoderBudgetManager` (bounded decoder/prefetch budget).
+- **Added** `tools/perf-regression-gate.mjs` aggregating all-12 WASM p99/mean frame budgets, `+0` page growth, gzip budgets, Lighthouse static budgets, and Web renderer telemetry against the checked-in baseline.
+- **Added** `docs/PERFORMANCE_ENGINEERING.md` — authoritative 120 Hz / 3 ms motion-to-photon performance guide covering frame budgets, C++20 hot path, zero-GC Kotlin rules, WASM `+0` growth, and benchmark SLAs.
+
+### Wave 14 — 3 Brand-New Compiled Blood 0.0.22 WASM Worlds (9 → 12) + 17 Productivity Subsystems
+
+- **Added** 3 brand-new compiled Blood 0.0.22 WASM worlds with dedicated builders, Blood sources, tests, and catalog entries:
+  - `aura-earth.wasm` — **67.0 KB gz**, **13.8 µs** mean frame, 90 Hz faceted globe with city beacons, satellites, and orbit rings — **`+0` page growth**.
+  - `aura-synth.wasm` — **62.0 KB gz**, **21.4 µs** mean frame, 120 Hz 5-bay modular synthesizer with patch cables and oscilloscope — **`+0` page growth**.
+  - `aura-studio3d.wasm` — **65.3 KB gz**, **11.5 µs** mean frame, 120 Hz voxel/CAD turntable sculptor — **`+0` page growth**.
+- **Expanded** the compiled fleet to **12 worlds** (8 × 120 Hz · 4 × 90 Hz): **828.8 KB gzip / 848,661 B** and **2,177,677 B raw**, with `+0` page growth across every binary; `tools/build-all-xr.mjs` auto-discovers all world builders and emits the deterministic manifest.
+- **Added 17 productivity subsystems:** Markdown Notes Vault, PDF Reader, Vector Whiteboard, Calendar Agenda, Pomodoro, Privacy Clipboard, Code Snippets, LAN File Drop, 3D Mind-Map, Live Captions, Meeting Summary Agent, Focus Blocker, Multi-Room Switcher, QuickLook, 6DoF Sticky Notes, Spreadsheet Lens, and Voice Email Composer.
+
+### Wave 15 — 20 Multiplayer, Pro Gaming & Hardware Subsystems
+
+- **Added 20 multiplayer, gaming, and hardware subsystems:**
+  - 60 Hz LAN Avatar Sync, Shared Whiteboard CRDT, 3D Voice Chat Spatializer, Screen Share Receiver, and LAN Game Room Lobby.
+  - Flight Sim HUD, Racing Delta Ghost, Gamepad Mapper, HDR10 ST-2084 Tone Map, and Low-Latency Frame Pacer Pro.
+  - USB-C DP Alt-Mode Negotiator, Bluetooth HID Macros, Puck Haptics, Ambient Soundscape Mixer, and Thermal Telemetry Logger.
+  - Eye-Comfort Blink Engine, Rx Lens Store, Zero-Trust QR Pairing, Offline Model Manager, and 16-Headset Multi-Puck Cluster.
+
+### Waves 16–17 — Flagship Website Redesign, 24 Interactive Labs & 49 Live HD Video Demos
+
+- **Redesigned** the flagship GitHub Pages showcase with the feature atlas, live demo library, hero spatial stage, and showcase navigation.
+- **Added** 6 new interactive WebXR labs — Globe & Earth, Modular Synth, Voxel Sculpt, Mind-Map Notes, Copresence Room, and Perf Profiler — bringing the showcase hub from **18 → 24 labs**.
+- **Upgraded** the playable arcade and benchmark charts to the full **12-World Blood XR** fleet with live WASM loading, worker pools, and `?world=<id>` deep links.
+- **Added** **49 live HD feature demos** captured with real Chrome CDP + FFmpeg, browsable in the feature atlas with hover previews and full playback.
+- **Added** the **16-chapter master demo reel** (`site/media/blood-aura-demo-reel.mp4`) with poster and chapter manifest.
+- **Added** `tools/bundle-size-analyzer.mjs` for JS/CSS/media/WASM budget reporting (0 external npm runtime deps).
+- **Added** `docs/WORLDS_12_SHOWCASE.md` — complete 12-world fleet table, source→builder→artifact map, `+0` page-growth contract, and per-world telemetry.
+- **Added** `AuraExpansionV11Coordinator` in `:app` to aggregate the Wave 13–17 performance, world, lab, media, demo, and release-readiness state.
+
+### Compatibility & Upgrade Notes
+
+- No breaking protocol or engine changes: `aura_commands.json` remains `schemaVersion: "1.0.0"` with 5 modes and 24 commands; `bxr.abi` remains v1.
+- All `1.0.0` worlds, Android modules, labs, tests, and documented fallbacks remain supported; the fleet is additive at 9 → 12 worlds.
+- See [docs/PERFORMANCE_ENGINEERING.md](docs/PERFORMANCE_ENGINEERING.md), [docs/WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md), and [docs/SWARM_200_ROADMAP.md](docs/SWARM_200_ROADMAP.md) for the Wave 13–17 engineering details.
 
 ---
 
@@ -237,7 +290,8 @@ Initial open-source release of **Blood Aura** (`package.json` version `0.1.0`, M
 
 ---
 
-[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/nearbycoder/blood-aura/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/nearbycoder/blood-aura/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/nearbycoder/blood-aura/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nearbycoder/blood-aura/releases/tag/v0.1.0

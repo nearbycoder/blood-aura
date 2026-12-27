@@ -4,7 +4,7 @@
   "protocolVersion": "1.0.0",
   "commandsCount": 24,
   "modesCount": 5,
-  "wasmWorldsCount": 9,
+  "wasmWorldsCount": 12,
   "wasmWorlds": [
     {
       "id": "aura-beats",
@@ -28,6 +28,13 @@
       "sha256": "3cf1552924f4d3be598602040ae50222d89a928695c1d4a76eb8e5c7db69c978"
     },
     {
+      "id": "aura-earth",
+      "file": "aura-earth.wasm",
+      "rawBytes": 179728,
+      "gzipBytes": 67586,
+      "sha256": "50725aeb2c89b910766597d6269dfaed807aff5ca1f236abc968d94a89909ba3"
+    },
+    {
       "id": "aura-pulse",
       "file": "aura-pulse.wasm",
       "rawBytes": 161989,
@@ -40,6 +47,20 @@
       "rawBytes": 143202,
       "gzipBytes": 57638,
       "sha256": "170f610db030314b161ac69e8adf555c1181971ab2d7f9039e3a24436915fb30"
+    },
+    {
+      "id": "aura-studio3d",
+      "file": "aura-studio3d.wasm",
+      "rawBytes": 167372,
+      "gzipBytes": 65740,
+      "sha256": "fec0333a685f230652cedff364957aea5e350387aedd5f0e7c7e297c621e1aab"
+    },
+    {
+      "id": "aura-synth",
+      "file": "aura-synth.wasm",
+      "rawBytes": 159473,
+      "gzipBytes": 62463,
+      "sha256": "933ac032cd7db4edaaf0a1be340841aeff90f5a0ea1e870b2f4df2a579c32a0b"
     },
     {
       "id": "aura-tabletop",
@@ -70,18 +91,18 @@
       "sha256": "492174d60c366bd1ff492636ce7e02e193fb2f4652e2a55e740022ee5e99b55c"
     }
   ],
-  "totalRawBytes": 1671104,
-  "totalGzipBytes": 638341,
+  "totalRawBytes": 2177677,
+  "totalGzipBytes": 834130,
   "androidModules": 7,
-  "androidKotlinMainFiles": 203,
-  "androidKotlinTestFiles": 154,
-  "androidKotlinFiles": 357,
-  "androidCppHeaders": 8,
+  "androidKotlinMainFiles": 258,
+  "androidKotlinTestFiles": 209,
+  "androidKotlinFiles": 467,
+  "androidCppHeaders": 12,
   "androidCppSources": 3,
-  "androidCppFiles": 11,
-  "jsModules": 37,
-  "jsTotalBytes": 2790417,
-  "docsCount": 16,
+  "androidCppFiles": 15,
+  "jsModules": 46,
+  "jsTotalBytes": 3285986,
+  "docsCount": 18,
   "docs": [
     "ARCHITECTURE.md",
     "BLOOD_XR_PLUGIN_GUIDE.md",
@@ -89,6 +110,7 @@
     "CINEMA_AND_GAMING.md",
     "ECOSYSTEM_TRAVEL_AND_PRIVACY.md",
     "GESTURES_AND_UX.md",
+    "PERFORMANCE_ENGINEERING.md",
     "PRODUCTIVITY_AND_DEVTOOLS.md",
     "PRO_GAMING_AND_SIM_COCKPIT.md",
     "RELEASE_NOTES_V1.md",
@@ -98,7 +120,8 @@
     "SWARM_200_ROADMAP.md",
     "VOICE_AI_AGENTIC_ENGINE.md",
     "VOICE_AND_OPENAI.md",
-    "WEB_SHOWCASE_AND_PWA.md"
+    "WEB_SHOWCASE_AND_PWA.md",
+    "WORLDS_12_SHOWCASE.md"
   ],
   "fovDeg": 70,
   "resolutionPerEye": "1920x1200",

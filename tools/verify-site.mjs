@@ -345,8 +345,8 @@ export async function verifySite(options = {}) {
   record(allJs.includes('WebAssembly.validate'), 'Worker validates the Blood XR WebAssembly module before linking');
   record(/speechSynthesis/.test(allJs), 'Optional Audio On mode uses local browser speech synthesis as a NeuTTS preview');
 
-  // ── 8. Multi-page PWA & 9-world WASM fleet ───────────────────────────────
-  heading('Multi-Page PWA & 9-World WASM Fleet');
+  // ── 8. Multi-page PWA & 12-world WASM fleet ─────────────────────────────
+  heading('Multi-Page PWA & 12-World WASM Fleet');
 
   const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
   const REQUIRED_WASM = [
@@ -359,6 +359,9 @@ export async function verifySite(options = {}) {
     'aura-whiteboard.wasm',
     'aura-tabletop.wasm',
     'aura-cyberdeck.wasm',
+    'aura-earth.wasm',
+    'aura-synth.wasm',
+    'aura-studio3d.wasm',
   ];
   const xrDir = join(siteDir, 'xr');
   const wasmIssues = [];
@@ -376,6 +379,40 @@ export async function verifySite(options = {}) {
     }
   }
   record(stats.wasmBinaries === REQUIRED_WASM.length && wasmIssues.length === 0, `All ${REQUIRED_WASM.length} compiled Blood 0.0.22 WASM binaries exist with valid \\0asm headers`, wasmIssues.join(' ; '));
+
+  // Demo reel & manifest media bundle
+  const mediaDir = join(siteDir, 'media');
+  const reelPath = join(mediaDir, 'blood-aura-demo-reel.mp4');
+  if (!isFile(reelPath)) {
+    record(false, 'site/media/blood-aura-demo-reel.mp4 exists with valid MP4 ftyp header', 'file missing');
+  } else {
+    const reel = readFileSync(reelPath);
+    const ftypOk =
+      reel.length >= 16 &&
+      reel.readUInt32BE(0) >= 8 &&
+      reel.readUInt32BE(0) <= reel.length &&
+      reel.subarray(4, 8).toString('latin1') === 'ftyp';
+    record(ftypOk, 'site/media/blood-aura-demo-reel.mp4 exists with valid MP4 ftyp header', ftypOk ? `${reel.length} bytes` : 'invalid MP4 container header');
+  }
+
+  const manifestPath = join(mediaDir, 'demo-manifest.json');
+  if (!isFile(manifestPath)) {
+    record(false, 'site/media/demo-manifest.json parses as JSON', 'file missing');
+  } else {
+    try {
+      const manifest = JSON.parse(read(manifestPath));
+      const manifestOk =
+        manifest &&
+        typeof manifest === 'object' &&
+        Array.isArray(manifest.clips) &&
+        manifest.clips.length > 0 &&
+        manifest.masterReel &&
+        typeof manifest.masterReel === 'object';
+      record(manifestOk, 'site/media/demo-manifest.json parses as JSON', manifestOk ? `${manifest.clips.length} clips · schema v${manifest.schemaVersion ?? '?'}` : 'unexpected manifest shape');
+    } catch (error) {
+      record(false, 'site/media/demo-manifest.json parses as JSON', error.message);
+    }
+  }
 
   const pwaDeliverables = [
     'arcade.html',

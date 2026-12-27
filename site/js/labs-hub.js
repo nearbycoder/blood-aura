@@ -1,7 +1,7 @@
 // Blood Aura — Unified Interactive Labs Hub (Wave 10 · W10-09).
 //
-// Organizes and dynamically mounts every Wave 4–10 showcase lab without
-// shipping their code in the initial page load. The 18 lab modules are NEVER
+// Organizes and dynamically mounts every Wave 4–16 showcase lab without
+// shipping their code in the initial page load. The 24 lab modules are NEVER
 // statically imported here: each one is resolved through an injectable loader
 // (defaulting to a native dynamic `import(spec)`) only when the user selects a
 // lab, follows a `#lab=<id>` deep link, or tabs through the keyboard rail.
@@ -190,6 +190,60 @@ const LAB_DEFINITIONS = [
     mountExport: 'mountPuckCompanionWeb',
     description: 'Monitor Compute Puck battery, thermals and PD budgets from a companion control surface.',
     tags: ['hardware', 'puck', 'battery', 'power', 'telemetry'],
+  },
+  {
+    id: 'globe-earth',
+    title: '3D Globe & Earth Explorer',
+    category: 'XR Worlds',
+    modulePath: './globe-earth-lab.js',
+    mountExport: 'mountGlobeEarthLab',
+    description: 'Fly across a GPU-tessellated 3D Earth with terrain, atmosphere, orbital paths and time-of-day lighting.',
+    tags: ['webxr', 'globe', 'earth', 'geospatial', 'terrain'],
+  },
+  {
+    id: 'modular-synth',
+    title: 'Modular Synth Studio',
+    category: 'Audio & Cinema',
+    modulePath: './modular-synth-lab.js',
+    mountExport: 'mountModularSynthLab',
+    description: 'Patch virtual oscillators, filters, envelopes and sequencers into a live modular synthesizer rack.',
+    tags: ['audio', 'synth', 'modular', 'music', 'sequencer'],
+  },
+  {
+    id: 'voxel-sculpt',
+    title: 'Voxel Sculpt Studio',
+    category: 'XR Worlds',
+    modulePath: './voxel-sculpt-lab.js',
+    mountExport: 'mountVoxelSculptLab',
+    description: 'Carve, paint and remesh voxel sculptures in 3D with symmetric brushes and live material previews.',
+    tags: ['webxr', 'voxel', 'sculpt', '3d', 'modeling'],
+  },
+  {
+    id: 'mindmap-notes',
+    title: 'Spatial Mindmap Notes',
+    category: 'Productivity',
+    modulePath: './mindmap-notes-lab.js',
+    mountExport: 'mountMindMapNotesLab',
+    description: 'Grow linked spatial notes into a navigable mindmap with live search, tags and markdown export.',
+    tags: ['productivity', 'notes', 'mindmap', 'markdown', 'knowledge'],
+  },
+  {
+    id: 'copresence-room',
+    title: 'Co-Presence Sync Room',
+    category: 'Voice & AI',
+    modulePath: './copresence-room-lab.js',
+    mountExport: 'mountCopresenceRoomLab',
+    description: 'Share a spatial room with synced avatars, presence cursors and low-latency companion state.',
+    tags: ['companion', 'sync', 'presence', 'multiplayer', 'room'],
+  },
+  {
+    id: 'perf-profiler',
+    title: 'Frame Profiler Lab',
+    category: 'Hardware',
+    modulePath: './perf-profiler-lab.js',
+    mountExport: 'mountPerfProfilerLab',
+    description: 'Profile frame budgets, GPU passes and thermal headroom with flame charts and live counters.',
+    tags: ['hardware', 'performance', 'profiler', 'gpu', 'thermals'],
   },
 ];
 
@@ -800,7 +854,7 @@ export function mountLabsHub(containerEl, options = {}) {
 
   const header = makeElement(doc, 'header', 'labs-hub__header');
   const heading = makeElement(doc, 'div', 'labs-hub__heading');
-  const eyebrow = makeElement(doc, 'p', 'labs-hub__eyebrow', 'Blood Aura · Wave 4–10 Showcase');
+  const eyebrow = makeElement(doc, 'p', 'labs-hub__eyebrow', 'Blood Aura · Wave 4–16 Showcase');
   const title = makeElement(doc, 'h2', 'labs-hub__title', 'Interactive Labs Hub');
   const lede = makeElement(
     doc,

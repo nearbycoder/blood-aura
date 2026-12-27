@@ -4,6 +4,7 @@
 // bar, inspector, gaming HUD and the native Blood XR WASM probe.
 
 import { SpatialRenderer } from './renderer.js';
+import { AdaptiveDprGovernor, createRendererPerfTelemetry } from './renderer-perf.js';
 import {
   MODES,
   MODE_BY_ID,
@@ -59,12 +60,33 @@ export class SpatialStage {
     this._firedFirst = false;
     this._reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
+    // Adaptive DPR governor: steps effective DPR smoothly on slow devices while
+    // keeping native crispness on high-end displays. Frame-time telemetry feeds
+    // both the governor and the compact HUD perf snapshot.
+    const maxDpr = options.dprCap ?? (this.compact ? 1.75 : 2);
+    this.dprGovernor = new AdaptiveDprGovernor({
+      maxDpr,
+      prefersReducedMotion: this._reducedMotion,
+      visible: !document.hidden,
+      onChange: () => this._applyAdaptiveDpr(),
+    });
+    if (typeof this.dprGovernor.getDpr !== 'function') {
+      this.dprGovernor.getDpr = () => this.dprGovernor.dpr;
+    }
+    this.perfTelemetry = createRendererPerfTelemetry({
+      governor: this.dprGovernor,
+      dpr: maxDpr,
+      capacity: options.telemetryCapacity,
+    });
+    this._applyAdaptiveDpr();
+
     this._tick = this._tick.bind(this);
     this._bind();
     this._unsubscribe = world.subscribe((event) => this._onWorldEvent(event));
 
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => {
+        this._applyAdaptiveDpr();
         this.renderer.resize();
       });
       this._ro.observe(canvas);
@@ -72,28 +94,85 @@ export class SpatialStage {
     if (typeof IntersectionObserver !== 'undefined') {
       this._io = new IntersectionObserver(
         (entries) => {
-          for (const entry of entries) this._visible = entry.isIntersecting;
+          for (const entry of entries) {
+            this._visible = entry.isIntersecting;
+            this.dprGovernor.setVisible(this._visible && !document.hidden);
+          }
+          this._last = 0;
+          if (this._visible) {
+            this._resumeFrameLoop();
+          } else {
+            cancelAnimationFrame(this._raf);
+            this._raf = 0;
+          }
         },
         { rootMargin: '80px' },
       );
       this._io.observe(this.root || canvas);
     }
     this._onVisibility = () => {
-      if (!document.hidden) this._last = 0;
+      const visible = !document.hidden;
+      this.dprGovernor.setVisible(visible && this._visible);
+      this._last = 0;
+      if (visible) {
+        this._resumeFrameLoop();
+      } else {
+        cancelAnimationFrame(this._raf);
+        this._raf = 0;
+      }
     };
     document.addEventListener('visibilitychange', this._onVisibility);
+  }
+
+  _deviceDpr() {
+    const ratio = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
+    return ratio > 0 ? ratio : 1;
+  }
+
+  _adaptiveDpr() {
+    if (typeof this.dprGovernor?.getDpr === 'function') {
+      return Math.min(window.devicePixelRatio || 1, this.dprGovernor.getDpr());
+    }
+    return Math.min(window.devicePixelRatio || 1, this.dprGovernor?.currentDpr ?? 1);
+  }
+
+  _applyAdaptiveDpr() {
+    this.dpr = this._adaptiveDpr();
+    if (this.renderer) this.renderer.dprCap = this.dpr;
+    return this.dpr;
+  }
+
+  /** Compact performance snapshot (fps, p95/p99 frame ms, DPR, governor state). */
+  getPerfSnapshot() {
+    const telemetry = this.perfTelemetry.snapshot();
+    return {
+      ...telemetry,
+      fps: telemetry.fps > 0 ? telemetry.fps : this.fps,
+      stageFps: this.fps,
+      deviceDpr: this._deviceDpr(),
+      effectiveDpr: this._adaptiveDpr(),
+      dpr: this.dprGovernor.dpr,
+      governor: this.dprGovernor.snapshot(),
+    };
+  }
+
+  _resumeFrameLoop() {
+    if (!this._running || !this._visible || document.hidden || this._raf) return;
+    this._last = 0;
+    this._raf = requestAnimationFrame(this._tick);
   }
 
   start() {
     if (this._running) return;
     this._running = true;
     this._last = 0;
-    this._raf = requestAnimationFrame(this._tick);
+    this._resumeFrameLoop();
   }
 
   stop() {
     this._running = false;
     cancelAnimationFrame(this._raf);
+    this._raf = 0;
   }
 
   destroy() {
@@ -414,14 +493,27 @@ export class SpatialStage {
   }
 
   _tick(now) {
+    this._raf = 0;
     if (!this._running) return;
-    this._raf = requestAnimationFrame(this._tick);
     if (!this._visible || document.hidden) {
       this._last = 0;
+      this.dprGovernor.setVisible(false);
       return;
     }
-    const dt = this._last ? clamp((now - this._last) / 1000, 0.001, 0.05) : 0.016;
+    this._raf = requestAnimationFrame(this._tick);
+
+    const prevNow = this._last;
+    const rawFrameMs = prevNow ? now - prevNow : 0;
+    const dt = prevNow ? clamp(rawFrameMs / 1000, 0.001, 0.05) : 0.016;
     this._last = now;
+
+    // Feed real frame delta ms into the adaptive DPR governor and telemetry.
+    if (rawFrameMs > 0) {
+      this.dprGovernor.record(rawFrameMs);
+      this.perfTelemetry.recordFrame(rawFrameMs);
+      this._applyAdaptiveDpr();
+    }
+
     const time = now / 1000;
 
     // Camera: carousel auto-orbit + pointer-feel parallax + drag look.

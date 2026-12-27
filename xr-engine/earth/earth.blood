@@ -1,0 +1,902 @@
+/// Aura Earth — a 90 Hz holographic 3D globe built for additive-light optics on XREAL Aura.
+///
+/// Everything floats in a pure `#000000` transparent void: a faceted Earth core, low-poly glowing
+/// continents, ocean/continent latitude and meridian wireframe rings, four tilted polar aurora rings,
+/// six clickable global city beacons (Tokyo, New York, London, San Francisco, Sydney, São Paulo),
+/// four animated orbital satellites on great-circle flight arcs, a prism city reticle and bare-hand
+/// markers. Warm frames only borrow the world, advance orbital/spin phases and write transforms,
+/// tints, parameters and events.
+namespace aura_earth
+
+pub const TARGET_HZ: u32 = 90
+pub const CONTINENTS: u64 = 12
+pub const LAT_RINGS: u64 = 9
+pub const MERIDIAN_RINGS: u64 = 12
+pub const AURORA_RINGS: u64 = 4
+pub const CITIES: u64 = 6
+pub const SATELLITES: u64 = 4
+pub const FLIGHT_ARCS: u64 = 4
+pub const TOTAL_ENTITIES: u32 = 75
+
+/// Sentinel for `STATE_SELECTED` when no city is focused.
+pub const NO_CITY: u32 = 0xffff_ffff
+
+/// Indices written by `earth_state`.
+pub const STATE_SELECTED: u64 = 0
+pub const STATE_SPIN_MILLI: u64 = 1
+pub const STATE_ZOOM_MILLI: u64 = 2
+pub const STATE_TIME_MS: u64 = 3
+pub const STATE_FRAMES: u64 = 4
+pub const STATE_TARGET_HZ: u64 = 5
+pub const STATE_CITY_COUNT: u64 = 6
+pub const STATE_LAT_RINGS: u64 = 7
+pub const STATE_MERIDIAN_RINGS: u64 = 8
+pub const STATE_AURORA_RINGS: u64 = 9
+pub const STATE_SATELLITES: u64 = 10
+pub const STATE_FLIGHT_ARCS: u64 = 11
+pub const STATE_CONTINENTS: u64 = 12
+pub const STATE_ENTITIES: u64 = 13
+pub const STATE_PINCH_HANDS: u64 = 14
+pub const STATE_SELECT_COUNT: u64 = 15
+pub const STATE_FOCUS_FLASH_MILLI: u64 = 16
+pub const STATE_FOCUS_LAT_MILLI: u64 = 17
+pub const STATE_FOCUS_LON_MILLI: u64 = 18
+pub const STATE_ORBIT_PHASE_MILLI: u64 = 19
+pub const STATE_WORDS: u64 = 20
+
+/// The globe floats 1.5 m ahead of the player at chest/eye height.
+const CENTER: math.Vec3 = math.Vec3.new(0.0, 1.45, -1.5)
+const GLOBE_R: f32 = 0.36
+const INITIAL_SPIN: f32 = 0.35
+const AUTO_SPIN: f32 = 0.085
+const TILT_Z: f32 = -0.409
+
+/// Zoom span in metres: 0.40 m maps to 1.0x, with 0.65x..1.65x clamps.
+const SCALE_SPAN: f32 = 0.40
+const ZOOM_MIN: f32 = 0.65
+const ZOOM_MAX: f32 = 1.65
+const ZOOM_MILLI_MIN: u32 = 650
+const ZOOM_MILLI_MAX: u32 = 1650
+const WHEEL_ZOOM_STEP: f32 = 0.08
+
+/// Hand and pointer drag gains (radians per metre / per NDC unit).
+const SPIN_DRAG_GAIN: f32 = 3.2
+const PITCH_DRAG_GAIN: f32 = 1.6
+const POINTER_SPIN_GAIN: f32 = 2.4
+const POINTER_PITCH_GAIN: f32 = 1.1
+const PITCH_MIN: f32 = -0.85
+const PITCH_MAX: f32 = 0.85
+
+const DEG: f32 = 0.017453292519943295
+
+/// Linear-light palette tuned for additive optics over a black passthrough void.
+const OCEAN_CORE: math.Vec3 = math.Vec3.new(0.03, 0.16, 0.46)
+const OCEAN_LINE: math.Vec3 = math.Vec3.new(0.08, 0.46, 0.98)
+const EQUATOR: math.Vec3 = math.Vec3.new(0.42, 0.86, 1.0)
+const LAND: math.Vec3 = math.Vec3.new(0.10, 0.78, 0.42)
+const LAND_TEAL: math.Vec3 = math.Vec3.new(0.08, 0.68, 0.62)
+const AURORA_GREEN: math.Vec3 = math.Vec3.new(0.16, 1.0, 0.52)
+const AURORA_TEAL: math.Vec3 = math.Vec3.new(0.12, 0.90, 0.88)
+const AURORA_VIOLET: math.Vec3 = math.Vec3.new(0.58, 0.36, 1.0)
+const CITY_GOLD: math.Vec3 = math.Vec3.new(1.0, 0.78, 0.28)
+const CITY_FOCUS: math.Vec3 = math.Vec3.new(1.0, 0.96, 0.70)
+const SATELLITE_WHITE: math.Vec3 = math.Vec3.new(0.90, 0.95, 1.0)
+const ARC_CYAN: math.Vec3 = math.Vec3.new(0.18, 0.72, 1.0)
+const ARC_MAGENTA: math.Vec3 = math.Vec3.new(0.88, 0.28, 0.95)
+const ARC_GREEN: math.Vec3 = math.Vec3.new(0.20, 0.96, 0.58)
+const ARC_GOLD: math.Vec3 = math.Vec3.new(1.0, 0.64, 0.22)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const PRISM_CYAN: math.Vec3 = math.Vec3.new(0.20, 0.86, 1.0)
+const PRISM_VIOLET: math.Vec3 = math.Vec3.new(0.78, 0.36, 1.0)
+
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+fn continent_lat(i: u64) -> f32 {
+    if i == 0 { 45.0 }
+    else if i == 1 { -15.0 }
+    else if i == 2 { 50.0 }
+    else if i == 3 { 5.0 }
+    else if i == 4 { 45.0 }
+    else if i == 5 { 20.0 }
+    else if i == 6 { 10.0 }
+    else if i == 7 { -25.0 }
+    else if i == 8 { 72.0 }
+    else if i == 9 { -78.0 }
+    else if i == 10 { 36.0 }
+    else { -42.0 }
+}
+
+fn continent_lon(i: u64) -> f32 {
+    if i == 0 { -100.0 }
+    else if i == 1 { -60.0 }
+    else if i == 2 { 15.0 }
+    else if i == 3 { 20.0 }
+    else if i == 4 { 90.0 }
+    else if i == 5 { 78.0 }
+    else if i == 6 { 115.0 }
+    else if i == 7 { 135.0 }
+    else if i == 8 { -42.0 }
+    else if i == 9 { 20.0 }
+    else if i == 10 { 138.0 }
+    else { 172.0 }
+}
+
+/// The six global city beacons: 0 Tokyo, 1 New York, 2 London, 3 San Francisco, 4 Sydney, 5 São Paulo.
+fn city_lat(i: u64) -> f32 {
+    if i == 0 { 35.6762 }
+    else if i == 1 { 40.7128 }
+    else if i == 2 { 51.5074 }
+    else if i == 3 { 37.7749 }
+    else if i == 4 { -33.8688 }
+    else { -23.5505 }
+}
+
+fn city_lon(i: u64) -> f32 {
+    if i == 0 { 139.6503 }
+    else if i == 1 { -74.0060 }
+    else if i == 2 { -0.1278 }
+    else if i == 3 { -122.4194 }
+    else if i == 4 { 151.2093 }
+    else { -46.6333 }
+}
+
+/// Unit-sphere direction for a latitude/longitude pair in degrees.
+fn surface_dir(lat_deg: f32, lon_deg: f32) -> math.Vec3 {
+    let (slat, clat) = std.f32.sin_cos(lat_deg * DEG)
+    let (slon, clon) = std.f32.sin_cos(lon_deg * DEG)
+    math.Vec3.new(clat * slon, slat, clat * clon)
+}
+
+fn lat_deg(i: u64) -> f32 { (i.to_f32() - 4.0) * 15.0 }
+
+fn orbit_plane(i: u64) -> math.Quat {
+    if i == 0 { math.Quat.from_rotation_x(0.55).mul(math.Quat.from_rotation_z(0.35)) }
+    else if i == 1 { math.Quat.from_rotation_x(-0.70).mul(math.Quat.from_rotation_z(0.65)) }
+    else if i == 2 { math.Quat.from_rotation_x(1.05).mul(math.Quat.from_rotation_z(-0.45)) }
+    else { math.Quat.from_rotation_x(-0.35).mul(math.Quat.from_rotation_z(-0.95)) }
+}
+
+fn orbit_precess(i: u64) -> f32 {
+    if i == 0 { 0.32 } else if i == 1 { -0.26 } else if i == 2 { 0.22 } else { -0.30 }
+}
+
+fn orbit_phase(i: u64) -> f32 {
+    if i == 0 { 0.40 } else if i == 1 { 2.10 } else if i == 2 { 3.85 } else { 5.20 }
+}
+
+fn sat_omega(i: u64) -> f32 {
+    if i == 0 { 1.15 } else if i == 1 { -0.92 } else if i == 2 { 1.02 } else { -1.28 }
+}
+
+fn arc_color(i: u64) -> math.Vec3 {
+    if i == 0 { ARC_CYAN } else if i == 1 { ARC_MAGENTA } else if i == 2 { ARC_GREEN } else { ARC_GOLD }
+}
+
+/// Whether this input is a flat page, desktop pointer or phone touch rather than tracked XR hands.
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+fn billboard(pos: math.Vec3, eye: math.Vec3) -> math.Quat {
+    let dir = eye.sub(pos).normalize_or_zero()
+    if dir.length_sq() > 0.0 { math.Quat.from_rotation_arc(math.Vec3.Z, dir) } else { math.Quat.IDENTITY }
+}
+
+/// A low-poly spherical landmass patch centred on +Z.
+fn land_patch_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let _ = m.vertex(math.Vec3.Z, math.Vec3.Z, 0.5, 0.5)
+    let sides: u64 = 9
+    for i in 0..sides {
+        let a = i.to_f32() / sides.to_f32() * std.f32.TAU
+        let rho = 0.36 + 0.08 * std.f32.sin(a * 3.0 + 0.6) + 0.04 * std.f32.sin(a * 5.0)
+        let (sr, cr) = std.f32.sin_cos(rho)
+        let (sa, ca) = std.f32.sin_cos(a)
+        let p = math.Vec3.new(sr * ca, sr * sa, cr)
+        let _ = m.vertex(p, p, 0.5 + 0.5 * ca, 0.5 + 0.5 * sa)
+    }
+    for i in 0..sides.to_u32() {
+        m.triangle(0, 1 + i, 1 + (i + 1) % sides.to_u32())
+    }
+    m
+}
+
+/// One great-circle flight arc ribbon in the XZ plane, centred on +X.
+fn great_arc_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let span = std.f32.TAU * 0.66
+    let half = span * 0.5
+    let inner: f32 = 0.988
+    let outer: f32 = 1.0
+    let steps: u64 = 36
+    for i in 0..=steps {
+        let a = -half + (i.to_f32() / steps.to_f32()) * span
+        let (s, c) = std.f32.sin_cos(a)
+        let _ = m.vertex(math.Vec3.new(c * inner, 0.0, s * inner), math.Vec3.Y, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(c * outer, 0.0, s * outer), math.Vec3.Y, 1.0, 0.0)
+    }
+    for i in 0..steps.to_u32() {
+        let a = i * 2
+        m.triangle(a, a + 1, a + 3)
+        m.triangle(a, a + 3, a + 2)
+    }
+    m
+}
+
+/// Four chevron ticks and a diamond outline in the XY plane, facing +Z, for the prism reticle and hands.
+fn reticle_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let outer: f32 = 1.0
+    let inner: f32 = 0.84
+    for k in 0..4u64 {
+        let (s, c) = std.f32.sin_cos(k.to_f32() * std.f32.HALF_PI)
+        let _ = m.vertex(math.Vec3.new(c * outer, s * outer, 0.0), math.Vec3.Z, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(c * inner, s * inner, 0.0), math.Vec3.Z, 1.0, 0.0)
+    }
+    for k in 0..4u32 {
+        let a = k * 2
+        let b = ((k + 1) % 4) * 2
+        m.triangle(a, a + 1, b + 1)
+        m.triangle(a, b + 1, b)
+    }
+    for k in 0..4u64 {
+        let (s, c) = std.f32.sin_cos(k.to_f32() * std.f32.HALF_PI)
+        let along = math.Vec3.new(c, s, 0.0)
+        let across = math.Vec3.new(-s, c, 0.0)
+        let base = along.scale(1.12)
+        let l = m.vertex(base.add(across.scale(0.09)), math.Vec3.Z, 0.5, 0.0)
+        let r = m.vertex(base.sub(across.scale(0.09)), math.Vec3.Z, 0.5, 0.0)
+        let t = m.vertex(along.scale(1.34), math.Vec3.Z, 0.0, 0.0)
+        m.triangle(l, r, t)
+    }
+    m
+}
+
+/// The whole holographic globe and its pre-allocated pools.
+pub struct Earth {
+    tracker: bxr.input.Tracker
+
+    globe_core: bxr.Entity
+    continents: [bxr.Entity; 12]
+    continent_rot: [math.Quat; 12]
+    lat_rings: [bxr.Entity; 9]
+    meridian_rings: [bxr.Entity; 12]
+    aurora_rings: [bxr.Entity; 4]
+    city_core: [bxr.Entity; 6]
+    city_halo: [bxr.Entity; 6]
+    city_ring: [bxr.Entity; 6]
+    city_local: [math.Vec3; 6]
+    satellite_core: [bxr.Entity; 4]
+    satellite_halo: [bxr.Entity; 4]
+    flight_arc: [bxr.Entity; 4]
+    hand_ring: [bxr.Entity; 2]
+    hand_halo: [bxr.Entity; 2]
+    reticle_outer: bxr.Entity
+    reticle_inner: bxr.Entity
+    reticle_glow: bxr.Entity
+
+    selected: u32
+    spin: f32
+    pitch: f32
+    zoom: f32
+    time: f32
+    frames: u64
+    select_count: u32
+    select_flash: f32
+    pinch_count: u32
+
+    hand_pinch_prev: [bool; 2]
+    drag_active: bool
+    drag_hand: u64
+    drag_anchor: math.Vec3
+    drag_spin0: f32
+    drag_pitch0: f32
+
+    pointer_prev_down: bool
+    pointer_dragging: bool
+    pointer_anchor: math.Vec2
+    pointer_spin0: f32
+    pointer_pitch0: f32
+
+    hand_shown: [bool; 2]
+    hand_pulse: [f32; 2]
+    reticle_shown: bool
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// Builds the world, meshes, materials and every pool entity once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Earth) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let globe_mesh = w.mesh(bxr.geo.icosphere(1.0, 2).flat_shaded())
+    let land_mesh = w.mesh(land_patch_mesh())
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 16))
+    let ring_mesh = w.mesh(bxr.geo.ring(0.991, 1.0, 96))
+    let arc_mesh = w.mesh(great_arc_mesh())
+    let reticle_mesh_id = w.mesh(reticle_mesh())
+    let beacon_mesh = w.mesh(bxr.geo.icosphere(1.0, 1).flat_shaded())
+
+    let core_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.1, 1.8, 0.0, 0.0),
+    })
+    let land_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.8, 1.6, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.8))
+    let line_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let aurora_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.7, 2.2, 0.0, 0.0),
+    })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+
+    let globe_core = w.spawn_hidden(globe_mesh, core_mat)
+    let continents: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..CONTINENTS { continents[i] = w.spawn_hidden(land_mesh, land_mat) }
+    let lat_rings: [bxr.Entity; 9] = [zero; 9]
+    for i in 0..LAT_RINGS { lat_rings[i] = w.spawn_hidden(ring_mesh, line_mat) }
+    let meridian_rings: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..MERIDIAN_RINGS { meridian_rings[i] = w.spawn_hidden(ring_mesh, line_mat) }
+    let aurora_rings: [bxr.Entity; 4] = [zero; 4]
+    for i in 0..AURORA_RINGS { aurora_rings[i] = w.spawn_hidden(ring_mesh, aurora_mat) }
+
+    let city_core: [bxr.Entity; 6] = [zero; 6]
+    let city_halo: [bxr.Entity; 6] = [zero; 6]
+    let city_ring: [bxr.Entity; 6] = [zero; 6]
+    for i in 0..CITIES {
+        city_core[i] = w.spawn_hidden(beacon_mesh, core_mat)
+        city_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        city_ring[i] = w.spawn_hidden(reticle_mesh_id, line_mat)
+    }
+
+    let satellite_core: [bxr.Entity; 4] = [zero; 4]
+    let satellite_halo: [bxr.Entity; 4] = [zero; 4]
+    let flight_arc: [bxr.Entity; 4] = [zero; 4]
+    for i in 0..SATELLITES {
+        satellite_core[i] = w.spawn_hidden(beacon_mesh, core_mat)
+        satellite_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        flight_arc[i] = w.spawn_hidden(arc_mesh, line_mat)
+    }
+
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_ring[i] = w.spawn_hidden(reticle_mesh_id, line_mat)
+        hand_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+    let reticle_outer = w.spawn_hidden(reticle_mesh_id, line_mat)
+    let reticle_inner = w.spawn_hidden(reticle_mesh_id, line_mat)
+    let reticle_glow = w.spawn_hidden(halo_mesh, halo_mat)
+
+    // The globe and its optics always glow additively in the void.
+    w.set_shown(globe_core, true)
+    for i in 0..CONTINENTS { w.set_shown(continents[i], true) }
+    for i in 0..LAT_RINGS { w.set_shown(lat_rings[i], true) }
+    for i in 0..MERIDIAN_RINGS { w.set_shown(meridian_rings[i], true) }
+    for i in 0..AURORA_RINGS { w.set_shown(aurora_rings[i], true) }
+    for i in 0..CITIES {
+        w.set_shown(city_core[i], true)
+        w.set_shown(city_halo[i], true)
+        w.set_shown(city_ring[i], true)
+    }
+    for i in 0..SATELLITES {
+        w.set_shown(satellite_core[i], true)
+        w.set_shown(satellite_halo[i], true)
+        w.set_shown(flight_arc[i], true)
+    }
+
+    let continent_rot: [math.Quat; 12] = [math.Quat.IDENTITY; 12]
+    for i in 0..CONTINENTS {
+        let dir = surface_dir(continent_lat(i), continent_lon(i))
+        continent_rot[i] = math.Quat.from_rotation_arc(math.Vec3.Z, dir)
+    }
+    let city_local: [math.Vec3; 6] = [math.Vec3.Z; 6]
+    for i in 0..CITIES {
+        city_local[i] = surface_dir(city_lat(i), city_lon(i))
+    }
+
+    let earth = Earth {
+        tracker: bxr.input.Tracker.new()
+        globe_core, continents, continent_rot, lat_rings, meridian_rings, aurora_rings
+        city_core, city_halo, city_ring, city_local
+        satellite_core, satellite_halo, flight_arc
+        hand_ring, hand_halo, reticle_outer, reticle_inner, reticle_glow
+        selected: NO_CITY, spin: INITIAL_SPIN, pitch: 0.0, zoom: 1.0, time: 0.0
+        frames: 0, select_count: 0, select_flash: 0.0, pinch_count: 0
+        hand_pinch_prev: [false, false]
+        drag_active: false, drag_hand: 0, drag_anchor: CENTER, drag_spin0: INITIAL_SPIN, drag_pitch0: 0.0
+        pointer_prev_down: false, pointer_dragging: false
+        pointer_anchor: math.Vec2.new(0.0, 0.0), pointer_spin0: INITIAL_SPIN, pointer_pitch0: 0.0
+        hand_shown: [false, false], hand_pulse: [0.0; 2], reticle_shown: false
+    }
+    (w, earth)
+}
+
+fn Earth.globe_rot(e: Earth) -> math.Quat {
+    let tilt = math.Quat.from_rotation_z(TILT_Z)
+    math.Quat.from_rotation_x(e.pitch).mul(tilt).mul(math.Quat.from_rotation_y(e.spin))
+}
+
+fn Earth.city_world(e: Earth, i: u64) -> math.Vec3 {
+    let local = e.globe_rot().mul_vec3(e.city_local[i]).scale(GLOBE_R * e.zoom)
+    CENTER.add(local)
+}
+
+/// The nearest city beacon within pinch reach of a world point, or `NO_CITY`.
+fn nearest_city(e: Earth, pos: math.Vec3) -> u32 {
+    let best: u32 = NO_CITY
+    let best_d: f32 = 1.0e9
+    for i in 0..CITIES {
+        let c = e.city_world(i)
+        let d = pos.distance(c)
+        let reach = 0.084 * e.zoom
+        if d <= reach && d < best_d {
+            best_d = d
+            best = i.to_u32()
+        }
+    }
+    best
+}
+
+/// City beacon under the desktop/pointer ray, or `NO_CITY`.
+fn pointer_city(e: Earth, f: bxr.input.Frame) -> u32 {
+    let ray = f.through(f.desktop.cursor)
+    let best: u32 = NO_CITY
+    let best_t: f32 = 1.0e9
+    for i in 0..CITIES {
+        let pos = e.city_world(i)
+        let to = pos.sub(f.head.pos)
+        let t = to.dot(ray)
+        if t <= 0.05 || t >= best_t { continue }
+        let near = f.head.pos.add(ray.scale(t))
+        let reach = 0.072 * e.zoom
+        if near.distance(pos) <= reach {
+            best_t = t
+            best = i.to_u32()
+        }
+    }
+    best
+}
+
+/// Focuses a city from a pinch, pointer or export, with chime, hand pulse and haptic.
+fn Earth.choose(mut e: Earth, mut w: bxr.World, idx: u32, hand: u64) {
+    if idx >= CITIES.to_u32() { return }
+    e.selected = idx
+    e.select_flash = 1.0
+    e.select_count += 1
+    let pos = e.city_world(idx.to_u64())
+    let pitch = 0.88 + 0.06 * idx.to_f32()
+    w.sound(bxr.abi.SND_CHIME, pos, 0.28, pitch, 3.0)
+    if hand < 2 {
+        e.hand_pulse[hand] = 1.0
+        w.haptic(hand.to_u32(), 0.26, 11.0)
+    } else {
+        w.haptic(1, 0.12, 7.0)
+    }
+}
+
+/// Focuses a city by index; indices at or above 6 clear the selection.
+pub fn Earth.select_external(mut e: Earth, idx: u32) {
+    if idx < CITIES.to_u32() {
+        e.selected = idx
+        e.select_flash = 1.0
+        e.select_count += 1
+    } else {
+        e.selected = NO_CITY
+        e.select_flash = 0.0
+    }
+}
+
+/// Advances to the next city beacon (0..5).
+pub fn Earth.cycle_external(mut e: Earth) {
+    let next = if e.selected < CITIES.to_u32() {
+        (e.selected + 1) % CITIES.to_u32()
+    } else {
+        0
+    }
+    e.selected = next
+    e.select_flash = 1.0
+    e.select_count += 1
+}
+
+/// Sets the zoom in thousandths (650..1650 => 0.65x..1.65x).
+pub fn Earth.set_zoom(mut e: Earth, zoom_milli: u32) {
+    let clamped = if zoom_milli < ZOOM_MILLI_MIN { ZOOM_MILLI_MIN }
+        else if zoom_milli > ZOOM_MILLI_MAX { ZOOM_MILLI_MAX }
+        else { zoom_milli }
+    e.zoom = clamped.to_f32() / 1000.0
+}
+
+/// Sets the globe spin angle in millidegrees (0..359999 => 0..360 degrees).
+pub fn Earth.set_spin(mut e: Earth, spin_milli: u32) {
+    let clamped = spin_milli % 360000
+    e.spin = clamped.to_f32() * DEG / 1000.0
+}
+
+fn Earth.update_pointer(mut e: Earth, mut w: bxr.World, f: bxr.input.Frame) {
+    let cursor = f.desktop.cursor
+    let down = (f.desktop.buttons & 1) != 0
+    if f.desktop.wheel != 0.0 {
+        e.zoom = clampf(e.zoom + f.desktop.wheel * WHEEL_ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+    }
+    if down && !e.pointer_prev_down {
+        let picked = pointer_city(e, f)
+        if picked < CITIES.to_u32() {
+            e.choose(mut w, picked, 2)
+            e.pointer_dragging = false
+        } else {
+            e.pointer_dragging = true
+            e.pointer_anchor = cursor
+            e.pointer_spin0 = e.spin
+            e.pointer_pitch0 = e.pitch
+        }
+    } else if down && e.pointer_dragging {
+        let dx = cursor.x - e.pointer_anchor.x
+        let dy = cursor.y - e.pointer_anchor.y
+        e.spin = e.pointer_spin0 + dx * POINTER_SPIN_GAIN
+        e.pitch = clampf(e.pointer_pitch0 + dy * POINTER_PITCH_GAIN, PITCH_MIN, PITCH_MAX)
+    } else if !down && e.pointer_prev_down {
+        if e.pointer_dragging {
+            let dx = cursor.x - e.pointer_anchor.x
+            let dy = cursor.y - e.pointer_anchor.y
+            if dx * dx + dy * dy < 0.015 * 0.015 {
+                e.cycle_external()
+                e.select_flash = 1.0
+                let pos = e.city_world(e.selected.to_u64())
+                w.sound(bxr.abi.SND_CHIME, pos, 0.24, 0.92 + 0.06 * e.selected.to_f32(), 3.0)
+                w.haptic(1, 0.10, 6.0)
+            }
+        }
+        e.pointer_dragging = false
+    } else if !down {
+        e.pointer_dragging = false
+    }
+    e.pointer_prev_down = down
+}
+
+fn Earth.update_hands(mut e: Earth, mut w: bxr.World, f: bxr.input.Frame) {
+    let pointer_mode = is_pointer_mode(f)
+    if pointer_mode {
+        e.pinch_count = 0
+        e.drag_active = false
+        e.hand_pinch_prev = [false, false]
+        e.update_pointer(mut w, f)
+        return
+    }
+    let live: [bool; 2] = [false, false]
+    let pinched: [bool; 2] = [false, false]
+    let pos: [math.Vec3; 2] = [CENTER; 2]
+    for i in 0..2u64 {
+        let hs = e.tracker.hands[i]
+        let ok = hs.live && (hs.source == .Hand || hs.source == .Controller)
+        live[i] = ok
+        if ok {
+            pos[i] = hs.pinch_point
+            pinched[i] = hs.select.held || hs.grab.held
+        }
+    }
+    let count: u32 = (if pinched[0] { 1 } else { 0 }) + (if pinched[1] { 1 } else { 0 })
+    e.pinch_count = count
+
+    if count == 2 {
+        // Two-hand pinch zooms the globe between 0.65x and 1.65x.
+        let span = pos[0].distance(pos[1])
+        e.zoom = clampf(span / SCALE_SPAN, ZOOM_MIN, ZOOM_MAX)
+        e.drag_active = false
+    } else if count == 1 {
+        let h: u64 = if pinched[0] { 0 } else { 1 }
+        let at = pos[h]
+        if !e.hand_pinch_prev[h] {
+            let picked = nearest_city(e, at)
+            if picked < CITIES.to_u32() {
+                e.choose(mut w, picked, h)
+                e.drag_active = false
+            } else {
+                e.drag_active = true
+                e.drag_hand = h
+                e.drag_anchor = at
+                e.drag_spin0 = e.spin
+                e.drag_pitch0 = e.pitch
+            }
+        } else if e.drag_active && e.drag_hand == h {
+            let dx = at.x - e.drag_anchor.x
+            let dy = at.y - e.drag_anchor.y
+            e.spin = e.drag_spin0 + dx * SPIN_DRAG_GAIN
+            e.pitch = clampf(e.drag_pitch0 + dy * PITCH_DRAG_GAIN, PITCH_MIN, PITCH_MAX)
+        }
+    } else {
+        e.drag_active = false
+    }
+    e.hand_pinch_prev[0] = pinched[0]
+    e.hand_pinch_prev[1] = pinched[1]
+}
+
+/// Advances and draws one frame. `tracker` follows the hands every frame, even while paused.
+pub fn Earth.step(mut e: Earth, mut w: bxr.World, f: bxr.input.Frame) {
+    e.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    e.tracker.update(f)
+    e.update_hands(mut w, f)
+
+    if !f.menu_open && dt > 0.0 {
+        e.time += dt
+        if !e.drag_active && !e.pointer_dragging {
+            e.spin += dt * AUTO_SPIN
+        }
+    }
+    e.select_flash = fmax(0.0, e.select_flash - dt * 2.4)
+    for i in 0..2u64 { e.hand_pulse[i] = fmax(0.0, e.hand_pulse[i] - dt * 4.0) }
+
+    e.draw_globe(mut w)
+    e.draw_grid(mut w)
+    e.draw_aurora(mut w)
+    e.draw_cities(mut w, f)
+    e.draw_satellites(mut w)
+    e.draw_reticle(mut w, f)
+    e.draw_hands(mut w, f)
+    e.draw_env(mut w)
+}
+
+fn Earth.draw_globe(mut e: Earth, mut w: bxr.World) {
+    let t = e.time
+    let rot = e.globe_rot()
+    let r = GLOBE_R * e.zoom
+    let pulse = 1.0 + 0.012 * std.f32.sin(t * 1.6)
+    let core_k = clampf(0.86 + 0.10 * std.f32.sin(t * 1.2), 0.0, 1.0)
+    place(mut w, e.globe_core, CENTER, rot, math.Vec3.splat(r * pulse), tint(OCEAN_CORE, core_k))
+    w.set_param(e.globe_core, clampf(0.72 + 0.10 * std.f32.sin(t * 1.8), 0.0, 1.0))
+
+    for i in 0..CONTINENTS {
+        let base = if i % 2 == 0 { LAND } else { LAND_TEAL }
+        let cr = rot.mul(e.continent_rot[i])
+        let k = clampf(0.74 + 0.12 * std.f32.sin(t * 2.1 + i.to_f32() * 0.8), 0.0, 1.0)
+        place(mut w, e.continents[i], CENTER, cr, math.Vec3.splat(r * 1.006), tint(base, k))
+        w.set_param(e.continents[i], 0.22)
+    }
+}
+
+fn Earth.draw_grid(mut e: Earth, mut w: bxr.World) {
+    let t = e.time
+    let rot = e.globe_rot()
+    let r = GLOBE_R * e.zoom
+    let gr = r * 1.008
+
+    for i in 0..LAT_RINGS {
+        let lat = lat_deg(i) * DEG
+        let (s, c) = std.f32.sin_cos(lat)
+        let y = s * gr
+        let rr = c * gr
+        let pos = CENTER.add(rot.mul_vec3(math.Vec3.new(0.0, y, 0.0)))
+        let equator = i == 4
+        let base = if equator { EQUATOR } else { OCEAN_LINE }
+        let k = clampf((if equator { 0.60 } else { 0.28 })
+            + 0.07 * std.f32.sin(t * 1.7 + i.to_f32() * 0.7)
+            + (if equator { 0.08 * std.f32.sin(t * 3.1) } else { 0.0 }), 0.0, 1.0)
+        place(mut w, e.lat_rings[i], pos, rot, math.Vec3.new(rr, 1.0, rr), tint(base, k))
+    }
+
+    for i in 0..MERIDIAN_RINGS {
+        let lon = i.to_f32() * (std.f32.TAU / MERIDIAN_RINGS.to_f32())
+        let mrot = rot.mul(math.Quat.from_rotation_y(lon)).mul(math.Quat.from_rotation_x(std.f32.HALF_PI))
+        let base = if i % 3 == 0 { mix3(OCEAN_LINE, LAND_TEAL, 0.46) } else { OCEAN_LINE }
+        let k = clampf(0.24 + 0.09 * std.f32.sin(t * 1.5 + i.to_f32() * 0.9)
+            + (if i % 3 == 0 { 0.10 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, e.meridian_rings[i], CENTER, mrot, math.Vec3.new(gr, 1.0, gr), tint(base, k))
+    }
+}
+
+fn Earth.draw_aurora(mut e: Earth, mut w: bxr.World) {
+    let t = e.time
+    let rot = e.globe_rot()
+    let r = GLOBE_R * e.zoom
+    for i in 0..AURORA_RINGS {
+        let south = i >= 2
+        let inner = i % 2 == 0
+        let rho: f32 = if inner { 0.34 } else { 0.56 }
+        let (sr, cr) = std.f32.sin_cos(rho)
+        let y = (if south { -1.0 } else { 1.0 }) * cr * r * 1.012
+        let ring_r = sr * r * 1.012
+        let wob = 0.12 * std.f32.sin(t * (0.85 + 0.11 * i.to_f32()) + i.to_f32() * 1.3)
+        let side_sign: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let lrot = rot.mul(math.Quat.from_rotation_x(wob * side_sign)).mul(math.Quat.from_rotation_z(wob * 0.7))
+        let pos = CENTER.add(lrot.mul_vec3(math.Vec3.new(0.0, y, 0.0)))
+        let base = if i == 0 { AURORA_GREEN } else if i == 1 { AURORA_TEAL }
+            else if i == 2 { AURORA_GREEN } else { AURORA_VIOLET }
+        let k = clampf(0.42 + 0.16 * std.f32.sin(t * 2.0 + i.to_f32() * 1.4), 0.0, 1.0)
+        place(mut w, e.aurora_rings[i], pos, lrot, math.Vec3.new(ring_r, 1.0, ring_r), tint(base, k))
+        w.set_param(e.aurora_rings[i], clampf(0.40 + 0.20 * std.f32.sin(t * 2.6 + i.to_f32()), 0.0, 1.0))
+    }
+}
+
+fn Earth.draw_cities(mut e: Earth, mut w: bxr.World, f: bxr.input.Frame) {
+    let t = e.time
+    for i in 0..CITIES {
+        let pos = e.city_world(i)
+        let selected = e.selected == i.to_u32()
+        let bob = 1.0 + 0.06 * std.f32.sin(t * 3.0 + i.to_f32() * 1.1)
+        let pulse = if selected { 1.0 + 0.09 * std.f32.sin(t * 7.0) + 0.24 * e.select_flash } else { bob }
+        let beacon_r = (if selected { 0.019 } else { 0.013 }) * e.zoom * pulse
+        let col = if selected { CITY_FOCUS } else { CITY_GOLD }
+        let ck = clampf((if selected { 0.98 } else { 0.86 }) + 0.10 * std.f32.sin(t * 4.0 + i.to_f32()), 0.0, 1.0)
+        place(mut w, e.city_core[i], pos, math.Quat.IDENTITY, math.Vec3.splat(beacon_r), tint(col, ck))
+        w.set_param(e.city_core[i], clampf(0.66 + 0.10 * std.f32.sin(t * 3.2 + i.to_f32()) + (if selected { 0.18 } else { 0.0 }), 0.0, 1.0))
+
+        let halo_r = beacon_r * (if selected { 7.6 } else { 4.8 }) * (1.0 + 0.06 * std.f32.sin(t * 2.2 + i.to_f32()))
+        let hk = clampf((if selected { 0.46 } else { 0.22 }) + 0.05 * std.f32.sin(t * 1.9 + i.to_f32())
+            + (if selected { 0.16 * e.select_flash } else { 0.0 }), 0.0, 1.0)
+        place(mut w, e.city_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(halo_r, halo_r, 1.0),
+            tint(if selected { CITY_FOCUS } else { CITY_GOLD }, hk))
+        w.set_param(e.city_halo[i], 0.22)
+
+        let face = billboard(pos, f.head.pos)
+        let spin_dir: f32 = if selected { 1.6 } else { 0.55 }
+        let ring_rot = face.mul(math.Quat.from_rotation_z(t * spin_dir + i.to_f32() * 0.7))
+        let ring_r = beacon_r * (if selected { 2.7 } else { 1.9 })
+        let rk = clampf((if selected { 0.88 } else { 0.48 }) + 0.10 * std.f32.sin(t * 5.0 + i.to_f32())
+            + (if selected { 0.12 * e.select_flash } else { 0.0 }), 0.0, 1.0)
+        place(mut w, e.city_ring[i], pos, ring_rot, math.Vec3.splat(ring_r), tint(col, rk))
+    }
+}
+
+fn Earth.draw_satellites(mut e: Earth, mut w: bxr.World) {
+    let t = e.time
+    let r = GLOBE_R * e.zoom
+    for i in 0..SATELLITES {
+        let plane = orbit_plane(i).mul(math.Quat.from_rotation_y(t * orbit_precess(i) + i.to_f32() * 0.6))
+        let arc_col = arc_color(i)
+        let ak = clampf(0.20 + 0.10 * std.f32.sin(t * 1.8 + i.to_f32() * 1.3), 0.0, 1.0)
+        place(mut w, e.flight_arc[i], CENTER, plane, math.Vec3.new(r * 1.10, 1.0, r * 1.10), tint(arc_col, ak))
+
+        let theta = orbit_phase(i) + t * sat_omega(i)
+        let (s, c) = std.f32.sin_cos(theta)
+        let local = math.Vec3.new(c * r * 1.14, 0.0, s * r * 1.14)
+        let pos = CENTER.add(plane.mul_vec3(local))
+        let sat_r = 0.014 * e.zoom * (1.0 + 0.12 * std.f32.sin(t * 6.0 + i.to_f32()))
+        place(mut w, e.satellite_core[i], pos, math.Quat.IDENTITY, math.Vec3.splat(sat_r),
+            tint(SATELLITE_WHITE, clampf(0.92 + 0.06 * std.f32.sin(t * 4.4 + i.to_f32()), 0.0, 1.0)))
+        w.set_param(e.satellite_core[i], 0.64)
+
+        let halo_r = sat_r * 5.0 * (1.0 + 0.08 * std.f32.sin(t * 3.4 + i.to_f32()))
+        place(mut w, e.satellite_halo[i], pos, math.Quat.IDENTITY,
+            math.Vec3.new(halo_r, halo_r, 1.0), tint(arc_col, 0.36))
+        w.set_param(e.satellite_halo[i], 0.22)
+    }
+}
+
+fn Earth.draw_reticle(mut e: Earth, mut w: bxr.World, f: bxr.input.Frame) {
+    let active = e.selected < CITIES.to_u32()
+    if active != e.reticle_shown {
+        e.reticle_shown = active
+        w.set_shown(e.reticle_outer, active)
+        w.set_shown(e.reticle_inner, active)
+        w.set_shown(e.reticle_glow, active)
+    }
+    if !active { return }
+    let t = e.time
+    let pos = e.city_world(e.selected.to_u64())
+    let base = 0.050 * e.zoom * (1.0 + 0.10 * e.select_flash + 0.07 * std.f32.sin(t * 6.0))
+    let face = billboard(pos, f.head.pos)
+    let outer_rot = face.mul(math.Quat.from_rotation_z(t * 1.5))
+    let inner_rot = face.mul(math.Quat.from_rotation_z(-t * 2.3))
+    let outer_k = clampf(0.88 + 0.10 * std.f32.sin(t * 8.0) + 0.12 * e.select_flash, 0.0, 1.0)
+    let inner_k = clampf(0.80 + 0.14 * e.select_flash, 0.0, 1.0)
+    place(mut w, e.reticle_outer, pos, outer_rot, math.Vec3.splat(base),
+        tint(mix3(PRISM_CYAN, WHITE, 0.20), outer_k))
+    place(mut w, e.reticle_inner, pos, inner_rot, math.Vec3.splat(base * 0.58),
+        tint(mix3(PRISM_VIOLET, WHITE, 0.18), inner_k))
+    let glow_r = base * (2.6 + 0.8 * e.select_flash)
+    place(mut w, e.reticle_glow, pos, math.Quat.IDENTITY,
+        math.Vec3.new(glow_r, glow_r, 1.0),
+        tint(mix3(PRISM_CYAN, PRISM_VIOLET, 0.5), clampf(0.26 + 0.20 * e.select_flash, 0.0, 1.0)))
+    w.set_param(e.reticle_glow, 0.18)
+}
+
+fn Earth.draw_hands(mut e: Earth, mut w: bxr.World, f: bxr.input.Frame) {
+    let pointer_mode = is_pointer_mode(f)
+    let show = !pointer_mode
+    let t = e.time
+    for i in 0..2u64 {
+        if show != e.hand_shown[i] {
+            e.hand_shown[i] = show
+            w.set_shown(e.hand_ring[i], show)
+            w.set_shown(e.hand_halo[i], show)
+        }
+        if !show { continue }
+        let hs = e.tracker.hands[i]
+        let live = hs.live && (hs.source == .Hand || hs.source == .Controller)
+        let raw = if live {
+            hs.pinch_point
+        } else {
+            let side: f32 = if i == 0 { -0.34 } else { 0.34 }
+            math.Vec3.new(CENTER.x + side, CENTER.y + 0.10, CENTER.z + 0.28)
+        }
+        let pinch = live && (hs.select.held || hs.grab.held)
+        let pulse = e.hand_pulse[i]
+        let base = if i == 0 { PRISM_CYAN } else { PRISM_VIOLET }
+        let pos = math.Vec3.new(raw.x, raw.y + 0.004 * std.f32.sin(t * 3.0 + i.to_f32() * 1.7), raw.z)
+        let rr = 0.046 + 0.008 * std.f32.sin(t * 5.0 + i.to_f32() * 2.0)
+            + (if pinch { 0.020 } else { 0.0 }) + 0.030 * pulse + (if live { 0.010 } else { 0.0 })
+        let kk = clampf((if live { 0.58 } else { 0.18 }) + (if pinch { 0.22 } else { 0.0 })
+            + 0.20 * pulse + 0.05 * std.f32.sin(t * 4.1 + i.to_f32()), 0.0, 1.0)
+        let face = billboard(pos, f.head.pos)
+        let rot = face.mul(math.Quat.from_rotation_z(t * (if i == 0 { 1.1 } else { -1.1 })))
+        let col = mix3(base, WHITE, 0.10 + 0.30 * pulse + (if pinch { 0.18 } else { 0.0 }))
+        place(mut w, e.hand_ring[i], pos, rot, math.Vec3.splat(rr), tint(col, kk))
+        let hr = 0.15 + 0.06 * (if pinch { 1.0 } else { 0.0 }) + 0.10 * pulse + (if live { 0.03 } else { 0.0 })
+        let hk = clampf((if live { 0.26 } else { 0.09 }) + (if pinch { 0.14 } else { 0.0 }) + 0.26 * pulse, 0.0, 1.0)
+        place(mut w, e.hand_halo[i], pos, math.Quat.IDENTITY,
+            math.Vec3.new(hr, hr, 1.0), tint(base, hk))
+        w.set_param(e.hand_halo[i], 0.20)
+    }
+}
+
+/// Aura Earth floats in a pure black `#000000` transparent void in every mode.
+fn Earth.draw_env(mut e: Earth, mut w: bxr.World) {
+    w.env.exposure = 1.0
+    w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.ZERO
+    w.env.sky_top = math.Vec3.ZERO
+    w.env.sky_horizon = math.Vec3.ZERO
+    w.env.sky_ground = math.Vec3.ZERO
+    w.env.fog_start = 0.0
+    w.env.fog_end = 0.0
+    w.env.lamp.reach = 0.0
+}
+
+fn wraps_milli(a: f32) -> u32 {
+    let turn = std.f32.floor(a / std.f32.TAU)
+    let rem = a - turn * std.f32.TAU
+    let f = clampf(rem / std.f32.TAU, 0.0, 0.999999)
+    let m = (f * 360000.0 + 0.5).to_u32()
+    if m >= 360000 { 359999 } else { m }
+}
+
+/// Writes the live globe state into `out`; see `STATE_*`. Returns how many words were written.
+pub fn Earth.fill_state(e: Earth, mut out: [u32]) -> u32 {
+    let time_ms = ((e.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let spin_ms = wraps_milli(e.spin)
+    let zoom_ms = (clampf(e.zoom, 0.0, 10.0) * 1000.0 + 0.5).to_u32()
+    let flash_ms = (clampf(e.select_flash, 0.0, 1.0) * 1000.0 + 0.5).to_u32()
+    let focus_lat: u32 = if e.selected < CITIES.to_u32() {
+        ((city_lat(e.selected.to_u64()) + 90.0) * 1000.0 + 0.5).to_u32()
+    } else { 0 }
+    let focus_lon: u32 = if e.selected < CITIES.to_u32() {
+        ((city_lon(e.selected.to_u64()) + 180.0) * 1000.0 + 0.5).to_u32()
+    } else { 0 }
+    let sat_phase = wraps_milli(orbit_phase(0) + e.time * sat_omega(0))
+    let values: [u32; 20] = [
+        e.selected, spin_ms, zoom_ms, time_ms,
+        (e.frames & 0xffff_ffff).to_u32(), TARGET_HZ, CITIES.to_u32(),
+        LAT_RINGS.to_u32(), MERIDIAN_RINGS.to_u32(), AURORA_RINGS.to_u32(),
+        SATELLITES.to_u32(), FLIGHT_ARCS.to_u32(), CONTINENTS.to_u32(), TOTAL_ENTITIES,
+        e.pinch_count, e.select_count, flash_ms, focus_lat, focus_lon, sat_phase,
+    ]
+    let n = std.num.min(out.len, 20)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

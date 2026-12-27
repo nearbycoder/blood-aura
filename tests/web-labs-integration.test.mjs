@@ -1,6 +1,6 @@
-// Blood Aura — Cross-lab web integration tests (Wave 11 · W11-18).
+// Blood Aura — Cross-lab web integration tests (Wave 11 · W11-18; Wave 17 · W17-11).
 //
-// End-to-end integration verification across ALL 18 Labs Hub modules plus the
+// End-to-end integration verification across ALL 24 Labs Hub modules plus the
 // hub itself and the three power-user overlays (command palette, onboarding
 // tour, keyboard shortcuts). Uses a shared lightweight mock DOM that supports
 // innerHTML parsing, selectors, canvas 2D contexts, matchMedia, ResizeObserver
@@ -1270,11 +1270,11 @@ function hasContent(container) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * 1. 18-Lab contract verification
+ * 1. 24-Lab contract verification
  * ───────────────────────────────────────────────────────────────────────────── */
 
-test('18-lab contract: every LAB_CATALOG module dynamically imports and exports its mountExport', async () => {
-  assert.equal(LAB_CATALOG.length, 18, 'catalog declares 18 labs');
+test('24-lab contract: every LAB_CATALOG module dynamically imports and exports its mountExport', async () => {
+  assert.equal(LAB_CATALOG.length, 24, 'catalog declares 24 labs');
   const seen = new Set();
   for (const entry of LAB_CATALOG) {
     assert.ok(!seen.has(entry.id), `duplicate lab id ${entry.id}`);
@@ -1288,11 +1288,11 @@ test('18-lab contract: every LAB_CATALOG module dynamically imports and exports 
       `${entry.id} (${entry.modulePath}) exports ${entry.mountExport}()`,
     );
   }
-  assert.equal(seen.size, 18, 'all 18 unique labs verified');
+  assert.equal(seen.size, 24, 'all 24 unique labs verified');
 });
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * 2. Real mount + teardown smoke across all 18 labs
+ * 2. Real mount + teardown smoke across all 24 labs
  * ───────────────────────────────────────────────────────────────────────────── */
 
 for (const entry of LAB_CATALOG) {
@@ -1335,7 +1335,7 @@ for (const entry of LAB_CATALOG) {
  * 3. Labs Hub real integration switch test with real dynamic imports
  * ───────────────────────────────────────────────────────────────────────────── */
 
-test('labs hub integration: switches across 5 real labs, updating active state and tearing down prior labs', async () => {
+test('labs hub integration: switches across old and Wave 16 labs, updating active state and tearing down prior labs', async () => {
   const container = createContainer();
   const hub = mountLabsHub(container, {
     loader: (spec) => import(new URL(spec, LABS_HUB_URL)),
@@ -1354,6 +1354,12 @@ test('labs hub integration: switches across 5 real labs, updating active state a
     'template-gallery',
     'optics-accessibility',
     'puck-companion',
+    'globe-earth',
+    'modular-synth',
+    'voxel-sculpt',
+    'mindmap-notes',
+    'copresence-room',
+    'perf-profiler',
   ];
 
   let previous = null;

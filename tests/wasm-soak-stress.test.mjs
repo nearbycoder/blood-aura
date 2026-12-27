@@ -1,8 +1,9 @@
-// Wave 11 — Blood 0.0.22 WASM reliability & soak stress suite.
+// Wave 17 — Blood 0.0.22 WASM reliability & soak stress suite.
 //
-// Exercises ALL NINE compiled site/xr/*.wasm bxr.abi v1 worlds through the
-// zero-dependency BloodXrWasmSession runner:
-//   1. Simultaneous 9-world co-existence, interleaved frames, +0 page growth.
+// Exercises ALL TWELVE compiled site/xr/*.wasm bxr.abi v1 worlds through the
+// zero-dependency BloodXrWasmSession runner, automatically discovering every
+// entry in LIVE_WASM_WORLDS (including aura-earth, aura-synth, aura-studio3d):
+//   1. Simultaneous 12-world co-existence, interleaved frames, +0 page growth.
 //   2. Chaos input resilience (extreme dt, pointer, mode switches, 6DoF head)
 //      with zero WASM traps and zero non-finite transform outputs.
 //   3. Three-cycle cold reload / dispose leak & double-dispose idempotency.
@@ -20,7 +21,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const XR_DIR = resolve(ROOT, 'site/xr');
 const SUITE_START_MS = performance.now();
 
-const WORLD_COUNT = 9;
+const WORLD_COUNT = 12;
+const REQUIRED_LIVE_WORLD_IDS = Object.freeze(['aura-earth', 'aura-synth', 'aura-studio3d']);
 const WARMUP_FRAMES = 6;
 const INTERLEAVED_FRAMES = 60;
 const CHAOS_FRAMES = 60;
@@ -145,20 +147,25 @@ function snapshotOtherState(session) {
   };
 }
 
-test('simultaneous 9-world co-existence: parallel boot, 60 interleaved frames, zero interference and +0 page growth', async () => {
-  // Every compiled .wasm in site/xr must be one of the nine catalogued worlds.
+test('simultaneous 12-world co-existence: parallel boot, 60 interleaved frames, zero interference and +0 page growth', async () => {
+  // Every compiled .wasm in site/xr must be one of the twelve catalogued worlds.
   const compiled = readdirSync(XR_DIR)
     .filter((entry) => entry.endsWith('.wasm'))
     .map((entry) => entry.replace(/\.wasm$/, ''))
     .sort();
   assert.equal(LIVE_WASM_WORLDS.length, WORLD_COUNT);
   assert.deepEqual(compiled, LIVE_WASM_WORLDS.map((world) => world.id).sort());
+  const liveIds = LIVE_WASM_WORLDS.map((world) => world.id);
+  for (const requiredId of REQUIRED_LIVE_WORLD_IDS) {
+    assert.ok(liveIds.includes(requiredId), `LIVE_WASM_WORLDS must include ${requiredId}`);
+    assert.ok(compiled.includes(requiredId), `site/xr must contain compiled ${requiredId}.wasm`);
+  }
 
   const entries = await bootAllWorlds();
   try {
     assert.equal(entries.length, WORLD_COUNT);
 
-    // All nine instances must own distinct modules/export objects/linear memories.
+    // All twelve instances must own distinct modules/export objects/linear memories.
     assert.equal(new Set(entries.map(({ session }) => session)).size, WORLD_COUNT);
     assert.equal(new Set(entries.map(({ session }) => session.e)).size, WORLD_COUNT);
     assert.equal(new Set(entries.map(({ session }) => session.e.memory.buffer)).size, WORLD_COUNT);
@@ -293,9 +300,11 @@ test('simultaneous 9-world co-existence: parallel boot, 60 interleaved frames, z
   }
 });
 
-test('chaos input resilience: extreme dt/pointer/mode/head storms trap nothing and keep all emitted transforms finite', async () => {
+test('chaos input resilience across all 12 worlds: extreme dt/pointer/mode/head storms trap nothing and keep all emitted transforms finite', async () => {
+  assert.equal(LIVE_WASM_WORLDS.length, WORLD_COUNT);
   const entries = await bootAllWorlds();
   try {
+    assert.equal(entries.length, WORLD_COUNT);
     const dts = [0, 0.0001, 0.1, 0, 1 / 120, 0.0001, 0.1, 1 / 90];
     const modes = ['ar', 'vr', 'flat', 'ar', 2, 1, 0, 'vr', 'flat', 2];
     const pointerCoords = [-1, 2, -0.5, 1.5, 0, 1, 0.25, -0.999, 2, 0.5, 0.0001, 1.9999];
@@ -391,7 +400,8 @@ test('chaos input resilience: extreme dt/pointer/mode/head storms trap nothing a
   }
 });
 
-test('three-cycle cold reload & dispose leak gate: repeatable boot, ABI v1, deterministic geometry, idempotent double-dispose', async () => {
+test('three-cycle cold reload & dispose leak gate across all 12 worlds: repeatable boot, ABI v1, deterministic geometry, idempotent double-dispose', async () => {
+  assert.equal(LIVE_WASM_WORLDS.length, WORLD_COUNT);
   for (const world of LIVE_WASM_WORLDS) {
     let reference = null;
 

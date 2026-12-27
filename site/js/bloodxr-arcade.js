@@ -1,4 +1,4 @@
-// Blood Aura — Interactive Blood XR 9-World Live WASM Arcade Launcher & 3D Preview Stage.
+// Blood Aura — Interactive Blood XR 12-World Live WASM Arcade Launcher & 3D Preview Stage.
 //
 // Standalone, zero-dependency ES module for the Blood Aura marketing site.
 // No DOM access happens at import time, so every pure catalog/helper can be
@@ -14,7 +14,7 @@
 //   ensureBloodXrArcadeStyles, mountBloodXrArcade.
 //
 // `mountBloodXrArcade(containerEl, { world, onLaunchWorld, ... })` renders an
-// obsidian-glass 9-world gallery with category filter pills, search, live WASM
+// obsidian-glass 12-world gallery with category filter pills, search, live WASM
 // spec telemetry badges (`120 Hz`, `0 allocs`, `bxr.abi v1`), a live
 // interactive 60fps additive-optics 3D preview canvas (drag to orbit, click to
 // interact) and a "Boot Native Blood XR WASM" button that fetches and probes
@@ -83,9 +83,12 @@ export const PREVIEW_PRESETS = Object.freeze({
   'aura-whiteboard': 'whiteboard-prism-ribbons',
   'aura-tabletop': 'tabletop-8x8-grid',
   'aura-cyberdeck': 'cyberdeck-telemetry-pillars',
+  'aura-earth': 'earth-holographic-globe',
+  'aura-synth': 'synth-modular-rack',
+  'aura-studio3d': 'studio3d-voxel-sculptor',
 });
 
-/* ── 1. Catalog: the 9 compiled Blood 0.0.22 WASM worlds ──────────────────── */
+/* ── 1. Catalog: the 12 compiled Blood 0.0.22 WASM worlds ─────────────────── */
 
 function worldDef(def) {
   const dimmingPreset = Object.freeze({
@@ -125,7 +128,7 @@ function worldDef(def) {
 }
 
 /**
- * All nine compiled Blood 0.0.22 WASM worlds available in the Blood XR Arcade.
+ * All twelve compiled Blood 0.0.22 WASM worlds available in the Blood XR Arcade.
  * Every world exposes its exact `./xr/<file>.wasm` path, target refresh rate,
  * category, accent, dimming preset, bare-hand gesture instructions and a
  * bespoke 3D preview preset.
@@ -347,6 +350,78 @@ export const BLOODXR_ARCADE_WORLDS = Object.freeze([
     description: 'Eight animated CPU/GPU/NPU/NET/PWR/TEMP/FPS/LAT pillars, a wireframe floor grid, data packets and a holographic deck core.',
     keywords: ['cyberdeck', 'cyber', 'telemetry', 'pillars', 'ops', 'monitor', 'deck', 'graph', 'metrics'],
   }),
+  worldDef({
+    id: 'aura-earth',
+    title: 'Aura Earth',
+    glyph: 'AE',
+    category: 'Education',
+    filterGroup: 'productivity',
+    targetHz: 90,
+    accent: '#38bdf8',
+    accent2: '#2dffb3',
+    dimming: 2,
+    dimmingLabel: 'Focus Pod · dim 2',
+    dimmingMode: 'focus_pod',
+    gesture: 'Twist both hands to spin the holographic globe, point at a city beacon to open its callout, pinch to zoom the orbital flight arcs and polar aurora.',
+    gestures: [
+      'Two-hand twist spins the holographic Earth globe',
+      'Point at one of the 6 city beacons to focus its callout',
+      'Pinch-drag to zoom and tilt the orbital flight arcs',
+    ],
+    previewPreset: 'earth-holographic-globe',
+    preview: { preset: 'earth-holographic-globe', count: 6, primaryKind: 'beacon', beacons: 6, arcs: 3, description: 'A holographic Earth globe with 6 city beacons, orbital flight arcs and a polar aurora.' },
+    tagline: 'A holographic Earth globe with six live city beacons.',
+    description: 'A rotating 3D holographic globe with lat/long wireframe, six glowing city beacons, three orbital flight arcs and a breathing polar aurora at 90 Hz.',
+    keywords: ['earth', 'globe', 'hologram', 'beacons', 'cities', 'orbital', 'aurora', 'geography', 'planet', 'map'],
+  }),
+  worldDef({
+    id: 'aura-synth',
+    title: 'Aura Synth',
+    glyph: 'SY',
+    category: 'Music',
+    filterGroup: 'creative',
+    targetHz: 120,
+    accent: '#ff2d9c',
+    accent2: '#b06bff',
+    dimming: 3,
+    dimmingLabel: 'Focus Pod · dim 3',
+    dimmingMode: 'focus_pod',
+    gesture: 'Point at one of the five modules to audition its voice, pinch two jacks to patch a catenary cable, drag across the 16-bar oscilloscope to sweep harmonics.',
+    gestures: [
+      'Point at one of the 5 modular bays to focus its voice',
+      'Pinch two jacks to patch a glowing catenary cable',
+      'Drag across the 16-bar oscilloscope to shape harmonics',
+    ],
+    previewPreset: 'synth-modular-rack',
+    preview: { preset: 'synth-modular-rack', count: 5, primaryKind: 'bay', bays: 5, cables: 6, bars: 16, description: 'Five modular synth bays linked by catenary patch cables over a 16-bar oscilloscope.' },
+    tagline: 'A five-bay modular synthesizer you can patch in mid-air.',
+    description: 'Five glowing modular bays (OSC, FILTER, ENV, LFO, FX), six animated catenary patch cables, live knobs and a 16-bar oscilloscope at 120 Hz.',
+    keywords: ['synth', 'modular', 'synthesizer', 'cables', 'patch', 'oscilloscope', 'music', 'audio', 'oscillator', 'filter'],
+  }),
+  worldDef({
+    id: 'aura-studio3d',
+    title: 'Aura Studio 3D',
+    glyph: 'S3',
+    category: 'Creative',
+    filterGroup: 'creative',
+    targetHz: 120,
+    accent: '#2dffb3',
+    accent2: '#ff2d9c',
+    dimming: 2,
+    dimmingLabel: 'Spatial Sandbox · dim 2',
+    dimmingMode: 'spatial_party',
+    gesture: 'Pinch any voxel to extrude or carve the turntable sculpture, tap one of the five neon swatches to recolour it, grab the symmetry mirror plane to sculpt mirrored halves.',
+    gestures: [
+      'Pinch any voxel to extrude or carve the turntable sculpture',
+      'Tap one of the 5 neon swatches to recolour the model',
+      'Grab the symmetry mirror plane to sculpt mirrored halves',
+    ],
+    previewPreset: 'studio3d-voxel-sculptor',
+    preview: { preset: 'studio3d-voxel-sculptor', count: 47, primaryKind: 'voxel', swatches: 5, description: 'A voxel and CAD turntable sculpture with five neon swatches and a symmetry mirror.' },
+    tagline: 'A voxel and CAD turntable sculptor with symmetry mirror.',
+    description: 'A rotating 3D voxel and CAD turntable sculpture with extruded blocks, five neon swatches, a glowing symmetry mirror plane and an XYZ axis gizmo at 120 Hz.',
+    keywords: ['studio', '3d', 'voxel', 'cad', 'sculptor', 'turntable', 'swatches', 'mirror', 'symmetry', 'design'],
+  }),
 ]);
 
 export const BLOODXR_ARCADE_WORLD_IDS = Object.freeze(BLOODXR_ARCADE_WORLDS.map((world) => world.id));
@@ -458,7 +533,7 @@ export function resolveArcadeWorld(value) {
 }
 
 /**
- * Deterministically filter the 9-world catalog by category and search query.
+ * Deterministically filter the 12-world catalog by category and search query.
  * Every whitespace-separated query token must match id, title, category,
  * gesture instructions, preview preset, dimming label or keywords.
  * Unknown category ids yield an empty list (following filterCommands()).
@@ -1300,6 +1375,614 @@ function buildCyberdeckPreset(ctx) {
   return prims;
 }
 
+function buildEarthPreset(ctx) {
+  const { time, cam, world } = ctx;
+  const accent = world.accent;
+  const auroraColor = world.accent2;
+  const prims = [];
+  const center = { x: 0, y: 0.05, z: -1.5 };
+  const radius = 1.68;
+  const spin = time * 0.32;
+
+  const spherePoint = (latDeg, lonDeg, r) => {
+    const lat = latDeg * DEG;
+    const lon = lonDeg * DEG + spin;
+    return {
+      x: center.x + Math.cos(lat) * Math.sin(lon) * r,
+      y: center.y + Math.sin(lat) * r,
+      z: center.z + Math.cos(lat) * Math.cos(lon) * r,
+    };
+  };
+  const latLonVec = (latDeg, lonDeg) => {
+    const lat = latDeg * DEG;
+    const lon = lonDeg * DEG + spin;
+    return {
+      x: Math.cos(lat) * Math.sin(lon),
+      y: Math.sin(lat),
+      z: Math.cos(lat) * Math.cos(lon),
+    };
+  };
+
+  // Holographic lat/long wireframe rotates with the globe.
+  const wireLines = [];
+  for (let lat = -60; lat <= 60; lat += 20) {
+    const pts = [];
+    for (let k = 0; k <= 36; k++) pts.push(spherePoint(lat, (k / 36) * 360, radius));
+    wireLines.push(projectPolyline(cam, pts));
+  }
+  for (let lon = 0; lon < 180; lon += 20) {
+    const pts = [];
+    for (let k = 0; k <= 18; k++) pts.push(spherePoint(-90 + (k / 18) * 180, lon, radius));
+    wireLines.push(projectPolyline(cam, pts));
+  }
+
+  const landCoords = [
+    [48, -98], [42, -76], [35, -90], [28, -98], [19, -99], [12, -84],
+    [-5, -60], [-15, -48], [-25, -50], [-35, -62], [-22, -45],
+    [50, 10], [58, 25], [45, 15], [38, -4],
+    [30, 10], [15, 20], [0, 22], [-15, 28], [-28, 25], [8, -5],
+    [55, 60], [45, 90], [35, 105], [25, 80], [40, 125], [22, 115], [55, 130],
+    [-25, 135], [-35, 148],
+  ];
+  const land = landCoords.map(([lat, lon], i) => {
+    const worldPos = spherePoint(lat, lon, radius * 1.008);
+    const p = project3d(worldPos.x, worldPos.y, worldPos.z, cam);
+    return {
+      index: i,
+      lat,
+      lon,
+      x: r2(p.x),
+      y: r2(p.y),
+      r: r2(1.1 + (i % 3) * 0.34),
+    };
+  });
+
+  prims.push(makePrim(cam, 'globe', 'earth-globe', center, { radius }, {
+    color: accent,
+    glow: 1.9,
+    intensity: 0.86 + 0.08 * Math.sin(time * 1.3),
+    opacity: 0.95,
+    extra: {
+      role: 'globe',
+      lines: wireLines,
+      land,
+      latCount: 7,
+      lonCount: 9,
+      spin: r3(spin),
+      rimColor: auroraColor,
+    },
+  }));
+
+  prims.push(makePrim(cam, 'ring', 'earth-halo-ring', center, { radius: 2.15 }, {
+    color: accent,
+    glow: 1,
+    intensity: 0.55,
+    opacity: 0.5,
+    rotation: 0.28,
+    extra: { squash: 0.28, role: 'halo' },
+  }));
+
+  const cities = [
+    { label: 'TOKYO', lat: 35.7, lon: 139.7 },
+    { label: 'LONDON', lat: 51.5, lon: -0.1 },
+    { label: 'NEW YORK', lat: 40.7, lon: -74.0 },
+    { label: 'SYDNEY', lat: -33.9, lon: 151.2 },
+    { label: 'CAIRO', lat: 30.0, lon: 31.2 },
+    { label: 'SAO PAULO', lat: -23.5, lon: -46.6 },
+  ];
+  const activeCity = ((Math.floor(time * 0.4) % cities.length) + cities.length) % cities.length;
+  cities.forEach((city, i) => {
+    const pos = spherePoint(city.lat, city.lon, radius * 1.03);
+    const active = i === activeCity;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3 + i * 1.1);
+    prims.push(makePrim(cam, 'beacon', `earth-beacon-${i}`, pos, { radius: 0.075 + (active ? 0.03 : 0) }, {
+      color: active ? '#ffffff' : auroraColor,
+      glow: active ? 2.4 : 1.3 + pulse * 0.5,
+      intensity: active ? 1.1 : 0.55 + pulse * 0.25,
+      opacity: 0.95,
+      extra: {
+        cityIndex: i,
+        label: city.label,
+        lat: city.lat,
+        lon: city.lon,
+        active,
+        beamHeight: r3(0.55 + (active ? 0.35 : 0.1) + pulse * 0.12),
+      },
+    }));
+  });
+
+  const arcPairs = [[0, 1], [2, 3], [4, 5]];
+  arcPairs.forEach(([fromIndex, toIndex], arcIndex) => {
+    const a = cities[fromIndex];
+    const b = cities[toIndex];
+    const vA = latLonVec(a.lat, a.lon);
+    const vB = latLonVec(b.lat, b.lon);
+    const omega = Math.acos(clamp(vA.x * vB.x + vA.y * vB.y + vA.z * vB.z, -1, 1));
+    const sinOmega = Math.sin(omega) || 1e-5;
+    const pts3d = [];
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24;
+      const w1 = Math.sin((1 - t) * omega) / sinOmega;
+      const w2 = Math.sin(t * omega) / sinOmega;
+      const vx = vA.x * w1 + vB.x * w2;
+      const vy = vA.y * w1 + vB.y * w2;
+      const vz = vA.z * w1 + vB.z * w2;
+      const lift = radius * (1.05 + Math.sin(Math.PI * t) * 0.24);
+      pts3d.push({
+        x: center.x + vx * lift,
+        y: center.y + vy * lift,
+        z: center.z + vz * lift,
+      });
+    }
+    const points = projectPolyline(cam, pts3d);
+    const progress = (((time * 0.22 + arcIndex * 0.31) % 1) + 1) % 1;
+    prims.push(makePrim(cam, 'arc', `earth-arc-${arcIndex}`, {
+      x: center.x,
+      y: center.y + 0.45,
+      z: center.z,
+    }, { radius: 0.03 }, {
+      color: arcIndex % 2 ? auroraColor : '#f5c451',
+      glow: 1.6,
+      intensity: 0.75 + 0.2 * Math.sin(time * 1.8 + arcIndex),
+      opacity: 0.9,
+      extra: {
+        points,
+        arcIndex,
+        from: fromIndex,
+        to: toIndex,
+        progress: r3(progress),
+        thickness: 2.4,
+      },
+    }));
+
+    const sample = Math.min(23, Math.floor(progress * 24));
+    const frac = progress * 24 - sample;
+    const p0 = pts3d[sample];
+    const p1 = pts3d[Math.min(24, sample + 1)];
+    prims.push(makePrim(cam, 'packet', `earth-packet-${arcIndex}`, {
+      x: p0.x + (p1.x - p0.x) * frac,
+      y: p0.y + (p1.y - p0.y) * frac,
+      z: p0.z + (p1.z - p0.z) * frac,
+    }, { radius: 0.07 }, {
+      color: '#ffffff',
+      glow: 2.2,
+      intensity: 1,
+      opacity: 0.95,
+      extra: { packetIndex: arcIndex, arcIndex, progress: r3(progress) },
+    }));
+  });
+
+  for (let a = 0; a < 3; a++) {
+    const pts3d = [];
+    const latBase = 68 + a * 6;
+    for (let k = 0; k <= 28; k++) {
+      const lon = (k / 28) * 360;
+      const wave = Math.sin(lon * DEG * 3 + time * 2 + a * 1.4) * 5;
+      const r = radius * (1.06 + 0.04 * Math.sin(lon * DEG * 2 + time * 1.7 + a));
+      pts3d.push(spherePoint(latBase + wave, lon + time * 18, r));
+    }
+    const points = projectPolyline(cam, pts3d);
+    prims.push(makePrim(cam, 'aurora', `earth-aurora-${a}`, {
+      x: center.x,
+      y: center.y + 1.35,
+      z: center.z,
+    }, { radius: 0.04 }, {
+      color: a === 1 ? '#38bdf8' : auroraColor,
+      glow: 1.5,
+      intensity: 0.6 + 0.25 * Math.sin(time * 1.6 + a),
+      opacity: 0.75 - a * 0.12,
+      extra: {
+        points,
+        auroraIndex: a,
+        thickness: 2.2 - a * 0.4,
+        curtain: a,
+      },
+    }));
+  }
+
+  for (let i = 0; i < 14; i++) {
+    const sx = (((i * 137) % 17) / 16 - 0.5) * 11;
+    const sy = (((i * 71) % 11) / 10 - 0.5) * 5.6;
+    const sz = -4.8 - ((i * 29) % 5) * 0.5;
+    prims.push(makePrim(cam, 'mote', `earth-star-${i}`, { x: sx, y: sy, z: sz }, {
+      radius: 0.04 + (i % 3) * 0.016,
+    }, {
+      color: i % 5 === 0 ? auroraColor : '#dbeafe',
+      glow: 1.4,
+      intensity: 0.35 + 0.4 * (0.5 + 0.5 * Math.sin(time * 1.5 + i * 1.3)),
+      opacity: 0.75,
+      extra: { star: true },
+    }));
+  }
+  return prims;
+}
+
+function buildSynthPreset(ctx) {
+  const { time, cam, world } = ctx;
+  const accent = world.accent;
+  const accent2 = world.accent2;
+  const prims = [];
+  const palette = ['#ff2d9c', '#b06bff', '#38bdf8', '#2dffb3', '#f5c451'];
+  const labels = ['OSC', 'FILTER', 'ENV', 'LFO', 'FX'];
+  const rackCenter = { x: 0, y: 0.75, z: -2.4 };
+  const bayWidth = 1.08;
+  const bayHeight = 2.35;
+  const gap = 0.16;
+  const activeBay = ((Math.floor(time * 1.6) % 5) + 5) % 5;
+  const bayPositions = [];
+
+  labels.forEach((label, i) => {
+    const active = i === activeBay;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 2.1 + i * 0.9);
+    const pos = {
+      x: rackCenter.x + (i - 2) * (bayWidth + gap),
+      y: rackCenter.y + (active ? 0.05 : 0) + Math.sin(time * 1.2 + i * 0.7) * 0.025,
+      z: rackCenter.z + Math.abs(i - 2) * 0.13,
+    };
+    bayPositions.push(pos);
+    const knobs = [0, 1, 2].map((k) => r3(0.5 + 0.45 * Math.sin(time * (0.7 + k * 0.35) + i * 1.3 + k * 1.9)));
+    prims.push(makePrim(cam, 'bay', `synth-bay-${i}`, pos, {
+      width: bayWidth,
+      height: bayHeight,
+    }, {
+      color: palette[i % palette.length],
+      glow: active ? 2.1 : 1.1,
+      intensity: active ? 0.95 : 0.62 + pulse * 0.12,
+      opacity: 0.96,
+      extra: {
+        bayIndex: i,
+        label,
+        knobs,
+        active,
+        level: r3(clamp(0.35 + pulse * 0.55, 0, 1)),
+        accent2,
+      },
+    }));
+  });
+
+  const cableDefs = [
+    { from: [0, -0.35], to: [1, 0.42] },
+    { from: [1, -0.42], to: [2, 0.28] },
+    { from: [2, -0.3], to: [3, 0.45] },
+    { from: [3, -0.45], to: [4, 0.22] },
+    { from: [4, -0.35], to: [0, 0.1] },
+    { from: [0, 0.34], to: [3, -0.12] },
+  ];
+  cableDefs.forEach((def, i) => {
+    const aPos = bayPositions[def.from[0]];
+    const bPos = bayPositions[def.to[0]];
+    const A = { x: aPos.x, y: aPos.y + def.from[1] * bayHeight, z: aPos.z + 0.16 };
+    const B = { x: bPos.x, y: bPos.y + def.to[1] * bayHeight, z: bPos.z + 0.16 };
+    const sag = 0.5 + (i % 3) * 0.18;
+    const pts3d = [];
+    for (let k = 0; k <= 18; k++) {
+      const t = k / 18;
+      const arc = Math.sin(Math.PI * t);
+      pts3d.push({
+        x: A.x + (B.x - A.x) * t,
+        y: A.y + (B.y - A.y) * t - arc * sag + Math.sin(time * 2 + t * 8 + i) * 0.035 * arc,
+        z: A.z + (B.z - A.z) * t + arc * (0.42 + (i % 2) * 0.12),
+      });
+    }
+    const points = projectPolyline(cam, pts3d);
+    prims.push(makePrim(cam, 'cable', `synth-cable-${i}`, {
+      x: (A.x + B.x) / 2,
+      y: (A.y + B.y) / 2 - sag * 0.6,
+      z: (A.z + B.z) / 2 + 0.4,
+    }, { radius: 0.05 }, {
+      color: palette[(i + 1) % palette.length],
+      glow: 1.6,
+      intensity: 0.78 + 0.14 * Math.sin(time * 2.2 + i),
+      opacity: 0.92,
+      extra: {
+        points,
+        cableIndex: i,
+        thickness: 3.4,
+        sag: r3(sag),
+        fromBay: def.from[0],
+        toBay: def.to[0],
+      },
+    }));
+  });
+
+  const scopeCenter = { x: 0, y: -1.78, z: -1.55 };
+  prims.push(makePrim(cam, 'frame', 'synth-scope-frame', scopeCenter, {
+    width: 6.5,
+    height: 1.5,
+  }, {
+    color: accent2,
+    glow: 1.1,
+    intensity: 0.55,
+    opacity: 0.85,
+    extra: { label: '16-BAR OSC', columns: 16, rows: 1 },
+  }));
+
+  const barCount = 16;
+  for (let i = 0; i < barCount; i++) {
+    const u = i / (barCount - 1);
+    const x = scopeCenter.x + (u - 0.5) * 5.9;
+    const harmonic = 0.5 + 0.5 * Math.sin(time * 2.6 + i * 0.72);
+    const overtone = 0.5 + 0.5 * Math.sin(time * 4.3 - i * 1.13);
+    const value = clamp(0.16 + harmonic * 0.5 + overtone * 0.28, 0.08, 1);
+    const hWorld = 0.12 + value * 0.92;
+    const baseY = scopeCenter.y - 0.56;
+    prims.push(makePrim(cam, 'bar', `synth-bar-${i}`, {
+      x,
+      y: baseY + hWorld / 2,
+      z: scopeCenter.z + 0.06,
+    }, { width: 0.22, height: hWorld }, {
+      color: palette[i % 4],
+      glow: 1.2 + value * 1.3,
+      intensity: 0.55 + value * 0.55,
+      opacity: 0.92,
+      extra: {
+        barIndex: i,
+        value: r3(value),
+        harmonic: r3(harmonic),
+        baseY: r3(baseY),
+        peak: r3(clamp(value + 0.08 * Math.sin(time * 5 + i), 0, 1)),
+      },
+    }));
+  }
+
+  const tracePts = [];
+  for (let i = 0; i < 32; i++) {
+    const u = i / 31;
+    const x = scopeCenter.x + (u - 0.5) * 5.9;
+    const y = scopeCenter.y + 0.42 + Math.sin(u * 22 + time * 5.2) * 0.1 * (0.5 + 0.5 * Math.sin(u * Math.PI));
+    const p = project3d(x, y, scopeCenter.z + 0.14, cam);
+    tracePts.push({ x: r2(p.x), y: r2(p.y) });
+  }
+  prims.push(makePrim(cam, 'wave', 'synth-scope-trace', { x: 0, y: scopeCenter.y + 0.42, z: scopeCenter.z + 0.14 }, {
+    width: 0.01,
+    height: 0.01,
+  }, {
+    color: '#ffffff',
+    glow: 1.2,
+    intensity: 0.55,
+    opacity: 0.8,
+    extra: { points: tracePts, waveIndex: 1 },
+  }));
+
+  for (let i = 0; i < 10; i++) {
+    const angle = i * 2.39996 + time * 0.22;
+    const orbitRadius = 3.4 + (i % 3) * 0.35;
+    prims.push(makePrim(cam, 'mote', `synth-mote-${i}`, {
+      x: Math.cos(angle) * orbitRadius,
+      y: -1.2 + ((i * 37) % 10) * 0.28 + Math.sin(time * 1.3 + i) * 0.08,
+      z: rackCenter.z + Math.sin(angle) * orbitRadius * 0.55,
+    }, { radius: 0.04 + (i % 2) * 0.014 }, {
+      color: palette[i % palette.length],
+      glow: 1.4,
+      intensity: 0.45 + 0.3 * Math.sin(time * 2 + i),
+      opacity: 0.7,
+      extra: { note: ['C', 'D', 'E', 'G', 'A'][i % 5] },
+    }));
+  }
+  return prims;
+}
+
+function buildStudio3DPreset(ctx) {
+  const { time, cam, world } = ctx;
+  const accent = world.accent;
+  const prims = [];
+  const palette = ['#ff2d9c', '#ffb347', '#2dffb3', '#38bdf8', '#b06bff'];
+  const origin = { x: 0, y: -0.1, z: -1.85 };
+  const cellSize = 0.34;
+  const baseY = -0.62;
+  const angle = 0.62 + time * 0.32;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+
+  const rotateLocal = (p) => ({
+    x: origin.x + p.x * cosA - p.z * sinA,
+    y: origin.y + p.y,
+    z: origin.z + p.x * sinA + p.z * cosA,
+  });
+  const projectLocal = (p) => {
+    const w = rotateLocal(p);
+    return project3d(w.x, w.y, w.z, cam);
+  };
+
+  const heightAt = (gx, gz) => {
+    const ax = Math.abs(gx);
+    const r = Math.hypot(gx, gz);
+    let h = 0;
+    if (r <= 2.55) h = 1;
+    if (r <= 1.95) h = 2;
+    if (gz === 0 && ax <= 2) h = Math.max(h, ax === 0 ? 4 : ax === 1 ? 4 : 3);
+    if (ax === 0 && gz === 0) h = 5;
+    if (gz === 1 && ax >= 1 && ax <= 2) h = Math.max(h, ax === 1 ? 3 : 2);
+    if (gz === -1 && ax <= 1) h = Math.max(h, ax === 0 ? 3 : 2);
+    if (gz === 2 && ax <= 1) h = Math.max(h, 1);
+    if (ax === 0 && Math.abs(gz) === 1) h = Math.max(h, 3);
+    return h;
+  };
+
+  const selectedSwatch = ((Math.floor(time * 0.8) % 5) + 5) % 5;
+  const selectedColor = palette[selectedSwatch];
+  const faceSigns = [
+    { name: 'top', normal: [0, 1, 0], corners: [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]], shade: 1 },
+    { name: 'front', normal: [0, 0, 1], corners: [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], shade: 0.62 },
+    { name: 'back', normal: [0, 0, -1], corners: [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]], shade: 0.42 },
+    { name: 'right', normal: [1, 0, 0], corners: [[1, -1, -1], [1, -1, 1], [1, 1, 1], [1, 1, -1]], shade: 0.56 },
+    { name: 'left', normal: [-1, 0, 0], corners: [[-1, -1, 1], [-1, -1, -1], [-1, 1, -1], [-1, 1, 1]], shade: 0.5 },
+  ];
+
+  let voxelIndex = 0;
+  for (let gz = -3; gz <= 3; gz++) {
+    for (let gx = -3; gx <= 3; gx++) {
+      const columnHeight = heightAt(gx, gz);
+      for (let layer = 0; layer < columnHeight; layer++) {
+        const lx = gx * cellSize;
+        const lz = gz * cellSize;
+        const ly = baseY + (layer + 0.5) * cellSize;
+        const half = cellSize * 0.455;
+        const swatchIndex = ((layer + Math.abs(gx) + (gz + 3)) % 5 + 5) % 5;
+        const color = palette[swatchIndex];
+        const faces = [];
+        for (const face of faceSigns) {
+          const n = face.normal;
+          const nx = n[0] * cosA + n[2] * sinA;
+          const nz = -n[0] * sinA + n[2] * cosA;
+          const visible = face.name === 'top' ? true : nz > 0.03;
+          if (!visible) continue;
+          const points = face.corners.map(([sx, sy, sz]) => {
+            const p = projectLocal({
+              x: lx + sx * half,
+              y: ly + sy * half,
+              z: lz + sz * half,
+            });
+            return { x: r2(p.x), y: r2(p.y) };
+          });
+          faces.push({ name: face.name, top: face.name === 'top', shade: face.shade, points });
+        }
+        const centerWorld = rotateLocal({ x: lx, y: ly, z: lz });
+        const selected = color === selectedColor || (layer === columnHeight - 1 && swatchIndex === selectedSwatch);
+        prims.push(makePrim(cam, 'voxel', `studio-voxel-${voxelIndex}`, centerWorld, {
+          width: cellSize,
+          height: cellSize,
+        }, {
+          color,
+          glow: 0.9 + (selected ? 0.8 : 0),
+          intensity: 0.62 + (layer / 6) * 0.25 + (selected ? 0.2 : 0),
+          opacity: 0.95,
+          extra: {
+            voxelIndex,
+            gridX: gx,
+            gridZ: gz,
+            layer,
+            columnHeight,
+            swatchIndex,
+            mirrored: gx === 0 ? 0 : 1,
+            faces,
+            selected,
+          },
+        }));
+        voxelIndex += 1;
+      }
+    }
+  }
+
+  const platformRadius = 2.55;
+  const platform = [];
+  const innerRing = [];
+  for (let k = 0; k <= 40; k++) {
+    const a = (k / 40) * TAU;
+    const p = projectLocal({ x: Math.cos(a) * platformRadius, y: baseY, z: Math.sin(a) * platformRadius });
+    platform.push({ x: r2(p.x), y: r2(p.y) });
+  }
+  for (let k = 0; k <= 32; k++) {
+    const a = (k / 32) * TAU;
+    const p = projectLocal({ x: Math.cos(a) * 1.95, y: baseY + 0.02, z: Math.sin(a) * 1.95 });
+    innerRing.push({ x: r2(p.x), y: r2(p.y) });
+  }
+  const ticks = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * TAU;
+    const inner = projectLocal({ x: Math.cos(a) * 2.32, y: baseY + 0.01, z: Math.sin(a) * 2.32 });
+    const outer = projectLocal({ x: Math.cos(a) * 2.62, y: baseY + 0.01, z: Math.sin(a) * 2.62 });
+    ticks.push({
+      a: { x: r2(inner.x), y: r2(inner.y) },
+      b: { x: r2(outer.x), y: r2(outer.y) },
+    });
+  }
+  prims.push(makePrim(cam, 'turntable', 'studio-turntable', origin, { radius: platformRadius }, {
+    color: accent,
+    glow: 1.1,
+    intensity: 0.6,
+    opacity: 0.82,
+    extra: {
+      points: platform,
+      innerRing,
+      ticks,
+      angle: r4(angle),
+      radius: platformRadius,
+    },
+  }));
+
+  const mirrorCorners3d = [
+    { x: 0, y: baseY + 2.55, z: -2.35 },
+    { x: 0, y: baseY + 2.55, z: 2.35 },
+    { x: 0, y: baseY, z: 2.35 },
+    { x: 0, y: baseY, z: -2.35 },
+  ];
+  const corners = mirrorCorners3d.map((p) => {
+    const proj = projectLocal(p);
+    return { x: r2(proj.x), y: r2(proj.y) };
+  });
+  prims.push(makePrim(cam, 'mirror', 'studio-mirror', {
+    x: origin.x,
+    y: origin.y + baseY + 1.25,
+    z: origin.z,
+  }, { width: 0.01, height: 2.5 }, {
+    color: accent,
+    glow: 1.5,
+    intensity: 0.72 + 0.12 * Math.sin(time * 1.7),
+    opacity: 0.82,
+    extra: { corners, label: 'MIRROR X', active: true },
+  }));
+
+  const swatchLabels = ['MAGENTA', 'AMBER', 'MINT', 'CYAN', 'VIOLET'];
+  for (let i = 0; i < 5; i++) {
+    const selected = i === selectedSwatch;
+    prims.push(makePrim(cam, 'swatch', `studio-swatch-${i}`, {
+      x: 3.15 - i * 0.05,
+      y: 1.05 - i * 0.44,
+      z: -1.35 + (i % 2) * 0.08,
+    }, { width: 0.32, height: 0.32 }, {
+      color: palette[i],
+      glow: selected ? 2.2 : 1.1,
+      intensity: selected ? 1 : 0.55 + 0.2 * Math.sin(time * 2 + i),
+      opacity: 0.95,
+      extra: { swatchIndex: i, label: swatchLabels[i], selected },
+    }));
+  }
+
+  const gizmoOrigin = { x: -3.25, y: -1.35, z: -1.1 };
+  const originScreen = project3d(gizmoOrigin.x, gizmoOrigin.y, gizmoOrigin.z, cam);
+  const axes = [
+    { axis: 'X', label: 'X', color: '#ff2d9c', end: { x: gizmoOrigin.x + 0.62, y: gizmoOrigin.y, z: gizmoOrigin.z }, dx: 9, dy: 0 },
+    { axis: 'Y', label: 'Y', color: '#2dffb3', end: { x: gizmoOrigin.x, y: gizmoOrigin.y + 0.62, z: gizmoOrigin.z }, dx: 0, dy: -10 },
+    { axis: 'Z', label: 'Z', color: '#38bdf8', end: { x: gizmoOrigin.x, y: gizmoOrigin.y, z: gizmoOrigin.z + 0.62 }, dx: 8, dy: 6 },
+  ].map((item) => {
+    const end = project3d(item.end.x, item.end.y, item.end.z, cam);
+    return {
+      axis: item.axis,
+      label: item.label,
+      color: item.color,
+      end: { x: r2(end.x), y: r2(end.y) },
+      dx: item.dx,
+      dy: item.dy,
+    };
+  });
+  prims.push(makePrim(cam, 'gizmo', 'studio-gizmo', gizmoOrigin, { radius: 0.04 }, {
+    color: '#e6f8ff',
+    glow: 1.2,
+    intensity: 0.7,
+    opacity: 0.9,
+    extra: {
+      originScreen: { x: r2(originScreen.x), y: r2(originScreen.y) },
+      axes,
+    },
+  }));
+
+  for (let i = 0; i < 8; i++) {
+    const a = i * (TAU / 8) + time * 0.18;
+    prims.push(makePrim(cam, 'mote', `studio-mote-${i}`, {
+      x: Math.cos(a) * 3.6,
+      y: -0.9 + ((i * 31) % 8) * 0.32,
+      z: origin.z + Math.sin(a) * 2.0,
+    }, { radius: 0.045 }, {
+      color: palette[i % palette.length],
+      glow: 1.4,
+      intensity: 0.45 + 0.25 * Math.sin(time * 1.7 + i),
+      opacity: 0.72,
+    }));
+  }
+  return prims;
+}
+
 const PREVIEW_BUILDERS = Object.freeze({
   'stage-five-panel': buildStagePreset,
   'pulse-neon-orbs': buildPulsePreset,
@@ -1310,6 +1993,9 @@ const PREVIEW_BUILDERS = Object.freeze({
   'whiteboard-prism-ribbons': buildWhiteboardPreset,
   'tabletop-8x8-grid': buildTabletopPreset,
   'cyberdeck-telemetry-pillars': buildCyberdeckPreset,
+  'earth-holographic-globe': buildEarthPreset,
+  'synth-modular-rack': buildSynthPreset,
+  'studio3d-voxel-sculptor': buildStudio3DPreset,
 });
 
 function applyImpulse(prims, pointer, impulse) {
@@ -1331,7 +2017,7 @@ function applyImpulse(prims, pointer, impulse) {
 /**
  * Pure deterministic 3D → 2D projection for the selected world's preview stage.
  * Produces additive-optics primitives in a 960×540 logical viewBox for the
- * bespoke preset of each of the 9 worlds. `pointerNorm` is `{x, y}` in 0..1
+ * bespoke preset of each of the 12 worlds. `pointerNorm` is `{x, y}` in 0..1
  * (default 0.5, 0.5); an optional 4th argument `{ impulse }` brightens targets
  * near the pointer for click interactions. Unknown world ids return null.
  */
@@ -2494,6 +3180,341 @@ function drawPrimitive(ctx, prim, frame) {
       }
       break;
     }
+    case 'globe': {
+      const sphereRadius = Math.max(8, prim.radius);
+      const grad = ctx.createRadialGradient(
+        prim.x - sphereRadius * 0.28,
+        prim.y - sphereRadius * 0.3,
+        sphereRadius * 0.1,
+        prim.x,
+        prim.y,
+        sphereRadius * 1.05,
+      );
+      grad.addColorStop(0, hexToRgba('#bae6fd', 0.3 * alpha + 0.08));
+      grad.addColorStop(0.45, hexToRgba(color, 0.22 * alpha));
+      grad.addColorStop(0.86, hexToRgba(color, 0.08 * alpha));
+      grad.addColorStop(1, hexToRgba(color, 0));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(prim.x, prim.y, sphereRadius * 1.05, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(prim.rimColor || color, 0.45 * alpha);
+      ctx.lineWidth = 1.6 + glow * 0.35;
+      ctx.beginPath();
+      ctx.arc(prim.x, prim.y, sphereRadius, 0, TAU);
+      ctx.stroke();
+      const lines = Array.isArray(prim.lines) ? prim.lines : [];
+      ctx.strokeStyle = hexToRgba(color, 0.3 + intensity * 0.3);
+      ctx.lineWidth = 0.9;
+      for (const line of lines) {
+        if (!Array.isArray(line) || line.length < 2) continue;
+        ctx.beginPath();
+        ctx.moveTo(line[0].x, line[0].y);
+        for (let i = 1; i < line.length; i++) ctx.lineTo(line[i].x, line[i].y);
+        ctx.stroke();
+      }
+      const land = Array.isArray(prim.land) ? prim.land : [];
+      ctx.fillStyle = hexToRgba(prim.rimColor || '#7dd3fc', 0.55 + intensity * 0.2);
+      for (const dot of land) {
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, Math.max(1, dot.r || 1.2), 0, TAU);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'beacon': {
+      const beaconRadius = Math.max(2, prim.radius);
+      const beam = Math.max(beaconRadius * 2.2, beaconRadius * (3.4 + (prim.beamHeight || 0.5) * 5));
+      const topY = prim.y - beam;
+      const grad = ctx.createLinearGradient(prim.x, prim.y, prim.x, topY);
+      grad.addColorStop(0, hexToRgba(color, 0.75 * alpha));
+      grad.addColorStop(0.55, hexToRgba(color, 0.28 * alpha));
+      grad.addColorStop(1, hexToRgba(color, 0));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(prim.x - beaconRadius * 0.55, prim.y);
+      ctx.lineTo(prim.x - beaconRadius * 0.18, topY);
+      ctx.lineTo(prim.x + beaconRadius * 0.18, topY);
+      ctx.lineTo(prim.x + beaconRadius * 0.55, prim.y);
+      ctx.closePath();
+      ctx.fill();
+      drawGlowDot(ctx, prim.x, prim.y, beaconRadius, color, 0.95 * alpha, glow);
+      if (prim.label) {
+        ctx.font = '700 8px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = hexToRgba(prim.active ? '#ffffff' : color, prim.active ? 0.92 : 0.66);
+        ctx.fillText(prim.label, prim.x, topY - 3);
+      }
+      break;
+    }
+    case 'arc': {
+      const points = Array.isArray(prim.points) ? prim.points : [];
+      if (points.length < 2) break;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = hexToRgba(color, 0.22 * intensity);
+      ctx.lineWidth = (prim.thickness || 2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      ctx.stroke();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = hexToRgba(color, 0.55 + intensity * 0.3);
+      ctx.lineWidth = prim.thickness || 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    }
+    case 'aurora': {
+      const points = Array.isArray(prim.points) ? prim.points : [];
+      if (points.length < 2) break;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = hexToRgba(color, 0.2 + intensity * 0.28);
+      ctx.lineWidth = (prim.thickness || 2) * 3.6;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba('#e0fff8', 0.28 + intensity * 0.25);
+      ctx.lineWidth = Math.max(1, (prim.thickness || 2) * 0.7);
+      ctx.stroke();
+      break;
+    }
+    case 'bay': {
+      const w = Math.max(12, prim.width);
+      const h = Math.max(16, prim.height);
+      ctx.globalAlpha = alpha;
+      ctx.translate(prim.x, prim.y);
+      roundedRectPath(ctx, 0, 0, w, h, Math.min(w, h) * 0.07);
+      ctx.fillStyle = hexToRgba(color, 0.07 + intensity * 0.09);
+      ctx.fill();
+      ctx.lineWidth = prim.active ? 1.8 + glow * 0.35 : 1.2;
+      ctx.strokeStyle = hexToRgba(color, 0.4 + intensity * 0.45);
+      ctx.stroke();
+      const headH = Math.max(8, h * 0.11);
+      roundedRectPath(ctx, 0, -h / 2 + headH * 0.75, w * 0.86, headH, 3);
+      ctx.fillStyle = hexToRgba(color, 0.22 + intensity * 0.22);
+      ctx.fill();
+      if (prim.label) {
+        ctx.font = '700 8px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = hexToRgba('#ffffff', 0.86);
+        ctx.fillText(prim.label, 0, -h / 2 + headH * 0.78);
+      }
+      const knobs = Array.isArray(prim.knobs) ? prim.knobs : [];
+      const knobY = -h * 0.16;
+      knobs.forEach((value, k) => {
+        const kx = (k - (knobs.length - 1) / 2) * w * 0.28;
+        const kr = Math.max(3, w * 0.085);
+        ctx.strokeStyle = hexToRgba(color, 0.55 + intensity * 0.2);
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(kx, knobY, kr, 0, TAU);
+        ctx.stroke();
+        const ang = -Math.PI * 0.75 + clamp(value, 0, 1) * Math.PI * 1.5;
+        ctx.beginPath();
+        ctx.moveTo(kx, knobY);
+        ctx.lineTo(kx + Math.cos(ang) * kr * 0.8, knobY + Math.sin(ang) * kr * 0.8);
+        ctx.stroke();
+      });
+      const meterX = w * 0.34;
+      const meterTop = h * 0.06;
+      const meterH = h * 0.32;
+      ctx.fillStyle = hexToRgba(color, 0.16);
+      roundedRectPath(ctx, meterX, meterTop + meterH / 2, Math.max(3, w * 0.08), meterH, 2);
+      ctx.fill();
+      const level = clamp(prim.level ?? 0.5, 0, 1);
+      ctx.fillStyle = hexToRgba(color, 0.75);
+      roundedRectPath(ctx, meterX, meterTop + meterH - (meterH * level) / 2, Math.max(3, w * 0.08), Math.max(1.5, meterH * level), 2);
+      ctx.fill();
+      for (let i = 0; i < 4; i++) {
+        const on = level > (i + 0.5) / 4;
+        ctx.fillStyle = hexToRgba(on ? '#ffffff' : color, on ? 0.72 : 0.2);
+        ctx.beginPath();
+        ctx.arc((i - 1.5) * w * 0.15, h * 0.32, Math.max(1.5, w * 0.035), 0, TAU);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'cable': {
+      const points = Array.isArray(prim.points) ? prim.points : [];
+      if (points.length < 2) break;
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = hexToRgba(color, 0.18 * intensity);
+      ctx.lineWidth = (prim.thickness || 3) * 3.2;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba(color, 0.62 + intensity * 0.24);
+      ctx.lineWidth = prim.thickness || 3;
+      ctx.stroke();
+      ctx.strokeStyle = hexToRgba('#ffffff', 0.34);
+      ctx.lineWidth = Math.max(1, (prim.thickness || 3) * 0.3);
+      ctx.stroke();
+      for (const end of [points[0], points[points.length - 1]]) {
+        drawGlowDot(ctx, end.x, end.y, 2.8, '#ffffff', 0.8 * alpha, 1.4);
+      }
+      break;
+    }
+    case 'bar': {
+      const w = Math.max(4, prim.width);
+      const h = Math.max(4, prim.height);
+      const top = prim.y - h / 2;
+      const bottom = prim.y + h / 2;
+      const grad = ctx.createLinearGradient(prim.x, bottom, prim.x, top);
+      grad.addColorStop(0, hexToRgba(color, 0.16 * alpha));
+      grad.addColorStop(0.55, hexToRgba(color, 0.55 * alpha));
+      grad.addColorStop(1, hexToRgba(color, 0.95 * alpha));
+      ctx.fillStyle = grad;
+      roundedRectPath(ctx, prim.x, prim.y, w, h, Math.min(w, h) * 0.28);
+      ctx.fill();
+      ctx.fillStyle = hexToRgba('#ffffff', 0.75);
+      roundedRectPath(ctx, prim.x, top + Math.max(1.5, w * 0.16), w * 0.72, Math.max(1.5, w * 0.18), 1.5);
+      ctx.fill();
+      break;
+    }
+    case 'voxel': {
+      const faces = Array.isArray(prim.faces) ? prim.faces : [];
+      ctx.globalAlpha = alpha;
+      for (const face of faces) {
+        const points = face && Array.isArray(face.points) ? face.points : [];
+        if (points.length < 3) continue;
+        const shade = clamp(face.shade ?? 0.6, 0.15, 1.2);
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+        ctx.closePath();
+        ctx.fillStyle = hexToRgba(color, clamp((0.08 + intensity * 0.22) * shade, 0, 0.75));
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(face.top ? '#ffffff' : color, clamp((prim.selected ? 0.72 : 0.38) * shade + intensity * 0.16, 0, 0.95));
+        ctx.lineWidth = face.top ? 1.2 : 0.8;
+        ctx.stroke();
+      }
+      if (prim.selected) {
+        drawGlowDot(ctx, prim.x, prim.y - Math.max(2, prim.height * 0.18), 2.6, color, 0.75, 1.6);
+      }
+      break;
+    }
+    case 'swatch': {
+      const w = Math.max(8, prim.width);
+      const h = Math.max(8, prim.height);
+      ctx.globalAlpha = alpha;
+      ctx.translate(prim.x, prim.y);
+      roundedRectPath(ctx, 0, 0, w, h, Math.min(w, h) * 0.26);
+      ctx.fillStyle = hexToRgba(color, 0.22 + intensity * 0.38);
+      ctx.fill();
+      ctx.lineWidth = prim.selected ? 2 : 1.1;
+      ctx.strokeStyle = hexToRgba(prim.selected ? '#ffffff' : color, 0.55 + intensity * 0.35);
+      ctx.stroke();
+      if (prim.selected) {
+        ctx.strokeStyle = hexToRgba(color, 0.65);
+        ctx.lineWidth = 1;
+        roundedRectPath(ctx, 0, 0, w * 1.35, h * 1.35, Math.min(w, h) * 0.36);
+        ctx.stroke();
+      }
+      drawGlowDot(ctx, 0, 0, w * 0.28, color, 0.85, 1.2);
+      if (prim.label) {
+        ctx.font = '600 7px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = hexToRgba('#ffffff', 0.58);
+        ctx.fillText(prim.label, w * 0.75, 0);
+      }
+      break;
+    }
+    case 'mirror': {
+      const corners = Array.isArray(prim.corners) ? prim.corners : [];
+      if (corners.length < 4) break;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = hexToRgba(color, 0.05 + intensity * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(corners[0].x, corners[0].y);
+      for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(color, 0.45 + intensity * 0.3);
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(corners[0].x, corners[0].y);
+      ctx.lineTo(corners[3].x, corners[3].y);
+      ctx.stroke();
+      if (prim.label) {
+        ctx.font = '700 8px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = hexToRgba('#ffffff', 0.72);
+        ctx.fillText(prim.label, (corners[0].x + corners[1].x) / 2, Math.min(corners[0].y, corners[3].y) - 4);
+      }
+      break;
+    }
+    case 'turntable': {
+      const points = Array.isArray(prim.points) ? prim.points : [];
+      if (points.length < 3) break;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      ctx.closePath();
+      ctx.fillStyle = hexToRgba(color, 0.04 + intensity * 0.04);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(color, 0.45 + intensity * 0.35);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      const inner = Array.isArray(prim.innerRing) ? prim.innerRing : [];
+      if (inner.length >= 3) {
+        ctx.strokeStyle = hexToRgba(color, 0.24);
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(inner[0].x, inner[0].y);
+        for (let i = 1; i < inner.length; i++) ctx.lineTo(inner[i].x, inner[i].y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      const ticks = Array.isArray(prim.ticks) ? prim.ticks : [];
+      ctx.strokeStyle = hexToRgba(color, 0.42 + intensity * 0.2);
+      ctx.lineWidth = 1;
+      for (const tick of ticks) {
+        if (!tick || !tick.a || !tick.b) continue;
+        ctx.beginPath();
+        ctx.moveTo(tick.a.x, tick.a.y);
+        ctx.lineTo(tick.b.x, tick.b.y);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'gizmo': {
+      const origin = prim.originScreen;
+      const axes = Array.isArray(prim.axes) ? prim.axes : [];
+      if (!origin) break;
+      ctx.globalAlpha = alpha;
+      for (const axis of axes) {
+        if (!axis || !axis.end) continue;
+        ctx.strokeStyle = hexToRgba(axis.color || color, 0.75 + intensity * 0.15);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(axis.origin?.x ?? origin.x, axis.origin?.y ?? origin.y);
+        ctx.lineTo(axis.end.x, axis.end.y);
+        ctx.stroke();
+        ctx.fillStyle = hexToRgba(axis.color || color, 0.92);
+        ctx.beginPath();
+        ctx.arc(axis.end.x, axis.end.y, 2.2, 0, TAU);
+        ctx.fill();
+        if (axis.label) {
+          ctx.font = '700 8px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = hexToRgba(axis.color || '#ffffff', 0.88);
+          ctx.fillText(axis.label, axis.end.x + (axis.dx || 0), axis.end.y + (axis.dy || 0));
+        }
+      }
+      break;
+    }
     default: {
       drawGlowDot(ctx, prim.x, prim.y, Math.max(1.5, prim.radius * 0.45 || 2), color, 0.85 * alpha, glow);
       break;
@@ -2536,7 +3557,7 @@ function describeProbeError(result) {
 }
 
 /**
- * Mount the Interactive Blood XR 9-World Live WASM Arcade Launcher & 3D
+ * Mount the Interactive Blood XR 12-World Live WASM Arcade Launcher & 3D
  * Preview Stage into a container element (or selector string). Returns a
  * controller `{ selectWorld, setCategory, setSearch, probeWasm, getState,
  * render, destroy, ... }` or null when the container cannot be resolved.
@@ -2670,7 +3691,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
     'data-category': state.category,
     'data-hz': String(initialWorld.targetHz),
     'data-preset': initialWorld.previewPreset,
-    'aria-label': 'Interactive Blood XR 9-world live WASM arcade launcher and 3D preview stage',
+    'aria-label': 'Interactive Blood XR 12-world live WASM arcade launcher and 3D preview stage',
   });
   rootEl.style && setStyleVar(rootEl, '--bxr-accent', initialWorld.accent);
   rootEl.style && setStyleVar(rootEl, '--bxr-accent-2', initialWorld.accent2);
@@ -2685,16 +3706,16 @@ export function mountBloodXrArcade(containerEl, options = {}) {
   } else {
     titleEl.textContent = 'Interactive Blood XR Arcade';
   }
-  titleEl.appendChild(makeEl('em', null, null, ' · 9-World Preview Stage'));
+  titleEl.appendChild(makeEl('em', null, null, ' · 12-World Preview Stage'));
   headCopy.appendChild(titleEl);
   headCopy.appendChild(makeEl(
     'p',
     'bxr-sub',
     null,
-    'Nine compiled Blood 0.0.22 WASM worlds in one obsidian-glass launcher. Drag the live additive-optics stage to orbit, click to pulse a target, then boot and validate the real ./xr/<world>.wasm binary before launching in the Simulator.',
+    'Twelve compiled Blood 0.0.22 WASM worlds in one obsidian-glass launcher. Drag the live additive-optics stage to orbit, click to pulse a target, then boot and validate the real ./xr/<world>.wasm binary before launching in the Simulator.',
   ));
   const headMeta = makeEl('div', 'bxr-head-meta');
-  headMeta.appendChild(makeEl('span', 'bxr-chip bxr-chip-live', null, '9 WORLDS LIVE'));
+  headMeta.appendChild(makeEl('span', 'bxr-chip bxr-chip-live', null, `${BLOODXR_ARCADE_WORLDS.length} WORLDS LIVE`));
   headMeta.appendChild(makeEl('span', 'bxr-chip', null, 'BLOOD 0.0.22 · BXR.ABI V1'));
   headEl.appendChild(headCopy);
   headEl.appendChild(headMeta);

@@ -1,5 +1,5 @@
 // Blood Aura — Unified Interactive Labs Hub tests.
-// Covers catalog integrity (18 labs, 7 categories), pure filtering/resolution
+// Covers catalog integrity (24 labs, 7 categories), pure filtering/resolution
 // helpers, lazy dynamic loading, single-stage controller teardown, async race
 // protection, error recovery, hash deep-linking and keyboard tabbing.
 
@@ -46,7 +46,22 @@ const EXPECTED_LABS = [
   ['fitness-lifestyle', './fitness-lifestyle-demo.js', 'mountFitnessLifestyleDemo', 'Ecosystem'],
   ['optics-accessibility', './optics-accessibility-lab.js', 'mountOpticsAccessibilityLab', 'Hardware'],
   ['puck-companion', './puck-companion-web.js', 'mountPuckCompanionWeb', 'Hardware'],
+  ['globe-earth', './globe-earth-lab.js', 'mountGlobeEarthLab', 'XR Worlds'],
+  ['modular-synth', './modular-synth-lab.js', 'mountModularSynthLab', 'Audio & Cinema'],
+  ['voxel-sculpt', './voxel-sculpt-lab.js', 'mountVoxelSculptLab', 'XR Worlds'],
+  ['mindmap-notes', './mindmap-notes-lab.js', 'mountMindMapNotesLab', 'Productivity'],
+  ['copresence-room', './copresence-room-lab.js', 'mountCopresenceRoomLab', 'Voice & AI'],
+  ['perf-profiler', './perf-profiler-lab.js', 'mountPerfProfilerLab', 'Hardware'],
 ];
+
+const WAVE16_LAB_IDS = new Set([
+  'globe-earth',
+  'modular-synth',
+  'voxel-sculpt',
+  'mindmap-notes',
+  'copresence-room',
+  'perf-profiler',
+]);
 
 /* ── Compact mock DOM ───────────────────────────────────────────────────── */
 
@@ -398,9 +413,9 @@ test('module exists, is substantial, parses cleanly and avoids static lab import
 
 /* ── 2. Catalog & categories ────────────────────────────────────────────── */
 
-test('LAB_CATALOG contains exactly 18 frozen, unique, well-formed labs', () => {
+test('LAB_CATALOG contains exactly 24 frozen, unique, well-formed labs', () => {
   assert.ok(Object.isFrozen(LAB_CATALOG));
-  assert.equal(LAB_CATALOG.length, 18);
+  assert.equal(LAB_CATALOG.length, 24);
   assert.deepEqual(
     LAB_CATALOG.map((lab) => [lab.id, lab.modulePath, lab.mountExport, lab.category]),
     EXPECTED_LABS,
@@ -428,7 +443,7 @@ test('LAB_CATALOG contains exactly 18 frozen, unique, well-formed labs', () => {
     paths.add(lab.modulePath);
     exportsSet.add(lab.mountExport);
   }
-  assert.equal(ids.size, 18);
+  assert.equal(ids.size, 24);
 });
 
 test('LAB_CATEGORIES is frozen with the seven showcase categories', () => {
@@ -447,10 +462,18 @@ test('LAB_CATEGORIES is frozen with the seven showcase categories', () => {
   }
 });
 
-test('all 18 catalog module files exist in site/js and declare their mount export', () => {
+test('catalog module files present in site/js declare their mount export', () => {
   for (const lab of LAB_CATALOG) {
     const filePath = join(ROOT, 'site/js', lab.modulePath.replace(/^\.\//, ''));
-    assert.ok(existsSync(filePath), `${lab.id} module ${lab.modulePath} exists in site/js/`);
+    if (!existsSync(filePath)) {
+      // Wave 16 lab modules are authored by sibling agents; the hub catalog
+      // must be independently testable with the injectable mock loader.
+      assert.ok(
+        WAVE16_LAB_IDS.has(lab.id),
+        `${lab.id} module ${lab.modulePath} exists in site/js/`,
+      );
+      continue;
+    }
     const source = readFileSync(filePath, 'utf8');
     const fnPattern = new RegExp(`export\\s+(?:async\\s+)?function\\s+${lab.mountExport}\\b`);
     const constPattern = new RegExp(`export\\s+const\\s+${lab.mountExport}\\b`);
@@ -461,23 +484,64 @@ test('all 18 catalog module files exist in site/js and declare their mount expor
   }
 });
 
+test('Wave 16 labs lazy-load through the injectable mock loader', async () => {
+  const expected = [
+    ['globe-earth', './globe-earth-lab.js', 'mountGlobeEarthLab', 'XR Worlds'],
+    ['modular-synth', './modular-synth-lab.js', 'mountModularSynthLab', 'Audio & Cinema'],
+    ['voxel-sculpt', './voxel-sculpt-lab.js', 'mountVoxelSculptLab', 'XR Worlds'],
+    ['mindmap-notes', './mindmap-notes-lab.js', 'mountMindMapNotesLab', 'Productivity'],
+    ['copresence-room', './copresence-room-lab.js', 'mountCopresenceRoomLab', 'Voice & AI'],
+    ['perf-profiler', './perf-profiler-lab.js', 'mountPerfProfilerLab', 'Hardware'],
+  ];
+  const fixture = createFixture({ autoSelect: false });
+  assert.equal(fixture.calls.length, 0);
+
+  for (const [id, modulePath, mountExport, category] of expected) {
+    const entry = resolveLabById(id);
+    assert.ok(entry, `${id} exists in catalog`);
+    assert.equal(entry.modulePath, modulePath);
+    assert.equal(entry.mountExport, mountExport);
+    assert.equal(entry.category, category);
+    assert.ok(LAB_CATEGORIES.includes(entry.category), `${id} uses an existing category`);
+
+    const controller = await fixture.hub.selectLab(id);
+    assert.ok(controller, `${id} mounts via mock loader`);
+    assert.equal(fixture.hub.getState().activeLabId, id);
+    assert.equal(fixture.hub.getState().status, 'ready');
+    assert.ok(findByAttr(fixture.container, 'data-mounted-lab', id));
+  }
+
+  assert.deepEqual(fixture.calls, expected.map(([, modulePath]) => modulePath));
+  fixture.hub.destroy();
+  assert.deepEqual(
+    [...fixture.destroys].sort(),
+    expected.map(([id]) => id).sort(),
+  );
+});
+
 /* ── 3. Pure helpers ────────────────────────────────────────────────────── */
 
 test('filterLabs filters by category, query and combined tokens without mutating input', () => {
   const snapshot = LAB_CATALOG.map((lab) => lab.id);
 
   assert.deepEqual(filterLabs(LAB_CATALOG).map((l) => l.id), snapshot);
-  assert.equal(filterLabs(LAB_CATALOG, {}).length, 18);
-  assert.equal(filterLabs(LAB_CATALOG, null).length, 18);
+  assert.equal(filterLabs(LAB_CATALOG, {}).length, 24);
+  assert.equal(filterLabs(LAB_CATALOG, null).length, 24);
   assert.deepEqual(filterLabs(null), []);
-  assert.deepEqual(filterLabs(LAB_CATALOG, { category: 'all' }).length, 18);
-  assert.equal(filterLabs(LAB_CATALOG, { category: 'All 18' }).length, 18);
+  assert.deepEqual(filterLabs(LAB_CATALOG, { category: 'all' }).length, 24);
+  assert.equal(filterLabs(LAB_CATALOG, { category: 'All 24' }).length, 24);
 
   const xr = filterLabs(LAB_CATALOG, { category: 'XR Worlds' });
-  assert.deepEqual(xr.map((l) => l.id), ['bloodxr-arcade', 'live-wasm-runner', 'wasm-bench-charts']);
+  assert.deepEqual(xr.map((l) => l.id), [
+    'bloodxr-arcade',
+    'live-wasm-runner',
+    'wasm-bench-charts',
+    'globe-earth',
+    'voxel-sculpt',
+  ]);
   assert.deepEqual(
     filterLabs(LAB_CATALOG, { category: 'xr worlds' }).map((l) => l.id),
-    ['bloodxr-arcade', 'live-wasm-runner', 'wasm-bench-charts'],
+    ['bloodxr-arcade', 'live-wasm-runner', 'wasm-bench-charts', 'globe-earth', 'voxel-sculpt'],
   );
   assert.deepEqual(filterLabs(LAB_CATALOG, { category: 'Gaming' }).map((l) => l.id), [
     'trackir-cockpit',
@@ -486,6 +550,7 @@ test('filterLabs filters by category, query and combined tokens without mutating
   assert.deepEqual(filterLabs(LAB_CATALOG, { category: 'Hardware' }).map((l) => l.id), [
     'optics-accessibility',
     'puck-companion',
+    'perf-profiler',
   ]);
   assert.deepEqual(filterLabs(LAB_CATALOG, { category: 'Nonexistent' }), []);
 
@@ -500,6 +565,7 @@ test('filterLabs filters by category, query and combined tokens without mutating
     'interpreter',
     'agent-planner',
     'plugin-marketplace',
+    'copresence-room',
   ]);
   assert.deepEqual(filterLabs(LAB_CATALOG, { query: 'hardware battery' }).map((l) => l.id), ['puck-companion']);
   assert.deepEqual(filterLabs(LAB_CATALOG, { query: 'no-such-lab-xyz' }), []);
@@ -509,8 +575,8 @@ test('filterLabs filters by category, query and combined tokens without mutating
   assert.deepEqual(filterLabs(LAB_CATALOG, { category: 'Gaming', query: 'voice' }), []);
 
   // Non-string / whitespace queries are tolerated.
-  assert.equal(filterLabs(LAB_CATALOG, { query: '   ' }).length, 18);
-  assert.equal(filterLabs(LAB_CATALOG, { query: null }).length, 18);
+  assert.equal(filterLabs(LAB_CATALOG, { query: '   ' }).length, 24);
+  assert.equal(filterLabs(LAB_CATALOG, { query: null }).length, 24);
   assert.deepEqual(LAB_CATALOG.map((lab) => lab.id), snapshot, 'catalog order unchanged');
 });
 
@@ -590,7 +656,7 @@ test('mountLabsHub builds the shell, pills, rail and stays lazy until selected',
 
   const pills = findAllByAttr(root, 'data-hub-category');
   assert.equal(pills.length, 8);
-  assert.equal(pills[0].textContent, 'All 18');
+  assert.equal(pills[0].textContent, 'All 24');
   assert.deepEqual(
     pills.slice(1).map((pill) => pill.textContent),
     ['XR Worlds', 'Audio & Cinema', 'Gaming', 'Voice & AI', 'Productivity', 'Ecosystem', 'Hardware'],
@@ -599,8 +665,8 @@ test('mountLabsHub builds the shell, pills, rail and stays lazy until selected',
   assert.ok(pills[0].className.includes('is-active'));
 
   const railButtons = findAllByAttr(root, 'data-lab-id');
-  assert.equal(railButtons.length, 18);
-  assert.equal(new Set(railButtons.map((btn) => btn.getAttribute('data-lab-id'))).size, 18);
+  assert.equal(railButtons.length, 24);
+  assert.equal(new Set(railButtons.map((btn) => btn.getAttribute('data-lab-id'))).size, 24);
 
   const stage = findByAttr(root, 'data-hub-stage');
   assert.ok(stage, 'single stage host exists');
@@ -612,8 +678,8 @@ test('mountLabsHub builds the shell, pills, rail and stays lazy until selected',
   assert.equal(state.activeLab, null);
   assert.equal(state.status, 'idle');
   assert.equal(state.error, null);
-  assert.equal(state.labCount, 18);
-  assert.equal(state.visibleLabIds.length, 18);
+  assert.equal(state.labCount, 24);
+  assert.equal(state.visibleLabIds.length, 24);
   assert.deepEqual(state.loadedIds, []);
   assert.equal(hub.getActiveLab(), null);
 });
@@ -663,12 +729,12 @@ test('category pills and instant search filter the rail without loading labs', (
 
   hub.setCategory('xr worlds');
   assert.equal(hub.getState().category, 'XR Worlds');
-  assert.equal(findAllByAttr(rail(), 'data-lab-id').length, 3);
+  assert.equal(findAllByAttr(rail(), 'data-lab-id').length, 5);
   assert.equal(findByAttr(root, 'data-hub-category', 'XR Worlds').getAttribute('aria-pressed'), 'true');
 
   hub.setCategory('not-a-category');
   assert.equal(hub.getState().category, 'all');
-  assert.equal(findAllByAttr(rail(), 'data-lab-id').length, 18);
+  assert.equal(findAllByAttr(rail(), 'data-lab-id').length, 24);
 
   const search = findByAttr(root, 'data-hub-search');
   assert.ok(search);
@@ -698,7 +764,7 @@ test('category pills and instant search filter the rail without loading labs', (
   assert.equal(hub.getState().category, 'all');
   assert.equal(hub.getState().query, '');
   assert.equal(search.value, '');
-  assert.equal(findAllByAttr(rail(), 'data-lab-id').length, 18);
+  assert.equal(findAllByAttr(rail(), 'data-lab-id').length, 24);
   assert.equal(calls.length, 0);
 });
 
@@ -788,7 +854,7 @@ test('switching labs destroys the previous controller before mounting the next',
   hub.destroy();
 });
 
-test('autoSelect loads only the first lab (or deep link), never all 18', async () => {
+test('autoSelect loads only the first lab (or deep link), never all 24', async () => {
   const fixture = createFixture({ autoSelect: true });
   await waitFor(() => fixture.hub.getState().status === 'ready', 'initial lab ready');
   assert.equal(fixture.hub.getActiveLab(), 'bloodxr-arcade');
@@ -1015,7 +1081,7 @@ test('ArrowLeft/ArrowRight cycles visible labs and ignores typing/modifier keys'
 
   // Wrap backwards from first to last.
   press(root, 'ArrowLeft');
-  await waitFor(() => hub.getState().activeLabId === 'puck-companion', 'wrap last');
+  await waitFor(() => hub.getState().activeLabId === 'perf-profiler', 'wrap last');
   await waitFor(() => hub.getState().status === 'ready', 'wrap last ready');
 
   // Wrap forwards from last to first.

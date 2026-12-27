@@ -24,7 +24,7 @@ export const MAX_RECENT_ACTIONS = 6;
 
 export const PALETTE_GROUPS = Object.freeze({
   MODES: 'Spatial Modes',
-  WORLDS: 'Blood XR 9 Worlds',
+  WORLDS: 'Blood XR 12 Worlds',
   VOICE: 'Voice Commands',
   LABS: 'Interactive Labs',
   PAGES: 'Pages & Docs',
@@ -370,6 +370,9 @@ const WORLD_DEFS = [
   { id: 'aura-whiteboard', title: 'Aura Whiteboard', category: 'Creative', tagline: 'Infinite mid-air canvas with prism-ink ribbons', keywords: ['whiteboard', 'creative', 'canvas', 'draw', 'notes', 'prism'] },
   { id: 'aura-tabletop', title: 'Aura Tabletop', category: 'Tabletop', tagline: '8×8 tabletop world with bare-hand dice', keywords: ['tabletop', 'board', 'chess', 'dice', 'pieces', 'strategy'] },
   { id: 'aura-cyberdeck', title: 'Aura Cyber Deck', category: 'Telemetry', tagline: 'Operations deck of live telemetry pillars at 120 Hz', keywords: ['cyberdeck', 'telemetry', 'operations', 'pillars', 'systems', '120 Hz'] },
+  { id: 'aura-earth', title: 'Aura Earth Globe', category: 'Earth & Science', tagline: 'Interactive 90 Hz holographic globe with city beacons and orbital satellites', keywords: ['earth', 'globe', 'world', 'geography', 'satellites', 'cities', '90 Hz'] },
+  { id: 'aura-synth', title: 'Aura Synth Modular', category: 'Music', tagline: '120 Hz spatial modular synthesizer with patch cables and oscilloscope', keywords: ['synth', 'modular', 'music', 'synthesizer', 'patch cables', 'oscilloscope', '120 Hz'] },
+  { id: 'aura-studio3d', title: 'Aura Studio 3D', category: 'Creative', tagline: 'Spatial voxel and CAD turntable sculptor with symmetry mirror', keywords: ['studio', '3d', 'voxel', 'cad', 'sculpt', 'turntable', 'creative', '120 Hz'] },
 ];
 
 const VOICE_COMMAND_EXAMPLES = [
@@ -420,11 +423,17 @@ const LAB_DEFS = [
   { id: 'perf-monitor-lab', title: 'Performance Monitor', tab: 'perf-monitor', href: './index.html?tab=perf-monitor#labs', subtitle: 'Live frame timing, X1S budget and thermals', keywords: ['performance', 'fps', 'frame', 'latency', 'labs hub'] },
   { id: 'interpreter-lab', title: '9-Language Live Interpreter', tab: 'interpreter', href: './index.html?tab=interpreter#labs', subtitle: 'Real-time speech translation and offline NLU', keywords: ['interpreter', 'translate', 'languages', 'travel', 'labs hub'] },
   { id: 'travel-mode-lab', title: 'Travel Mode Stabilizer', tab: 'travel', href: './index.html?tab=travel#labs', subtitle: 'Flight horizon lock and turbulence filtering', keywords: ['travel', 'airplane', 'flight', 'stabilizer', 'labs hub'] },
+  { id: 'globe-earth', title: 'Globe Earth Lab', tab: 'globe-earth', href: './index.html#lab=globe-earth', subtitle: 'Interactive WebXR Earth globe with city beacons and satellite orbits', keywords: ['webxr', 'globe', 'globe earth', 'earth', 'planet', 'geography', 'cities', 'satellites', 'labs hub'] },
+  { id: 'modular-synth', title: 'Modular Synth Lab', tab: 'modular-synth', href: './index.html#lab=modular-synth', subtitle: 'Interactive WebXR modular synthesizer with patch cables and oscilloscope', keywords: ['webxr', 'modular', 'modular synth', 'synth', 'synthesizer', 'patch cables', 'oscilloscope', 'music', 'labs hub'] },
+  { id: 'voxel-sculpt', title: 'Voxel Sculpt Lab', tab: 'voxel-sculpt', href: './index.html#lab=voxel-sculpt', subtitle: 'Interactive WebXR voxel sculptor with symmetry mirror and turntable', keywords: ['webxr', 'voxel', 'voxel sculpt', 'sculpt', 'sculpture', 'cad', 'turntable', '3d', 'labs hub'] },
+  { id: 'mindmap-notes', title: 'Mindmap Notes Lab', tab: 'mindmap-notes', href: './index.html#lab=mindmap-notes', subtitle: 'Interactive WebXR mind map and spatial notes canvas', keywords: ['webxr', 'mindmap', 'mindmap notes', 'mind map', 'notes', 'markdown', 'knowledge graph', 'productivity', 'labs hub'] },
+  { id: 'copresence-room', title: 'Copresence Room Lab', tab: 'copresence-room', href: './index.html#lab=copresence-room', subtitle: 'Interactive WebXR shared room with avatars and multi-user presence', keywords: ['webxr', 'copresence', 'copresence room', 'co-presence', 'shared space', 'multiplayer', 'avatars', 'collaboration', 'labs hub'] },
+  { id: 'perf-profiler', title: 'Perf Profiler Lab', tab: 'perf-profiler', href: './index.html#lab=perf-profiler', subtitle: 'Interactive WebXR frame-time, FPS and renderer profiler', keywords: ['webxr', 'perf', 'perf profiler', 'performance', 'profiler', 'frame timing', 'fps', 'telemetry', '120 Hz', 'labs hub'] },
 ];
 
 const PAGE_DEFS = [
   { id: 'page-simulator', title: 'Simulator', href: './index.html#playground', subtitle: 'Live spatial simulator with 24 voice tools', keywords: ['simulator', 'playground', 'live demo', 'stage', 'spatial os'], actionType: 'simulator', glyph: '▶' },
-  { id: 'page-arcade', title: 'Playable XR Arcade', href: './arcade.html', subtitle: '9 compiled Blood XR WASM worlds — playable in browser', keywords: ['arcade', 'playable', 'wasm', 'blood xr', '9 worlds', 'games'], actionType: 'page', glyph: '09' },
+  { id: 'page-arcade', title: 'Playable XR Arcade', href: './arcade.html', subtitle: '12 compiled Blood XR WASM worlds — playable in browser', keywords: ['arcade', 'playable', 'wasm', 'blood xr', '12 worlds', 'games'], actionType: 'page', glyph: '12' },
   { id: 'page-remote', title: 'Compute Puck Remote', href: './remote.html', subtitle: 'LAN remote control for the XREAL Aura Compute Puck', keywords: ['remote', 'compute puck', 'lan', 'controller', 'pairing'], actionType: 'page', glyph: 'RC' },
   { id: 'page-docs', title: 'Architecture Docs', href: './docs.html', subtitle: 'Interactive architecture, protocol and operator guides', keywords: ['docs', 'documentation', 'architecture', 'protocol', 'guides', 'manual'], actionType: 'page', glyph: 'DC' },
   { id: 'page-github', title: 'GitHub Repo', href: GITHUB_REPO, external: true, subtitle: 'nearbycoder/blood-aura — MIT open source', keywords: ['github', 'repo', 'source', 'repository', 'mit', 'open source', 'clone'], actionType: 'link', glyph: 'GH' },
@@ -433,6 +442,8 @@ const PAGE_DEFS = [
   { id: 'page-blood-xr', title: 'Blood XR Engine', href: BLOOD_XR_REPO, external: true, subtitle: 'The open-source spatial engine powering Blood Aura worlds', keywords: ['blood xr', 'engine', 'github', 'runtime', 'wasm', 'bxr'], actionType: 'link', glyph: 'XR' },
   { id: 'page-hardware', title: 'XREAL Aura Hardware', href: './index.html#aura', subtitle: 'Optics, Micro-OLED panels, electrochromic dimming and Puck', keywords: ['xreal', 'aura', 'hardware', 'optics', 'specs', 'puck', 'micro oled'], actionType: 'page', glyph: 'HW' },
   { id: 'page-voice', title: 'Voice AI & NeuTTS', href: './index.html#voice', subtitle: '24 tools, OpenAI Subscription OAuth and 47 ms NeuTTS', keywords: ['voice', 'neutts', 'openai', 'tool calling', 'pkce', 'tts'], actionType: 'page', glyph: 'AI' },
+  { id: 'page-video-library', title: '40 Live Feature Demos', href: './index.html#video-library', subtitle: 'Browse 40 live captured feature demo videos in the atlas library', keywords: ['video library', 'video-library', '40 demos', '40 live demos', 'feature demos', 'videos', 'gallery', 'showcase'], actionType: 'page', glyph: '40' },
+  { id: 'page-demo-reel', title: '16-Chapter Demo Reel', href: './index.html#demo-reel-mount', subtitle: 'Watch the 16-chapter flagship Blood Aura v1.0.0 demo reel', keywords: ['demo reel', 'demo-reel', '16 chapter', '16-chapter', 'reel', 'video', 'cinema', 'tour'], actionType: 'page', glyph: '16' },
 ];
 
 function makeItem(def) {
@@ -467,8 +478,8 @@ function makeItem(def) {
 
 /**
  * Builds the curated Blood Aura spotlight catalog: 5 spatial modes,
- * 9 compiled Blood XR WASM worlds, 24 runnable voice command examples,
- * 20 Interactive Labs tabs, and 10 Pages & Docs shortcuts (68 items total).
+ * 12 compiled Blood XR WASM worlds, 24 runnable voice command examples,
+ * 26 Interactive Labs tabs, and 12 Pages & Docs shortcuts (79 items total).
  * Returns a fresh array of fresh item objects on every call.
  */
 export function buildDefaultPaletteItems() {

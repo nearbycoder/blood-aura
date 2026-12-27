@@ -1,5 +1,5 @@
 // Real integration tests for site/js/live-wasm-runner.js:
-// boots ALL NINE compiled site/xr/*.wasm binaries through bxr.abi v1,
+// boots ALL TWELVE compiled site/xr/*.wasm binaries through bxr.abi v1,
 // steps them, checks zero WASM memory page growth, projection depth sorting,
 // and the full mock-DOM mount lifecycle (fetch, HUD, orbit, controls, errors).
 import test from 'node:test';
@@ -31,6 +31,9 @@ const EXPECTED_WORLDS = [
   { id: 'aura-whiteboard', title: 'Aura Whiteboard', targetHz: 90, category: 'Creative', accent: '#38bdf8', defaultDimming: 2 },
   { id: 'aura-tabletop', title: 'Aura Tabletop', targetHz: 90, category: 'Tabletop', accent: '#ff8aa3', defaultDimming: 2 },
   { id: 'aura-cyberdeck', title: 'Aura Cyber Deck', targetHz: 120, category: 'Telemetry', accent: '#22d3ee', defaultDimming: 4 },
+  { id: 'aura-earth', title: 'Aura Earth Globe', targetHz: 90, category: 'Education', accent: '#38bdf8', defaultDimming: 3 },
+  { id: 'aura-synth', title: 'Aura Synth Modular', targetHz: 120, category: 'Creative', accent: '#f472b6', defaultDimming: 4 },
+  { id: 'aura-studio3d', title: 'Aura Studio 3D', targetHz: 120, category: 'Creative', accent: '#fbbf24', defaultDimming: 3 },
 ];
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -467,8 +470,8 @@ test('live-wasm-runner.js is substantial, standalone, zero-dependency and syntac
   assert.match(SOURCE, /static async loadFromBytes\(bytes, config = \{\}\)/);
 });
 
-test('LIVE_WASM_WORLDS exports all 9 frozen worlds with exact metadata and wasm paths', () => {
-  assert.equal(LIVE_WASM_WORLDS.length, 9);
+test('LIVE_WASM_WORLDS exports all 12 frozen worlds with exact metadata and wasm paths', () => {
+  assert.equal(LIVE_WASM_WORLDS.length, 12);
   assert.ok(Object.isFrozen(LIVE_WASM_WORLDS));
   assert.ok(Object.isFrozen(LIVE_WASM_WORLD_IDS));
   assert.ok(Object.isFrozen(LIVE_WASM_WORLD_BY_ID));
@@ -502,10 +505,10 @@ test('default export is mountLiveWasmRunner', () => {
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
-   2. Real WASM integration — ALL 9 compiled binaries
+   2. Real WASM integration — ALL 12 compiled binaries
    ══════════════════════════════════════════════════════════════════════════ */
 
-test('all 9 real compiled site/xr/*.wasm worlds boot, step 10 frames, render and show +0 page growth', async (t) => {
+test('all 12 real compiled site/xr/*.wasm worlds boot, step 10 frames, render and show +0 page growth', async (t) => {
   let totalPagesBefore = 0;
   let totalPagesAfter = 0;
   let totalGrowth = 0;
@@ -707,6 +710,106 @@ test('all 9 real compiled site/xr/*.wasm worlds boot, step 10 frames, render and
   assert.ok(totalInstances > 0);
 });
 
+test('new compiled aura-earth, aura-synth and aura-studio3d worlds instantiate, step 60 frames and show +0 page growth', async (t) => {
+  const worlds = [
+    { id: 'aura-earth', targetHz: 90 },
+    { id: 'aura-synth', targetHz: 120 },
+    { id: 'aura-studio3d', targetHz: 120 },
+  ];
+  for (const world of worlds) {
+    await t.test(world.id, async () => {
+      const wasmPath = resolve(XR_DIR, `${world.id}.wasm`);
+      assert.ok(existsSync(wasmPath), `${world.id}.wasm should exist`);
+      const bytes = readFileSync(wasmPath);
+      assert.ok(WebAssembly.validate(bytes), `${world.id}.wasm should validate`);
+      const wasmModule = await WebAssembly.compile(bytes);
+      assert.ok(wasmModule instanceof WebAssembly.Module);
+
+      const session = await BloodXrWasmSession.loadFromBytes(wasmModule, {
+        mode: 'ar',
+        blend: 'additive',
+        targetHz: world.targetHz,
+      });
+      try {
+        assert.equal(session.module, wasmModule);
+        assert.equal(session.abiVersion, 1);
+        assert.equal(session.targetHz, world.targetHz);
+        assert.ok(session.meshCount > 0);
+        assert.ok(session.materialCount > 0);
+        assert.ok(session.bootFrame.draws > 0);
+
+        const baselinePages = session.memoryPages;
+        const exportNames = WebAssembly.Module.exports(wasmModule).map((entry) => entry.name);
+        assert.ok(exportNames.includes('bxr_frame'));
+        assert.ok(exportNames.includes('bxr_boot'));
+
+        let lastFrame = null;
+        for (let i = 0; i < 60; i += 1) {
+          lastFrame = session.stepFrame({
+            dt: 1 / world.targetHz,
+            timeSec: (i + 1) / world.targetHz,
+            pointerX: i % 2 === 0 ? 0.25 : 0.75,
+            pointerY: i % 2 === 0 ? 0.3 : 0.7,
+            pointerDown: i % 5 === 0,
+            mode: 'ar',
+          });
+          assert.ok(lastFrame.draws > 0, `${world.id} frame ${i} should emit draws`);
+          assert.ok(lastFrame.instanceCount > 0, `${world.id} frame ${i} should emit instances`);
+          assert.ok(lastFrame.triangles > 0);
+          assert.equal(lastFrame.memoryPages, baselinePages, `${world.id} frame ${i} pages should not grow`);
+          assert.equal(lastFrame.memoryGrowthPages, 0);
+          assert.equal(lastFrame.frameGrowthPages, 0);
+          assert.equal(lastFrame.zeroMemoryGrowth, true);
+        }
+        assert.ok(lastFrame);
+        assert.equal(session.framesStepped, 60);
+        assert.equal(session.frameCount, 60);
+        assert.equal(session.memoryPages, baselinePages);
+        assert.equal(session.maxMemoryPages, baselinePages);
+        assert.equal(session.memoryGrowthPages, 0);
+        assert.equal(session.zeroMemoryGrowth, true);
+        assert.equal(session.e.memory.buffer.byteLength / 65536, baselinePages);
+      } finally {
+        assert.equal(session.dispose(), true);
+      }
+    });
+  }
+});
+
+test('BloodXrWasmSession caches compiled WebAssembly.Modules by wasmPath config', async () => {
+  const wasmPath = './xr/aura-synth.wasm';
+  BloodXrWasmSession.clearModuleCache(wasmPath);
+  const bytes = readFileSync(resolve(XR_DIR, 'aura-synth.wasm'));
+  const first = await BloodXrWasmSession.loadFromBytes(bytes, {
+    mode: 'ar',
+    blend: 'additive',
+    targetHz: 120,
+    wasmPath,
+  });
+  const cached = BloodXrWasmSession.getCachedModule(wasmPath);
+  assert.ok(cached instanceof WebAssembly.Module);
+  assert.equal(first.module, cached);
+  assert.equal(BloodXrWasmSession.moduleCache.get(wasmPath), cached);
+
+  const second = await BloodXrWasmSession.loadFromBytes(bytes, {
+    mode: 'ar',
+    blend: 'additive',
+    targetHz: 120,
+    wasmPath,
+  });
+  try {
+    assert.equal(second.module, first.module, 'second load should reuse the compiled module');
+    assert.notEqual(second.e.memory.buffer, first.e.memory.buffer, 'sessions keep isolated linear memories');
+    const frame = second.stepFrame({ dt: 1 / 120, timeSec: 1 / 120, pointerX: 0.5, pointerY: 0.5, pointerDown: false });
+    assert.ok(frame.instanceCount > 0);
+    assert.equal(frame.memoryGrowthPages, 0);
+  } finally {
+    first.dispose();
+    second.dispose();
+    BloodXrWasmSession.clearModuleCache(wasmPath);
+  }
+});
+
 test('BloodXrWasmSession rejects invalid bytes and mismatched/missing exports with clear errors', async () => {
   await assert.rejects(
     () => BloodXrWasmSession.loadFromBytes(new Uint8Array([0, 1, 2, 3])),
@@ -851,12 +954,12 @@ test('mount builds the stage, fetches + boots real blood-aura.wasm, paints obsid
     assert.equal(typeof controller.destroy, 'function');
     assert.equal(controller.rootEl.parentNode, container);
 
-    // Scaffold: 9-world strip, canvas, controls, HUD, single style.
-    assert.equal(controller.elements.worldButtons.size, 9);
+    // Scaffold: 12-world strip, canvas, controls, HUD, single style.
+    assert.equal(controller.elements.worldButtons.size, 12);
     assert.equal(controller.canvas.tagName, 'CANVAS');
     assert.equal(controller.canvas.width, 640);
     assert.equal(controller.canvas.height, 400);
-    assert.equal(controller.elements.worlds.children.length, 9);
+    assert.equal(controller.elements.worlds.children.length, 12);
     assert.equal(controller.elements.dimInput.value, '2');
     assert.equal(controller.elements.rootEl.getAttribute('data-world'), 'blood-aura');
     assert.ok(doc.getElementById('live-wasm-runner-styles'));
@@ -1111,7 +1214,49 @@ test('mount wireframe toggle, dimming slider, keyboard shortcuts and Reset butto
   }
 });
 
-test('mount world selector and loadWorld switch among ALL 9 real WASM worlds with clean disposal', async () => {
+test('mount caches compiled WebAssembly.Module per wasmPath and skips refetch/recompile when switching back', async () => {
+  const { controller, fetchState } = makeMount({ autoStart: false });
+  try {
+    await controller.ready;
+    const initialModule = controller.session.module;
+    assert.ok(initialModule instanceof WebAssembly.Module);
+    assert.equal(controller.moduleCache.get('./xr/blood-aura.wasm'), initialModule);
+    assert.equal(fetchState.calls.filter((url) => url === './xr/blood-aura.wasm').length, 1);
+
+    const earth = await controller.loadWorld('aura-earth');
+    assert.ok(earth);
+    const earthModule = earth.module;
+    assert.ok(earthModule instanceof WebAssembly.Module);
+    assert.equal(controller.moduleCache.get('./xr/aura-earth.wasm'), earthModule);
+    assert.equal(fetchState.calls.filter((url) => url === './xr/aura-earth.wasm').length, 1);
+
+    const synth = await controller.loadWorld('aura-synth');
+    assert.ok(synth);
+    assert.notEqual(synth.module, earthModule);
+    assert.ok(synth.module instanceof WebAssembly.Module);
+
+    // Switch back to Aura Earth: no new fetch and exact same compiled module.
+    const earthAgain = await controller.loadWorld('aura-earth');
+    assert.ok(earthAgain);
+    assert.equal(earthAgain.module, earthModule);
+    assert.equal(fetchState.calls.filter((url) => url === './xr/aura-earth.wasm').length, 1);
+    const frame = controller.step(1 / 90);
+    assert.ok(frame && frame.instanceCount > 0);
+    assert.equal(frame.memoryGrowthPages, 0);
+
+    // Switch back to the initial world: also cache-hit without refetch.
+    const auraAgain = await controller.loadWorld('blood-aura');
+    assert.ok(auraAgain);
+    assert.equal(auraAgain.module, initialModule);
+    assert.equal(fetchState.calls.filter((url) => url === './xr/blood-aura.wasm').length, 1);
+    assert.equal(controller.getTelemetry().worldId, 'blood-aura');
+    assert.equal(controller.getTelemetry().loaded, true);
+  } finally {
+    controller.destroy();
+  }
+});
+
+test('mount world selector and loadWorld switch among ALL 12 real WASM worlds with clean disposal', async () => {
   const { controller, fetchState } = makeMount({ autoStart: false });
   try {
     await controller.ready;
@@ -1157,7 +1302,10 @@ test('mount world selector and loadWorld switch among ALL 9 real WASM worlds wit
     }
     // The original session was disposed when the first world switch happened.
     assert.equal(firstSession.disposed, true);
-    assert.equal(fetchState.calls.length >= LIVE_WASM_WORLDS.length + 1, true);
+    // Each unique world was fetched exactly once; repeats reuse the cached module.
+    const uniqueWorldUrls = new Set(fetchState.calls);
+    assert.equal(uniqueWorldUrls.size, LIVE_WASM_WORLDS.length);
+    assert.equal(fetchState.calls.length, LIVE_WASM_WORLDS.length);
 
     // World selector button click kicks off a real async load.
     const btn = controller.elements.worldButtons.get('aura-solar');
@@ -1185,7 +1333,7 @@ test('mount handles fetch failure with a graceful error banner, then recovers wh
     assert.match(controller.elements.errorDetail.textContent, /serve site\/ over HTTP/);
     assert.match(controller.elements.status.textContent, /Error/);
     // Stage still mounted with working selector; no throw.
-    assert.equal(controller.elements.worldButtons.size, 9);
+    assert.equal(controller.elements.worldButtons.size, 12);
     assert.ok(controller.ctx.ops.some((op) => op.name === 'fillText'));
 
     // Recover: network comes back and the same controller loads a real world.

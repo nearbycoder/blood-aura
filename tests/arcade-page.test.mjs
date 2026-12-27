@@ -224,7 +224,7 @@ test('exactly one inline module script and valid JSON-LD parse cleanly', () => {
   const ld = JSON.parse(jsonLdScript);
   assert.equal(ld['@type'], 'WebApplication');
   assert.equal(ld.name, 'Blood XR Arcade');
-  assert.match(ld.description, /649\.7 KB/);
+  assert.match(ld.description, /843\.9 KB/);
   assert.match(ld.url, /\/arcade\.html$/);
   assert.match(JSON.stringify(ld), /assets\/og-card\.svg/);
 });
@@ -349,7 +349,7 @@ test('sections and hero are properly labeled with headed hierarchy', () => {
     assert.match(source, new RegExp(`<section\\b[^>]*id="${sectionId}"[^>]*aria-labelledby="${headingId}"`));
     assert.match(source, new RegExp(`<h[1-3]\\b[^>]*id="${headingId}"`));
   }
-  assert.match(source, /<aside\b[^>]*class="arcade-hero-stats"[^>]*aria-label="Blood XR 9-world WASM telemetry"/);
+  assert.match(source, /<aside\b[^>]*class="arcade-hero-stats"[^>]*aria-label="Blood XR 12-world WASM telemetry"/);
 });
 
 /* ── 4. Relative references ──────────────────────────────────────────────── */
@@ -405,8 +405,8 @@ test('all relative href/src, import and data-wasm paths exist or are Wave 10 own
   }
 });
 
-test('all nine compiled .wasm binaries exist and have valid WebAssembly headers', () => {
-  assert.equal(BLOODXR_ARCADE_WORLDS.length, 9);
+test('all twelve compiled .wasm binaries exist and have valid WebAssembly headers', () => {
+  assert.equal(BLOODXR_ARCADE_WORLDS.length, 12);
   for (const world of BLOODXR_ARCADE_WORLDS) {
     const wasmPath = join(SITE, 'xr', `${world.id}.wasm`);
     assert.ok(isFile(wasmPath), `missing compiled module site/xr/${world.id}.wasm`);
@@ -420,10 +420,10 @@ test('all nine compiled .wasm binaries exist and have valid WebAssembly headers'
 /* ── 5. Hero stats & 9-world content ─────────────────────────────────────── */
 
 test('hero and telemetry copy state the required Blood XR arcade statistics', () => {
-  assert.match(source, /9\s+Compiled\s+Blood\s+0\.0\.22\s+WASM\s+XR\s+Worlds/i);
+  assert.match(source, /12\s+Compiled\s+Blood\s+0\.0\.22\s+WASM\s+XR\s+Worlds/i);
   assert.match(source, /Blood\s+0\.0\.22/);
-  assert.ok(source.includes('649.7 KB'), '649.7 KB gzipped total required');
-  assert.match(source, /649\.7 KB[\s\S]{0,80}gzipped total/i);
+  assert.ok(source.includes('843.9 KB'), '843.9 KB gzipped total required');
+  assert.match(source, /843\.9 KB[\s\S]{0,80}gzipped total/i);
   assert.ok(source.includes('120 Hz / 90 Hz'), '120 Hz / 90 Hz required');
   assert.match(source, /<b>\+0<\/b>[\s\S]{0,120}WASM memory page growth/);
   assert.match(source, /bxr\.abi/i);
@@ -432,9 +432,9 @@ test('hero and telemetry copy state the required Blood XR arcade statistics', ()
   assert.match(source, /zero-alloc/i);
 });
 
-test('all 9 world definitions, names, categories, Hz and dimming stats are referenced', () => {
-  assert.equal(BLOODXR_ARCADE_WORLDS.length, 9);
-  assert.equal(worldCards.size, 9, 'expected exactly 9 static roster world cards');
+test('all 12 world definitions, names, categories, Hz and dimming stats are referenced', () => {
+  assert.equal(BLOODXR_ARCADE_WORLDS.length, 12);
+  assert.equal(worldCards.size, 12, 'expected exactly 12 static roster world cards');
 
   for (const world of BLOODXR_ARCADE_WORLDS) {
     const card = worldCards.get(world.id);

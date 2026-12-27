@@ -1,0 +1,13 @@
+/// Aura Synth — a 120 Hz 3D modular patch-cable spatial synthesizer for XREAL Aura, in Blood XR.
+Package {
+    name: "aura_synth"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr", source: .Path { path: "engine/world" } }
+        Dep { name: "bxr.abi", source: .Path { path: "engine/abi" } }
+        Dep { name: "bxr.geo", source: .Path { path: "engine/geo" } }
+        Dep { name: "bxr.input", source: .Path { path: "engine/input" } }
+    ]
+    caps: []
+    ffi: Ffi { symbols: ["bxr_*", "synth_*"] }
+}

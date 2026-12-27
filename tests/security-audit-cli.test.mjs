@@ -28,8 +28,11 @@ const WASM_NAMES = [
   'aura-beats',
   'aura-cinema',
   'aura-cyberdeck',
+  'aura-earth',
   'aura-pulse',
   'aura-solar',
+  'aura-studio3d',
+  'aura-synth',
   'aura-tabletop',
   'aura-whiteboard',
   'aura-zen',
@@ -226,9 +229,9 @@ test('live repository passes the security, privacy and supply-chain audit at 100
 
   assert.equal(result.stats.npmRuntimeDeps, 0);
   assert.equal(result.stats.license, 'MIT');
-  assert.equal(result.stats.wasmFiles, 9);
-  assert.equal(result.stats.wasmMagicValid, 9);
-  assert.equal(result.stats.wasmChecksumsVerified, 9);
+  assert.equal(result.stats.wasmFiles, 12);
+  assert.equal(result.stats.wasmMagicValid, 12);
+  assert.equal(result.stats.wasmChecksumsVerified, 12);
   assert.equal(result.stats.androidModules, 7);
   assert.equal(result.stats.proguardModules, 7);
   assert.equal(result.stats.cryptoControlsPresent, 7);
@@ -249,7 +252,7 @@ test('CLI --json prints a parseable 100/A+ report and --help/--strict work', () 
   assert.equal(parsed.grade, 'A+');
   assert.equal(parsed.checks.length, 16);
   assert.equal(parsed.summary.passedChecks, 16);
-  assert.equal(parsed.stats.wasmChecksumsVerified, 9);
+  assert.equal(parsed.stats.wasmChecksumsVerified, 12);
 
   const helpRun = runCli(['--help']);
   assert.equal(helpRun.status, 0);
@@ -316,8 +319,8 @@ test('corrupted WASM magic drops score and fails audit', (t) => {
   assert.equal(result.ok, false);
   assert.ok(result.score < baseline.score, `expected score drop from ${baseline.score}, got ${result.score}`);
   assert.notEqual(result.grade, 'A+');
-  assert.equal(result.stats.wasmMagicValid, 8);
-  assert.equal(result.stats.wasmChecksumsVerified, 8);
+  assert.equal(result.stats.wasmMagicValid, 11);
+  assert.equal(result.stats.wasmChecksumsVerified, 11);
 
   const headerCheck = result.checks.find((check) => check.id === 'supply.wasm-headers');
   const checksumCheck = result.checks.find((check) => check.id === 'supply.wasm-checksums');

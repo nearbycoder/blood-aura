@@ -1,9 +1,9 @@
-// Blood Aura — Interactive Blood XR 9-World Live WASM Arcade Launcher & 3D
+// Blood Aura — Interactive Blood XR 12-World Live WASM Arcade Launcher & 3D
 // Preview Stage tests.
 // Covers: module purity/syntax, catalog integrity, filtering/search, WASM
-// header validation, deterministic 3D preview projection for all 9 bespoke
+// header validation, deterministic 3D preview projection for all 12 bespoke
 // presets, scoped CSS injection, real WASM probing (including the real
-// site/xr/blood-aura.wasm binary), and the full mount/render/interaction/
+// site/xr/*.wasm binaries), and the full mount/render/interaction/
 // animation/teardown lifecycle through a zero-dependency fake DOM + canvas.
 
 import test from 'node:test';
@@ -58,6 +58,9 @@ const EXPECTED_WORLD_IDS = [
   'aura-whiteboard',
   'aura-tabletop',
   'aura-cyberdeck',
+  'aura-earth',
+  'aura-synth',
+  'aura-studio3d',
 ];
 
 const EXPECTED_CATEGORIES = ['all', 'gaming', 'cinema', 'creative', 'productivity', 'relax'];
@@ -597,6 +600,9 @@ test('module contains the required spec markers and strings', () => {
   assert.match(source, /validateWasmHeader/);
   assert.match(source, /filterArcadeWorlds/);
   assert.match(source, /boot to probe/);
+  assert.match(source, /12-World Preview Stage/);
+  assert.match(source, /Twelve compiled Blood 0\.0\.22 WASM worlds/);
+  assert.doesNotMatch(source, /9-World|9 worlds|Nine compiled/i);
 });
 
 test('module exports the required helpers, catalogs and mount function', () => {
@@ -638,9 +644,9 @@ test('public constants match the Blood 0.0.22 / XREAL Aura spec', () => {
    2. Catalog: the 9 compiled Blood 0.0.22 WASM worlds
    ══════════════════════════════════════════════════════════════════════════ */
 
-test('BLOODXR_ARCADE_WORLDS exposes exactly the 9 required worlds in order', () => {
+test('BLOODXR_ARCADE_WORLDS exposes exactly the 12 required worlds in order', () => {
   assert.ok(Object.isFrozen(BLOODXR_ARCADE_WORLDS));
-  assert.equal(BLOODXR_ARCADE_WORLDS.length, 9);
+  assert.equal(BLOODXR_ARCADE_WORLDS.length, 12);
   assert.deepEqual([...BLOODXR_ARCADE_WORLD_IDS], EXPECTED_WORLD_IDS);
   assert.deepEqual(BLOODXR_ARCADE_WORLDS.map((world) => world.id), EXPECTED_WORLD_IDS);
   assert.deepEqual(Object.keys(BLOODXR_ARCADE_WORLD_BY_ID), EXPECTED_WORLD_IDS);
@@ -654,13 +660,16 @@ test('every world exposes its exact ./xr/<file>.wasm path and wasm metadata', ()
   for (const world of BLOODXR_ARCADE_WORLDS) {
     assert.equal(world.wasmFile, `${world.id}.wasm`);
     assert.equal(world.wasmPath, `./xr/${world.id}.wasm`);
-    assert.match(world.wasmPath, /^\.\/xr\/[a-z-]+\.wasm$/);
+    assert.match(world.wasmPath, /^\.\/xr\/[a-z0-9-]+\.wasm$/);
     assert.equal(world.compiler, 'Blood 0.0.22');
     assert.equal(world.abi, 'bxr.abi v1');
     assert.equal(world.allocs, 0);
   }
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['blood-aura'].wasmPath, './xr/blood-aura.wasm');
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-cyberdeck'].wasmPath, './xr/aura-cyberdeck.wasm');
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-earth'].wasmPath, './xr/aura-earth.wasm');
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-synth'].wasmPath, './xr/aura-synth.wasm');
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d'].wasmPath, './xr/aura-studio3d.wasm');
 });
 
 test('every world targets 120 Hz or 90 Hz with the expected rate mix', () => {
@@ -677,12 +686,15 @@ test('every world targets 120 Hz or 90 Hz with the expected rate mix', () => {
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-whiteboard'].targetHz, 90);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-tabletop'].targetHz, 90);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-cyberdeck'].targetHz, 120);
-  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 120).length, 4);
-  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 90).length, 5);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-earth'].targetHz, 90);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-synth'].targetHz, 120);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d'].targetHz, 120);
+  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 120).length, 6);
+  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 90).length, 6);
 });
 
-test('every world carries one of the nine exact categories', () => {
-  const expectedCategories = ['OS Stage', 'Arcade', 'Cinema', 'Meditation', 'Education', 'Music', 'Creative', 'Tabletop', 'Telemetry'];
+test('every world carries one of the twelve exact categories', () => {
+  const expectedCategories = ['OS Stage', 'Arcade', 'Cinema', 'Meditation', 'Education', 'Music', 'Creative', 'Tabletop', 'Telemetry', 'Education', 'Music', 'Creative'];
   assert.deepEqual(BLOODXR_ARCADE_WORLDS.map((world) => world.category), expectedCategories);
   for (const world of BLOODXR_ARCADE_WORLDS) {
     assert.equal(typeof world.category, 'string');
@@ -713,7 +725,7 @@ test('every world carries a hex accent, dimming preset, gesture and bespoke prev
     assert.ok(world.glyph.length >= 2);
     assert.ok(world.preview.count > 0);
   }
-  assert.equal(presets.size, 9);
+  assert.equal(presets.size, 12);
 });
 
 test('world dimming presets match the scene modes', () => {
@@ -722,7 +734,13 @@ test('world dimming presets match the scene modes', () => {
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-cinema'].dimming, 5);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-zen'].dimming, 1);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-cyberdeck'].dimming, 4);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-earth'].dimming, 2);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-synth'].dimming, 3);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d'].dimming, 2);
   assert.match(BLOODXR_ARCADE_WORLD_BY_ID['aura-cinema'].dimmingLabel, /IMAX Cinema/);
+  assert.match(BLOODXR_ARCADE_WORLD_BY_ID['aura-earth'].dimmingLabel, /Focus Pod/);
+  assert.match(BLOODXR_ARCADE_WORLD_BY_ID['aura-synth'].dimmingLabel, /Focus Pod/);
+  assert.match(BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d'].dimmingLabel, /Spatial Sandbox/);
 });
 
 test('resolveArcadeWorld handles ids, case, paths, titles and objects', () => {
@@ -734,6 +752,12 @@ test('resolveArcadeWorld handles ids, case, paths, titles and objects', () => {
   assert.equal(resolveArcadeWorld('Aura Tabletop'), BLOODXR_ARCADE_WORLD_BY_ID['aura-tabletop']);
   assert.equal(resolveArcadeWorld(BLOODXR_ARCADE_WORLD_BY_ID['aura-cinema']), BLOODXR_ARCADE_WORLD_BY_ID['aura-cinema']);
   assert.equal(resolveArcadeWorld({ id: 'aura-solar' }), BLOODXR_ARCADE_WORLD_BY_ID['aura-solar']);
+  assert.equal(resolveArcadeWorld('aura-earth'), BLOODXR_ARCADE_WORLD_BY_ID['aura-earth']);
+  assert.equal(resolveArcadeWorld('AURA-SYNTH'), BLOODXR_ARCADE_WORLD_BY_ID['aura-synth']);
+  assert.equal(resolveArcadeWorld('./xr/aura-studio3d.wasm'), BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d']);
+  assert.equal(resolveArcadeWorld('Aura Earth'), BLOODXR_ARCADE_WORLD_BY_ID['aura-earth']);
+  assert.equal(resolveArcadeWorld('Aura Studio 3D'), BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d']);
+  assert.equal(resolveArcadeWorld({ id: 'aura-synth' }), BLOODXR_ARCADE_WORLD_BY_ID['aura-synth']);
   assert.equal(resolveArcadeWorld(''), null);
   assert.equal(resolveArcadeWorld('unknown-world'), null);
   assert.equal(resolveArcadeWorld({ id: 'nope' }), null);
@@ -779,22 +803,22 @@ test('normalizeSearchText lowercases, strips accents and punctuation', () => {
   assert.equal(normalizeSearchText(undefined), '');
 });
 
-test('filterArcadeWorlds returns all 9 worlds by default', () => {
+test('filterArcadeWorlds returns all 12 worlds by default', () => {
   const all = filterArcadeWorlds();
-  assert.equal(all.length, 9);
+  assert.equal(all.length, 12);
   assert.deepEqual(all.map((world) => world.id), EXPECTED_WORLD_IDS);
   assert.notEqual(all, BLOODXR_ARCADE_WORLDS, 'returns a new array');
-  assert.equal(filterArcadeWorlds('all', '').length, 9);
-  assert.equal(filterArcadeWorlds({}).length, 9);
+  assert.equal(filterArcadeWorlds('all', '').length, 12);
+  assert.equal(filterArcadeWorlds({}).length, 12);
 });
 
 test('filterArcadeWorlds filters each category deterministically', () => {
   assert.deepEqual(filterArcadeWorlds('gaming').map((w) => w.id), ['aura-pulse', 'aura-tabletop']);
   assert.deepEqual(filterArcadeWorlds('cinema').map((w) => w.id), ['aura-cinema']);
-  assert.deepEqual(filterArcadeWorlds('creative').map((w) => w.id), ['aura-beats', 'aura-whiteboard']);
-  assert.deepEqual(filterArcadeWorlds('productivity').map((w) => w.id), ['blood-aura', 'aura-solar', 'aura-cyberdeck']);
+  assert.deepEqual(filterArcadeWorlds('creative').map((w) => w.id), ['aura-beats', 'aura-whiteboard', 'aura-synth', 'aura-studio3d']);
+  assert.deepEqual(filterArcadeWorlds('productivity').map((w) => w.id), ['blood-aura', 'aura-solar', 'aura-cyberdeck', 'aura-earth']);
   assert.deepEqual(filterArcadeWorlds('relax').map((w) => w.id), ['aura-zen']);
-  assert.equal(filterArcadeWorlds('gaming').length + filterArcadeWorlds('cinema').length + filterArcadeWorlds('creative').length + filterArcadeWorlds('productivity').length + filterArcadeWorlds('relax').length, 9);
+  assert.equal(filterArcadeWorlds('gaming').length + filterArcadeWorlds('cinema').length + filterArcadeWorlds('creative').length + filterArcadeWorlds('productivity').length + filterArcadeWorlds('relax').length, 12);
 });
 
 test('filterArcadeWorlds returns [] for unknown categories and accepts labels/aliases', () => {
@@ -802,8 +826,10 @@ test('filterArcadeWorlds returns [] for unknown categories and accepts labels/al
   assert.deepEqual(filterArcadeWorlds('Cinema').map((w) => w.id), ['aura-cinema']);
   assert.deepEqual(filterArcadeWorlds('Gaming').map((w) => w.id), ['aura-pulse', 'aura-tabletop']);
   assert.deepEqual(filterArcadeWorlds('games').map((w) => w.id), ['aura-pulse', 'aura-tabletop']);
-  assert.deepEqual(filterArcadeWorlds('Education').map((w) => w.id), ['blood-aura', 'aura-solar', 'aura-cyberdeck']);
-  assert.deepEqual(filterArcadeWorlds('work').map((w) => w.id), ['blood-aura', 'aura-solar', 'aura-cyberdeck']);
+  assert.deepEqual(filterArcadeWorlds('Education').map((w) => w.id), ['blood-aura', 'aura-solar', 'aura-cyberdeck', 'aura-earth']);
+  assert.deepEqual(filterArcadeWorlds('work').map((w) => w.id), ['blood-aura', 'aura-solar', 'aura-cyberdeck', 'aura-earth']);
+  assert.deepEqual(filterArcadeWorlds('Music').map((w) => w.id), ['aura-beats', 'aura-whiteboard', 'aura-synth', 'aura-studio3d']);
+  assert.deepEqual(filterArcadeWorlds('Creative').map((w) => w.id), ['aura-beats', 'aura-whiteboard', 'aura-synth', 'aura-studio3d']);
 });
 
 test('filterArcadeWorlds searches ids, titles, gestures, presets and keywords', () => {
@@ -815,15 +841,24 @@ test('filterArcadeWorlds searches ids, titles, gestures, presets and keywords', 
   assert.deepEqual(filterArcadeWorlds('all', 'trajectory-nope'), []);
   assert.deepEqual(filterArcadeWorlds('all', 'neon orbs').map((w) => w.id), ['aura-pulse']);
   assert.deepEqual(filterArcadeWorlds('all', 'glasses').map((w) => w.id), []);
-  assert.ok(filterArcadeWorlds('all', 'pinch').length >= 7, 'pinch appears in most gesture instructions');
-  assert.deepEqual(filterArcadeWorlds('all', '   ').length, 9);
+  assert.deepEqual(filterArcadeWorlds('all', 'globe').map((w) => w.id), ['aura-earth']);
+  assert.deepEqual(filterArcadeWorlds('all', 'aurora').map((w) => w.id), ['aura-earth']);
+  assert.deepEqual(filterArcadeWorlds('all', 'modular').map((w) => w.id), ['aura-synth']);
+  assert.deepEqual(filterArcadeWorlds('all', 'oscilloscope').map((w) => w.id), ['aura-synth']);
+  assert.deepEqual(filterArcadeWorlds('all', 'voxel').map((w) => w.id), ['aura-studio3d']);
+  assert.deepEqual(filterArcadeWorlds('all', 'symmetry').map((w) => w.id), ['aura-studio3d']);
+  assert.ok(filterArcadeWorlds('all', 'pinch').length >= 10, 'pinch appears in most gesture instructions');
+  assert.deepEqual(filterArcadeWorlds('all', '   ').length, 12);
 });
 
 test('filterArcadeWorlds composes category and search deterministically', () => {
   assert.deepEqual(filterArcadeWorlds('gaming', 'dice').map((w) => w.id), ['aura-tabletop']);
   assert.deepEqual(filterArcadeWorlds('gaming', 'zen'), []);
   assert.deepEqual(filterArcadeWorlds('productivity', 'solar').map((w) => w.id), ['aura-solar']);
+  assert.deepEqual(filterArcadeWorlds('productivity', 'earth').map((w) => w.id), ['aura-earth']);
   assert.deepEqual(filterArcadeWorlds('creative', 'pads').map((w) => w.id), ['aura-beats']);
+  assert.deepEqual(filterArcadeWorlds('creative', 'modular').map((w) => w.id), ['aura-synth']);
+  assert.deepEqual(filterArcadeWorlds('creative', 'voxel').map((w) => w.id), ['aura-studio3d']);
   assert.deepEqual(filterArcadeWorlds('cinema', 'cinema').map((w) => w.id), ['aura-cinema']);
   assert.deepEqual(filterArcadeWorlds({ category: 'relax', query: 'moon' }).map((w) => w.id), ['aura-zen']);
   assert.deepEqual(filterArcadeWorlds({ category: 'relax', search: 'pads' }), []);
@@ -841,8 +876,8 @@ test('validateWasmHeader accepts a valid \\0asm v1 header', () => {
 });
 
 test('validateWasmHeader accepts real compiled site/xr WASM binaries', () => {
-  const built = ['blood-aura', 'aura-pulse', 'aura-cinema'].filter((name) => existsSync(join(ROOT, 'site', 'xr', `${name}.wasm`)));
-  assert.ok(built.length >= 1, 'at least one compiled wasm exists');
+  const built = ['blood-aura', 'aura-pulse', 'aura-cinema', 'aura-earth', 'aura-synth', 'aura-studio3d'].filter((name) => existsSync(join(ROOT, 'site', 'xr', `${name}.wasm`)));
+  assert.equal(built.length, 6, 'all six checked wasm binaries exist');
   for (const name of built) {
     const bytes = readFileSync(join(ROOT, 'site', 'xr', `${name}.wasm`));
     assert.equal(validateWasmHeader(bytes), true, `${name}.wasm header valid`);
@@ -853,6 +888,21 @@ test('validateWasmHeader accepts real compiled site/xr WASM binaries', () => {
     assert.equal(info.version, 1);
     assert.equal(info.byteLength, bytes.byteLength);
   }
+});
+
+test('all 12 compiled site/xr/<world>.wasm binaries exist with valid headers and spec sizes', () => {
+  for (const world of BLOODXR_ARCADE_WORLDS) {
+    const wasmPath = join(ROOT, 'site', 'xr', `${world.id}.wasm`);
+    assert.ok(existsSync(wasmPath), `site/xr/${world.id}.wasm exists`);
+    const bytes = readFileSync(wasmPath);
+    assert.ok(bytes.length > 1000, `${world.id}.wasm is substantial`);
+    assert.equal(validateWasmHeader(bytes), true, `${world.id}.wasm header valid`);
+    const info = inspectWasmHeader(bytes);
+    assert.equal(info.byteLength, bytes.byteLength);
+  }
+  assert.equal(formatWasmBytes(readFileSync(join(ROOT, 'site', 'xr', 'aura-earth.wasm')).byteLength), '175.5 KB');
+  assert.equal(formatWasmBytes(readFileSync(join(ROOT, 'site', 'xr', 'aura-synth.wasm')).byteLength), '155.7 KB');
+  assert.equal(formatWasmBytes(readFileSync(join(ROOT, 'site', 'xr', 'aura-studio3d.wasm')).byteLength), '163.4 KB');
 });
 
 test('validateWasmHeader rejects bad magic, bad version and truncated headers', () => {
@@ -909,7 +959,7 @@ test('formatWasmBytes and formatWasmProbeStatus produce readable strings', () =>
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
-   5. Pure 3D → 2D preview projection (all 9 bespoke presets)
+   5. Pure 3D → 2D preview projection (all 12 bespoke presets)
    ══════════════════════════════════════════════════════════════════════════ */
 
 const frameByKind = (frame, kind) => frame.primitives.filter((prim) => prim.kind === kind);
@@ -1132,6 +1182,92 @@ test('cyberdeck preset draws 8 labelled telemetry pillars, grid, core and packet
   assert.equal(core.role, 'core');
 });
 
+test('earth preset draws a holographic globe, 6 city beacons, orbital arcs and aurora', () => {
+  const frame = projectWorldPreviewFrame('aura-earth', 0.75, { x: 0.5, y: 0.5 });
+  const globes = frameByKind(frame, 'globe');
+  assert.equal(globes.length, 1);
+  const globe = globes[0];
+  assert.equal(globe.lines.length, 16);
+  assert.ok(globe.lines.every((line) => line.length >= 19 && line.every((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y))));
+  assert.equal(globe.land.length, 30);
+  assert.ok(globe.land.every((dot) => Number.isFinite(dot.x) && Number.isFinite(dot.y) && dot.r > 0));
+  const beacons = frameByKind(frame, 'beacon');
+  assert.equal(beacons.length, 6);
+  assert.deepEqual(beacons.map((b) => b.cityIndex).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(beacons.map((b) => b.label).sort(), ['CAIRO', 'LONDON', 'NEW YORK', 'SAO PAULO', 'SYDNEY', 'TOKYO']);
+  assert.equal(beacons.filter((b) => b.active).length, 1);
+  assert.ok(beacons.every((b) => b.beamHeight > 0));
+  const arcs = frameByKind(frame, 'arc');
+  assert.equal(arcs.length, 3);
+  assert.ok(arcs.every((a) => a.points.length === 25 && a.thickness > 0 && a.progress >= 0 && a.progress < 1));
+  assert.equal(frameByKind(frame, 'packet').length, 3);
+  const auroras = frameByKind(frame, 'aurora');
+  assert.equal(auroras.length, 3);
+  assert.ok(auroras.every((a) => a.points.length === 29));
+  assert.equal(frameByKind(frame, 'mote').length, 14);
+  assert.equal(frameByKind(frame, 'ring').length, 1);
+  assert.equal(frame.stats.primitiveCount, 31);
+});
+
+test('synth preset draws 5 modular bays, catenary cables and a 16-bar oscilloscope', () => {
+  const frame = projectWorldPreviewFrame('aura-synth', 0.9, { x: 0.5, y: 0.5 });
+  const bays = frameByKind(frame, 'bay');
+  assert.equal(bays.length, 5);
+  const sortedBays = [...bays].sort((a, b) => a.bayIndex - b.bayIndex);
+  assert.deepEqual(sortedBays.map((b) => b.label), ['OSC', 'FILTER', 'ENV', 'LFO', 'FX']);
+  assert.equal(bays.filter((b) => b.active).length, 1);
+  assert.ok(bays.every((b) => b.knobs.length === 3 && b.knobs.every((v) => v >= 0 && v <= 1) && b.level > 0 && b.level <= 1));
+  const cables = frameByKind(frame, 'cable');
+  assert.equal(cables.length, 6);
+  assert.ok(cables.every((c) => c.points.length === 19 && c.thickness > 0 && Number.isInteger(c.fromBay) && Number.isInteger(c.toBay)));
+  const bars = frameByKind(frame, 'bar');
+  assert.equal(bars.length, 16);
+  assert.deepEqual([...bars].sort((a, b) => a.barIndex - b.barIndex).map((b) => b.barIndex), [...Array(16).keys()]);
+  assert.ok(bars.every((b) => b.value > 0 && b.value <= 1 && b.peak >= 0 && b.peak <= 1 && Number.isFinite(b.baseY)));
+  assert.equal(new Set(bars.map((b) => b.color)).size, 4);
+  const frames = frameByKind(frame, 'frame');
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].label, '16-BAR OSC');
+  const waves = frameByKind(frame, 'wave');
+  assert.equal(waves.length, 1);
+  assert.equal(waves[0].points.length, 32);
+  assert.equal(frameByKind(frame, 'mote').length, 10);
+  assert.equal(frame.stats.primitiveCount, 39);
+});
+
+test('studio3d preset draws a 47-voxel turntable sculpture, neon swatches, mirror and gizmo', () => {
+  const frame = projectWorldPreviewFrame('aura-studio3d', 0.75, { x: 0.5, y: 0.5 });
+  const voxels = frameByKind(frame, 'voxel');
+  assert.equal(voxels.length, 47);
+  assert.deepEqual([...voxels].sort((a, b) => a.voxelIndex - b.voxelIndex).map((v) => v.voxelIndex), [...Array(47).keys()]);
+  assert.ok(voxels.every((v) => v.faces.length >= 2 && v.faces.length <= 3));
+  assert.ok(voxels.every((v) => v.faces.every((face) => face.points.length === 4 && face.points.every((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y)))));
+  assert.equal(new Set(voxels.map((v) => v.color)).size, 5);
+  const cells = new Set(voxels.map((v) => `${v.gridX}:${v.gridZ}:${v.layer}`));
+  for (const v of voxels) {
+    assert.ok(cells.has(`${-v.gridX}:${v.gridZ}:${v.layer}`), `mirrored voxel for ${v.gridX},${v.gridZ},${v.layer}`);
+  }
+  assert.ok(voxels.some((v) => v.selected));
+  const turntable = frameByKind(frame, 'turntable');
+  assert.equal(turntable.length, 1);
+  assert.equal(turntable[0].points.length, 41);
+  assert.equal(turntable[0].innerRing.length, 33);
+  assert.equal(turntable[0].ticks.length, 24);
+  const mirror = frameByKind(frame, 'mirror');
+  assert.equal(mirror.length, 1);
+  assert.equal(mirror[0].corners.length, 4);
+  assert.equal(mirror[0].label, 'MIRROR X');
+  const swatches = frameByKind(frame, 'swatch');
+  assert.equal(swatches.length, 5);
+  assert.deepEqual(swatches.map((s) => s.swatchIndex).sort((a, b) => a - b), [0, 1, 2, 3, 4]);
+  assert.equal(swatches.filter((s) => s.selected).length, 1);
+  const gizmo = frameByKind(frame, 'gizmo');
+  assert.equal(gizmo.length, 1);
+  assert.deepEqual(gizmo[0].axes.map((a) => a.label), ['X', 'Y', 'Z']);
+  assert.equal(frameByKind(frame, 'mote').length, 8);
+  assert.equal(frame.stats.primitiveCount, 63);
+});
+
 test('click impulse brightens nearby primitives deterministically', () => {
   const calm = projectWorldPreviewFrame('aura-pulse', 1, { x: 0.5, y: 0.5 }, { impulse: 0 });
   const hit = projectWorldPreviewFrame('aura-pulse', 1, { x: 0.5, y: 0.5 }, { impulse: 1 });
@@ -1244,7 +1380,7 @@ test('controller exposes the full required API surface', () => {
   assert.equal(controller.canvas, controller.elements.canvas);
 });
 
-test('mount injects styles once and builds the obsidian-glass 9-world gallery', () => {
+test('mount injects styles once and builds the obsidian-glass 12-world gallery', () => {
   const { doc, container, controller, canvas } = setupEnv();
   const styleId = BLOODXR_ARCADE_STYLE_ID;
   assert.ok(doc.getElementById(styleId), 'scoped stylesheet injected');
@@ -1254,7 +1390,7 @@ test('mount injects styles once and builds the obsidian-glass 9-world gallery', 
   assert.ok(root.classList.contains('bxr-arcade'));
   assert.ok(canvas);
   assert.equal(canvas.tagName, 'CANVAS');
-  assert.equal(controller.elements.worldCards.size, 9);
+  assert.equal(controller.elements.worldCards.size, 12);
   assert.equal(controller.elements.categoryPills.size, 6);
   assert.equal(controller.elements.searchInput.tagName, 'INPUT');
   assert.equal(controller.elements.launchButton.textContent, 'Launch in Simulator');
@@ -1272,7 +1408,7 @@ test('initial mount selects blood-aura and renders spec telemetry badges', () =>
   assert.equal(state.worldId, 'blood-aura');
   assert.equal(state.category, 'all');
   assert.equal(state.search, '');
-  assert.equal(state.visibleWorldIds.length, 9);
+  assert.equal(state.visibleWorldIds.length, 12);
   const root = controller.rootEl;
   assert.equal(root.getAttribute('data-world'), 'blood-aura');
   assert.equal(root.getAttribute('data-category'), 'all');
@@ -1348,6 +1484,21 @@ test('clicking a world card selects that world', () => {
   click(controller.elements.worldCards.get('aura-cyberdeck').button);
   assert.equal(controller.getState().worldId, 'aura-cyberdeck');
   assert.equal(controller.elements.badgeHz.textContent, '120 Hz');
+  click(controller.elements.worldCards.get('aura-earth').button);
+  assert.equal(controller.getState().worldId, 'aura-earth');
+  assert.equal(controller.elements.stageTitle.textContent, 'Aura Earth');
+  assert.equal(controller.elements.badgeHz.textContent, '90 Hz');
+  assert.equal(controller.elements.wasmPath.textContent, './xr/aura-earth.wasm');
+  click(controller.elements.worldCards.get('aura-synth').button);
+  assert.equal(controller.getState().worldId, 'aura-synth');
+  assert.equal(controller.elements.stageTitle.textContent, 'Aura Synth');
+  assert.equal(controller.elements.badgeHz.textContent, '120 Hz');
+  assert.equal(controller.elements.wasmPath.textContent, './xr/aura-synth.wasm');
+  click(controller.elements.worldCards.get('aura-studio3d').button);
+  assert.equal(controller.getState().worldId, 'aura-studio3d');
+  assert.equal(controller.elements.stageTitle.textContent, 'Aura Studio 3D');
+  assert.equal(controller.elements.badgeHz.textContent, '120 Hz');
+  assert.equal(controller.elements.wasmPath.textContent, './xr/aura-studio3d.wasm');
 });
 
 test('category filter pills filter the gallery and update the empty state', () => {
@@ -1359,7 +1510,7 @@ test('category filter pills filter the gallery and update the empty state', () =
   assert.equal(state.category, 'gaming');
   assert.deepEqual(state.visibleWorldIds, ['aura-pulse', 'aura-tabletop']);
   assert.equal(controller.rootEl.getAttribute('data-category'), 'gaming');
-  assert.equal(galleryCount.textContent, '2 of 9 worlds');
+  assert.equal(galleryCount.textContent, '2 of 12 worlds');
   assert.equal(categoryPills.get('gaming').getAttribute('aria-pressed'), 'true');
   assert.ok(categoryPills.get('gaming').classList.contains('is-active'));
   assert.equal(categoryPills.get('all').getAttribute('aria-pressed'), 'false');
@@ -1373,8 +1524,8 @@ test('category filter pills filter the gallery and update the empty state', () =
   click(categoryPills.get('relax'));
   assert.deepEqual(controller.getState().visibleWorldIds, ['aura-zen']);
   click(categoryPills.get('all'));
-  assert.equal(controller.getState().visibleWorldIds.length, 9);
-  assert.equal(galleryCount.textContent, '9 of 9 worlds');
+  assert.equal(controller.getState().visibleWorldIds.length, 12);
+  assert.equal(galleryCount.textContent, '12 of 12 worlds');
   for (const refs of worldCards.values()) {
     assert.equal(refs.button.classList.contains('is-hidden'), false);
     assert.equal(refs.button.hasAttribute('hidden'), false);
@@ -1388,13 +1539,13 @@ test('setCategory handles aliases, case, blanks, unknowns and never mutates stat
   assert.equal(controller.setCategory('games'), 'gaming');
   assert.equal(controller.getState().visibleWorldIds.length, 2);
   assert.equal(controller.setCategory('work'), 'productivity');
-  assert.deepEqual(controller.getState().visibleWorldIds, ['blood-aura', 'aura-solar', 'aura-cyberdeck']);
+  assert.deepEqual(controller.getState().visibleWorldIds, ['blood-aura', 'aura-solar', 'aura-cyberdeck', 'aura-earth']);
   assert.equal(controller.setCategory('OS Stage'), null);
   assert.equal(controller.getState().category, 'productivity');
   assert.equal(controller.setCategory('bogus'), null);
   assert.equal(controller.getState().category, 'productivity');
   assert.equal(controller.setCategory(''), 'all');
-  assert.equal(controller.getState().visibleWorldIds.length, 9);
+  assert.equal(controller.getState().visibleWorldIds.length, 12);
 });
 
 test('search filters worlds live via input events and controller.setSearch', () => {
@@ -1404,7 +1555,7 @@ test('search filters worlds live via input events and controller.setSearch', () 
   input.dispatchEvent({ type: 'input' });
   assert.equal(controller.getState().search, 'koi');
   assert.deepEqual(controller.getState().visibleWorldIds, ['aura-zen']);
-  assert.equal(controller.elements.galleryCount.textContent, '1 of 9 worlds');
+  assert.equal(controller.elements.galleryCount.textContent, '1 of 12 worlds');
   assert.equal(controller.elements.worldCards.get('aura-zen').button.hasAttribute('hidden'), false);
   assert.equal(controller.elements.worldCards.get('blood-aura').button.hasAttribute('hidden'), true);
 
@@ -1417,12 +1568,12 @@ test('search filters worlds live via input events and controller.setSearch', () 
 
   controller.setSearch('zzzz-nothing');
   assert.deepEqual(controller.getState().visibleWorldIds, []);
-  assert.equal(controller.elements.galleryCount.textContent, '0 of 9 worlds');
+  assert.equal(controller.elements.galleryCount.textContent, '0 of 12 worlds');
   assert.ok(!controller.elements.emptyState.hasAttribute('hidden'));
   assert.match(controller.elements.emptyState.textContent, /No Blood XR worlds match "zzzz-nothing"/);
 
   controller.setSearch('');
-  assert.equal(controller.getState().visibleWorldIds.length, 9);
+  assert.equal(controller.getState().visibleWorldIds.length, 12);
   assert.equal(controller.elements.emptyState.hasAttribute('hidden'), true);
 });
 
@@ -1437,7 +1588,7 @@ test('category + search compose and clearing restores visibility', () => {
   controller.setSearch('');
   assert.deepEqual(controller.getState().visibleWorldIds, ['aura-pulse', 'aura-tabletop']);
   controller.setCategory('all');
-  assert.equal(controller.getState().visibleWorldIds.length, 9);
+  assert.equal(controller.getState().visibleWorldIds.length, 12);
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -1550,6 +1701,33 @@ test('probeWasm validates the real compiled site/xr/blood-aura.wasm binary and l
   assert.ok(result.exportNames.includes('bxr_tool'));
   assert.ok(result.exports.some((entry) => entry.name === 'bxr_frame' && entry.kind === 'function'));
   assert.match(controller.elements.wasmStatus.textContent, /Native WASM verified/);
+});
+
+test('probeWasm validates the real aura-earth, aura-synth and aura-studio3d binaries', async () => {
+  const expected = {
+    'aura-earth': ['bxr_boot', 'bxr_frame', 'earth_state', 'earth_select', 'earth_cycle_city', 'earth_set_zoom', 'earth_set_spin'],
+    'aura-synth': ['bxr_boot', 'bxr_frame', 'synth_state', 'synth_trigger', 'synth_set_patch'],
+    'aura-studio3d': ['bxr_boot', 'bxr_frame', 'studio_state', 'studio_place', 'studio_reset', 'studio_set_swatch', 'studio_toggle_mirror'],
+  };
+  const { controller } = setupEnv({ world: 'aura-earth' }, {
+    fetch: async (url) => {
+      const bytes = readFileSync(join(ROOT, 'site', url.replace(/^\.\//, '')));
+      return mockResponse(bytes, { status: 200 });
+    },
+  });
+  for (const [id, exportNames] of Object.entries(expected)) {
+    const result = await controller.probeWasm(id);
+    assert.equal(result.worldId, id);
+    assert.equal(result.url, `./xr/${id}.wasm`);
+    assert.equal(result.ok, true, `${id} probe ok`);
+    assert.equal(result.webAssemblyValid, true, `${id} validates`);
+    assert.equal(result.bytes, readFileSync(join(ROOT, 'site', 'xr', `${id}.wasm`)).byteLength);
+    for (const name of exportNames) {
+      assert.ok(result.exportNames.includes(name), `${id}.wasm exports ${name}`);
+    }
+    assert.match(controller.getStateOfWorld(id).exportNames.join(','), /bxr_boot/);
+  }
+  assert.equal(Object.keys(controller.getState().wasmProbes).length, 3);
 });
 
 test('Probe button kicks off a fetch and updates the WASM UI', async () => {

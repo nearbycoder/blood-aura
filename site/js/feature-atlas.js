@@ -114,20 +114,20 @@ export const FEATURE_PILLARS = Object.freeze([
   }),
   Object.freeze({
     id: 'blood-xr',
-    title: '9 Real Compiled Blood 0.0.22 WASM Worlds',
-    countLabel: '649.7 KB total gz',
+    title: '12 Real Compiled Blood 0.0.22 WASM Worlds',
+    countLabel: '843.9 KB total gz',
     category: 'Blood XR Worlds',
     description:
-      'Nine real, playable 120Hz/90Hz 3D worlds compiled from Blood 0.0.22 to WebAssembly with +0 linear memory page growth — playable right in your browser or on XREAL Aura.',
+      'Twelve real, playable 120Hz/90Hz 3D worlds compiled from Blood 0.0.22 to WebAssembly with +0 linear memory page growth — playable right in your browser or on XREAL Aura.',
     features: [
-      'Blood Aura Stage (120Hz)',
-      'Aura Pulse Arcade (120Hz)',
-      'Aura Cinema Hall (90Hz)',
-      'Aura Zen Koi Garden (90Hz)',
-      'Aura Solar Orrery (120Hz)',
-      'Aura Beat Grid 8×4 (120Hz)',
-      'Aura Whiteboard 3D (120Hz)',
-      'Aura Chess & Cyber Deck',
+      'Blood Aura Stage & Pulse (120Hz)',
+      'Aura Cinema & Zen Garden (90Hz)',
+      'Aura Solar & Beat Grid (120Hz)',
+      'Aura Whiteboard & Chess (120Hz)',
+      'Aura Cyber Deck (120Hz)',
+      'Aura Earth 3D Globe (90Hz)',
+      'Aura Synth Modular (120Hz)',
+      'Aura Studio 3D Voxels (120Hz)',
     ],
   }),
   Object.freeze({
@@ -233,7 +233,7 @@ export function mountDemoReelCinema(containerEl, options = {}) {
         <div class="reel-chrome" aria-hidden="true">
           <span class="reel-chrome-left">
             <span class="reel-chrome-dots"><i></i><i></i><i></i></span>
-            Flagship Demo Reel · 40 Real Captures
+            Flagship Demo Reel · 49 Real Captures
           </span>
           <span class="reel-chrome-meta">1280×720 HD</span>
         </div>
@@ -249,7 +249,7 @@ export function mountDemoReelCinema(containerEl, options = {}) {
               <button type="button" class="reel-btn" data-reel-mute aria-label="Unmute ambient synth audio">Unmute</button>
             </div>
             <div class="reel-ctrl-group">
-              <a class="reel-btn" href="#feature-atlas" style="text-decoration:none">All 40 Clips ↓</a>
+              <a class="reel-btn" href="#feature-atlas" style="text-decoration:none">All 49 Clips ↓</a>
             </div>
           </div>
         </div>
@@ -531,9 +531,9 @@ export function mountFeatureAtlas(containerEl, options = {}) {
     <div class="atlas-video-header" id="video-library">
       <div>
         <h3>Every feature captured live in motion.</h3>
-        <p data-atlas-match-count>Loading 40 real captured 720p demos…</p>
+        <p data-atlas-match-count>Loading 49 real captured 720p demos…</p>
       </div>
-      <input type="search" class="atlas-search" data-atlas-search placeholder="Search 40 demos (cinema, 120Hz, WASM)…" aria-label="Search 40 demo videos" />
+      <input type="search" class="atlas-search" data-atlas-search placeholder="Search 49 demos (cinema, earth, synth, 120Hz)…" aria-label="Search 49 demo videos" />
     </div>
 
     <div class="atlas-toolbar">

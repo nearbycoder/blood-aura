@@ -1,0 +1,142 @@
+namespace aura_earth
+
+struct Rig {
+    world: bxr.World
+    earth: Earth
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, earth) = setup()
+    Rig {
+        world, earth
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 1024, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 128, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 90.0
+    f.mode = bxr.abi.MODE_AR
+    f.blend = bxr.abi.BLEND_ADDITIVE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.earth.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while the globe spins, auroras pulse and satellites orbit" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..40u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for i in 0..720u64 {
+        if i % 90 == 0 { r.earth.cycle_external() }
+        if i % 180 == 0 { r.earth.set_zoom(1000 + ((i % 500).to_u32())) }
+        step(mut r, f)
+    }
+    assert std.perf.heap_allocs() == before
+    let out: [u32; 20] = [0; 20]
+    let n = r.earth.fill_state(mut out)
+    assert n == 20
+    assert out[STATE_TARGET_HZ] == 90
+    assert out[STATE_CITY_COUNT] == 6
+    assert out[STATE_LAT_RINGS] == 9
+    assert out[STATE_MERIDIAN_RINGS] == 12
+    assert out[STATE_AURORA_RINGS] == 4
+    assert out[STATE_SATELLITES] == 4
+    assert out[STATE_FLIGHT_ARCS] == 4
+    assert out[STATE_CONTINENTS] == 12
+    assert out[STATE_ENTITIES] == TOTAL_ENTITIES
+    assert out[STATE_SELECT_COUNT] >= 8
+    assert out[STATE_FRAMES] == 760
+    assert out[STATE_TIME_MS] > 8000
+    assert r.world.count() == TOTAL_ENTITIES.to_u64()
+    assert r.world.mesh_count() == 7
+    assert r.world.material_count() == 5
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+}
+
+test "city focus, cycling, zoom clamps and spin wrapping" {
+    let r = rig()
+    let f = heading()
+    let out: [u32; 20] = [0; 20]
+    let _ = r.earth.fill_state(mut out)
+    assert out[STATE_SELECTED] == NO_CITY
+    r.earth.select_external(0)
+    step(mut r, f)
+    let _ = r.earth.fill_state(mut out)
+    assert out[STATE_SELECTED] == 0
+    assert out[STATE_SELECT_COUNT] == 1
+    assert out[STATE_FOCUS_LAT_MILLI] == 125676
+    assert out[STATE_FOCUS_LON_MILLI] == 319650
+    assert r.earth.reticle_shown
+
+    r.earth.cycle_external()
+    step(mut r, f)
+    let _ = r.earth.fill_state(mut out)
+    assert out[STATE_SELECTED] == 1
+    r.earth.select_external(99)
+    step(mut r, f)
+    assert r.earth.selected == NO_CITY
+    assert !r.earth.reticle_shown
+
+    r.earth.set_zoom(1)
+    assert r.earth.zoom == ZOOM_MIN
+    r.earth.set_zoom(99_999)
+    assert r.earth.zoom == ZOOM_MAX
+    r.earth.set_spin(90_000)
+    assert r.earth.spin > 1.56 && r.earth.spin < 1.58
+    r.earth.set_spin(360_000)
+    assert r.earth.spin == 0.0
+}
+
+test "open menu freezes globe clock and auto spin while frames still tick" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..20u64 { step(mut r, f) }
+    let t0 = r.earth.time
+    let spin0 = r.earth.spin
+    let frames0 = r.earth.frames
+    f.menu_open = true
+    for _ in 0..15u64 { step(mut r, f) }
+    assert r.earth.time == t0
+    assert r.earth.spin == spin0
+    assert r.earth.frames == frames0 + 15
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+}
+
+test "environment is pure black transparent void in AR and VR" {
+    let r = rig()
+    let f = heading()
+    f.mode = bxr.abi.MODE_AR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_GROUND] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+    assert r.env[bxr.abi.ENV_FOG_START] == 0.0
+    assert r.env[bxr.abi.ENV_FOG_END] == 0.0
+    f.mode = bxr.abi.MODE_VR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+}

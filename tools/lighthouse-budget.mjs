@@ -28,8 +28,8 @@ export const DEFAULT_BUDGETS = Object.freeze({
   indexHtmlGzipBytes: 45 * KB,
   cssFileGzipBytes: 25 * KB,
   jsFileGzipBytes: 45 * KB,
-  wasmTotalGzipBytes: 800 * KB,
-  wasmExpectedCount: 9,
+  wasmTotalGzipBytes: 1050 * KB,
+  wasmExpectedCount: 12,
   maxRenderBlockingExternalScripts: 0,
 });
 

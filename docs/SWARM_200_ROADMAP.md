@@ -12,5 +12,5 @@ Orchestrated by **Gemini Neon**, built in **10 Waves × 20 parallel OpenCode Go 
 | **Wave 8** | 101–120 | Pro Productivity, Multi-Monitor Remote Desktop, GitHub & Spatial DevTools | Done ✓ (20/20) |
 | **Wave 9** | 121–140 | Travel/Airplane Stabilization, Smart Home 6DoF, Multi-Device & Biometrics | Done ✓ (20/20) |
 | **Wave 10** | 141–160 | Live Playable WebXR Arcade, PWA Offline & Ultimate GitHub Pages Showcase | Done ✓ (20/20) |
-| **Wave 11** | 161–180 | Stress Testing, Fuzzing, R8/ProGuard, Security & Performance Benchmarks | In Progress |
-| **Wave 12** | 181–200 | End-to-End Wiring, Release Engineering, Docs & Final 100% Green CI Launch | Queued |
+| **Wave 11** | 161–180 | Stress Testing, Fuzzing, R8/ProGuard, Security & Performance Benchmarks | Done ✓ (20/20) |
+| **Wave 12** | 181–200 | End-to-End Wiring, Release Engineering, Docs & Final 100% Green CI Launch | In Progress |

@@ -804,22 +804,22 @@ class AnsiTerminalBuffer(
     // ── Cursor movement & scrolling ──────────────────────────────────────────
 
     private fun cursorUp(count: Int) {
-        cursorRow = (cursorRow - count).coerceAtLeast(0)
+        cursorRow = (cursorRow.toLong() - count.coerceAtLeast(0).toLong()).coerceIn(0L, (rows - 1).toLong()).toInt()
         wrapPending = false
     }
 
     private fun cursorDown(count: Int) {
-        cursorRow = (cursorRow + count).coerceAtMost(rows - 1)
+        cursorRow = (cursorRow.toLong() + count.coerceAtLeast(0).toLong()).coerceIn(0L, (rows - 1).toLong()).toInt()
         wrapPending = false
     }
 
     private fun cursorForward(count: Int) {
-        cursorColumn = (cursorColumn + count).coerceAtMost(columns - 1)
+        cursorColumn = (cursorColumn.toLong() + count.coerceAtLeast(0).toLong()).coerceIn(0L, (columns - 1).toLong()).toInt()
         wrapPending = false
     }
 
     private fun cursorBackward(count: Int) {
-        cursorColumn = (cursorColumn - count).coerceAtLeast(0)
+        cursorColumn = (cursorColumn.toLong() - count.coerceAtLeast(0).toLong()).coerceIn(0L, (columns - 1).toLong()).toInt()
         wrapPending = false
     }
 

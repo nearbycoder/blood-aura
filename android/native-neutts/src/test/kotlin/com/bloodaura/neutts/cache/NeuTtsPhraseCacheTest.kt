@@ -378,7 +378,7 @@ class NeuTtsPhraseCacheTest {
             audio(byteSize = 100 + k.normalizedText.length)
         }
 
-        val first = cache.prewarm("amelia", "en", 1f, synthesizer = synthesizer)
+        val first = cache.prewarm("amelia", "en", 1f, synthesize = synthesizer)
         assertEquals(NeuTtsPhraseCache.DEFAULT_PREWARM_PHRASES.size, first)
         assertEquals(first, calls.get())
         assertEquals(first, cache.size)
@@ -387,7 +387,7 @@ class NeuTtsPhraseCacheTest {
         assertNotNull(cache.get("amelia", "en", "Workspace recentered"))
 
         // Second pass must not invoke the synthesizer again.
-        val second = cache.prewarm("amelia", "en", 1f, synthesizer = synthesizer)
+        val second = cache.prewarm("amelia", "en", 1f, synthesize = synthesizer)
         assertEquals(0, second)
         assertEquals(first, calls.get())
     }
@@ -534,7 +534,7 @@ class NeuTtsPhraseCacheTest {
         start.countDown()
         pool.shutdown()
         assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS))
-        assertNull(failure.get(), "worker '${owner.get()}' failed: ${failure.get()}")
+        assertNull("worker '${owner.get()}' failed: ${failure.get()}", failure.get())
 
         val t = cache.telemetry()
         assertTrue("bytesUsed must respect maxBytes", t.bytesUsed <= maxBytes)

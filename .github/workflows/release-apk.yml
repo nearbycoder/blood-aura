@@ -1,0 +1,167 @@
+name: Blood Aura Release & APK Packaging
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag label (e.g. v1.0.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "release-apk-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  verify-release-gates:
+    name: Verify Release Gates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Blood Aura
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Test Suite
+        run: npm test
+
+      - name: Verify Site
+        run: node tools/verify-site.mjs
+
+      - name: Lighthouse Budget Gate
+        run: node tools/lighthouse-budget.mjs --strict
+
+      - name: Security Audit Gate
+        run: node tools/security-audit-cli.mjs --strict
+
+      - name: Run All XR Benchmarks
+        run: node tools/bench-all-xr.mjs
+
+  build-and-publish-release:
+    name: Build APKs & Publish Release
+    runs-on: ubuntu-latest
+    needs: verify-release-gates
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Blood Aura
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 ndk;28.0.13004108 cmake;3.22.1"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Android XR Debug & Release APKs
+        working-directory: android
+        run: gradle :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Package Release Artifact Bundle
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          BUNDLE="release-artifacts"
+          rm -rf "$BUNDLE"
+          mkdir -p "$BUNDLE/site/xr" "$BUNDLE/site/assets" "$BUNDLE/shared/protocol"
+
+          # Android XR APKs (Debug + unsigned Release)
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "No APKs found in android/app/build/outputs/apk" >&2
+            exit 1
+          fi
+          cp "${apks[@]}" "$BUNDLE/"
+
+          # All 9 compiled Blood 0.0.22 WASMs
+          wasms=(site/xr/*.wasm)
+          if [ "${#wasms[@]}" -ne 9 ]; then
+            echo "Expected 9 XR WASM modules in site/xr, found ${#wasms[@]}" >&2
+            exit 1
+          fi
+          cp "${wasms[@]}" "$BUNDLE/site/xr/"
+
+          # Protocol schema and site stats metadata
+          cp shared/protocol/aura_commands.json "$BUNDLE/shared/protocol/aura_commands.json"
+          cp site/assets/site-stats.json "$BUNDLE/site/assets/site-stats.json"
+
+          # Deterministic checksum manifest
+          (
+            cd "$BUNDLE"
+            find . -type f ! -name 'SHA256SUMS.txt' -print0 \
+              | sort -z \
+              | xargs -0 sha256sum > SHA256SUMS.txt
+          )
+
+          echo "Release tag: ${RELEASE_TAG}"
+          find "$BUNDLE" -type f | sort
+          echo "--- SHA256SUMS.txt ---"
+          cat "$BUNDLE/SHA256SUMS.txt"
+
+      - name: Upload Release Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blood-aura-release-bundle
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find release-artifacts -maxdepth 1 -name '*.apk' | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "No APKs found in release-artifacts" >&2
+            exit 1
+          fi
+
+          if [ -f docs/RELEASE_NOTES_V1.md ]; then
+            notes_args=(--notes-file docs/RELEASE_NOTES_V1.md)
+          else
+            notes_args=(--generate-notes)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${apks[@]}" release-artifacts/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" "${apks[@]}" release-artifacts/SHA256SUMS.txt \
+              --title "Blood Aura $TAG" \
+              --verify-tag \
+              "${notes_args[@]}"
+          fi

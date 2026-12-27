@@ -75,7 +75,7 @@ export async function verifySite(options = {}) {
   const siteDir = resolve(options.siteDir || join(root, 'site'));
   const log = options.log || ((line) => console.log(line));
   const checks = [];
-  const stats = { localRefs: 0, optionalXrRefs: 0, cssRefs: 0, jsImports: 0, commands: 0, modes: 0, voices: 0, languages: 0, worlds: 0, jsFiles: 0 };
+  const stats = { localRefs: 0, optionalXrRefs: 0, cssRefs: 0, jsImports: 0, commands: 0, modes: 0, voices: 0, languages: 0, worlds: 0, jsFiles: 0, wasmBinaries: 0, htmlPages: 0 };
 
   const record = (ok, label, detail = '') => {
     checks.push({ ok: Boolean(ok), label, detail });
@@ -344,6 +344,84 @@ export async function verifySite(options = {}) {
   record(allJs.includes("isSessionSupported('immersive-vr')"), 'Worker probes WebXR immersive-vr support before upgrading');
   record(allJs.includes('WebAssembly.validate'), 'Worker validates the Blood XR WebAssembly module before linking');
   record(/speechSynthesis/.test(allJs), 'Optional Audio On mode uses local browser speech synthesis as a NeuTTS preview');
+
+  // ── 8. Multi-page PWA & 9-world WASM fleet ───────────────────────────────
+  heading('Multi-Page PWA & 9-World WASM Fleet');
+
+  const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const REQUIRED_WASM = [
+    'blood-aura.wasm',
+    'aura-pulse.wasm',
+    'aura-cinema.wasm',
+    'aura-zen.wasm',
+    'aura-solar.wasm',
+    'aura-beats.wasm',
+    'aura-whiteboard.wasm',
+    'aura-tabletop.wasm',
+    'aura-cyberdeck.wasm',
+  ];
+  const xrDir = join(siteDir, 'xr');
+  const wasmIssues = [];
+  for (const file of REQUIRED_WASM) {
+    const target = join(xrDir, file);
+    if (!isFile(target)) {
+      wasmIssues.push(`${file}: missing`);
+      continue;
+    }
+    const header = readFileSync(target).subarray(0, 8);
+    if (header.length === 8 && header.equals(WASM_MAGIC)) {
+      stats.wasmBinaries += 1;
+    } else {
+      wasmIssues.push(`${file}: invalid \\0asm header`);
+    }
+  }
+  record(stats.wasmBinaries === REQUIRED_WASM.length && wasmIssues.length === 0, `All ${REQUIRED_WASM.length} compiled Blood 0.0.22 WASM binaries exist with valid \\0asm headers`, wasmIssues.join(' ; '));
+
+  const pwaDeliverables = [
+    'arcade.html',
+    'docs.html',
+    'remote.html',
+    'manifest.webmanifest',
+    'sw.js',
+    'robots.txt',
+    'sitemap.xml',
+    'assets/og-card.svg',
+    'assets/site-stats.json',
+    'styles/labs-hub.css',
+  ];
+  const missingPwa = [];
+  for (const rel of pwaDeliverables) {
+    const target = join(siteDir, rel);
+    if (!isFile(target) || statSync(target).size === 0) missingPwa.push(rel);
+  }
+  record(missingPwa.length === 0, `All ${pwaDeliverables.length} multi-page PWA deliverables exist`, missingPwa.length ? `missing/empty: ${missingPwa.join(', ')}` : '');
+
+  const rootEntries = readdirSync(siteDir);
+  stats.htmlPages = rootEntries.filter((entry) => entry.endsWith('.html') && isFile(join(siteDir, entry))).length;
+  record(stats.htmlPages >= 4, `Site exposes ${stats.htmlPages} HTML pages`, stats.htmlPages < 4 ? 'expected index, arcade, docs, remote' : '');
+
+  for (const rel of ['manifest.webmanifest', 'assets/site-stats.json']) {
+    const target = join(siteDir, rel);
+    if (!isFile(target)) {
+      record(false, `site/${rel} parses as JSON`, 'file missing');
+      continue;
+    }
+    try {
+      JSON.parse(read(target));
+      record(true, `site/${rel} parses as JSON`);
+    } catch (error) {
+      record(false, `site/${rel} parses as JSON`, error.message);
+    }
+  }
+
+  const swPath = join(siteDir, 'sw.js');
+  if (isFile(swPath)) {
+    const swSyntax = spawnSync(process.execPath, ['--check', swPath], { encoding: 'utf8' });
+    const swDetail = swSyntax.status === 0 ? '' : (swSyntax.stderr || swSyntax.stdout || 'syntax error').trim().split('\n')[0];
+    record(swSyntax.status === 0, 'site/sw.js passes node --check syntax validation', swDetail);
+  } else {
+    record(false, 'site/sw.js passes node --check syntax validation', 'file missing');
+  }
 
   return finish(checks, stats, options);
 }

@@ -1,6 +1,6 @@
 {
   "name": "blood-aura",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Blood Aura — Open-source Android XR Spatial OS for XREAL Aura: unlimited floating apps, native hand UX, IMAX cinema, 120Hz gaming, on-device NeuTTS Mini 1 voice-to-voice with OpenAI Subscription OAuth, powered by Blood XR.",
   "type": "module",
   "license": "MIT",
@@ -10,10 +10,19 @@
     "url": "git+https://github.com/nearbycoder/blood-aura.git"
   },
   "scripts": {
-    "build:xr": "node tools/build-xr.mjs && node tools/build-pulse.mjs && node tools/build-cinema.mjs",
+    "build:xr": "node tools/build-all-xr.mjs",
     "build:site": "npm run build:xr && node tools/verify-site.mjs",
     "bench": "node tools/bench-xr.mjs",
+    "bench:xr": "node tools/bench-all-xr.mjs",
+    "stats:generate": "node tools/generate-site-manifest.mjs",
+    "stats:check": "node tools/generate-site-manifest.mjs --check",
+    "verify:site": "node tools/verify-site.mjs",
+    "verify:lighthouse": "node tools/lighthouse-budget.mjs --strict",
+    "verify:security": "node tools/security-audit-cli.mjs --strict",
+    "verify:all": "npm run verify:site && npm run verify:lighthouse && npm run verify:security && npm run bench:xr && npm test",
+    "dev:xr": "node scripts/dev-bloodxr.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "preflight": "node scripts/release-preflight.mjs",
     "setup:neutts": "node scripts/setup-neutts.mjs",
     "sideload": "node scripts/sideload-aura.mjs",
     "test:xr": "node --test tests/xr-engine.test.mjs tests/aura-pulse.test.mjs tests/aura-cinema.test.mjs",

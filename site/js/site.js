@@ -397,6 +397,380 @@ function boot() {
   safeMount('architectureExplorer', 'architecture-explorer-mount', (el) => mountArchitectureExplorer(el, { world }));
   safeMount('showcaseExtras', 'showcase-extras-mount', (el) => mountShowcaseExtras(el));
 
+  // ── Progressive-enhancement mounts (Wave 12 integrations) ────────────────
+  // Every integration below is null-safe and isolated: a missing mount point,
+  // a slow module load, or a runtime error never affects the simulator/voice wiring.
+  const isEditableTarget = (target) => {
+    if (!(target instanceof Element)) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const type = (target.getAttribute('type') || 'text').toLowerCase();
+      return !['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image'].includes(type);
+    }
+    return false;
+  };
+
+  const whenMounted = (selector, callback) => {
+    const existing = document.querySelector(selector);
+    if (existing) {
+      callback(existing);
+      return;
+    }
+    if (typeof MutationObserver !== 'function') return;
+    let timer = null;
+    const observer = new MutationObserver(() => {
+      const el = document.querySelector(selector);
+      if (!el) return;
+      observer.disconnect();
+      if (timer) window.clearTimeout(timer);
+      callback(el);
+    });
+    try {
+      observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
+      timer = window.setTimeout(() => observer.disconnect(), 15000);
+    } catch {
+      observer.disconnect();
+    }
+  };
+
+  // 1. Interactive Labs Hub — lazy dynamic import, connected to the live SpatialWorld.
+  whenMounted('#labs-hub-mount', (el) => {
+    import('./labs-hub.js')
+      .then(({ mountLabsHub: mount }) => {
+        if (typeof mount !== 'function') return;
+        try {
+          const controller = mount(el, { world, labOptions: { world } });
+          if (controller) mountedLabs.labsHub = controller;
+        } catch (err) {
+          console.warn('[Blood Aura] failed to mount labsHub', err);
+        }
+      })
+      .catch((err) => console.warn('[Blood Aura] failed to load labs-hub.js', err));
+  });
+
+  // 2. WASM Benchmark Charts — lazy dynamic import for the home showcase mount.
+  whenMounted('#bench-charts-home-mount', (el) => {
+    import('./wasm-bench-charts.js')
+      .then(({ mountWasmBenchCharts: mount }) => {
+        if (typeof mount !== 'function') return;
+        try {
+          const controller = mount(el, {});
+          if (controller) mountedLabs.wasmBenchCharts = controller;
+        } catch (err) {
+          console.warn('[Blood Aura] failed to mount wasmBenchCharts', err);
+        }
+      })
+      .catch((err) => console.warn('[Blood Aura] failed to load wasm-bench-charts.js', err));
+  });
+
+  // 3. Command Palette — Cmd/Ctrl+K, #cmd-palette-trigger click, live action dispatch.
+  const navigateTo = (href, { external = false } = {}) => {
+    if (!href) return;
+    if (external) {
+      try {
+        window.open(href, '_blank', 'noopener,noreferrer');
+      } catch {
+        window.location.href = href;
+      }
+      return;
+    }
+    window.location.href = href;
+  };
+
+  const runPaletteAction = (item) => {
+    if (!item || typeof item !== 'object') return;
+    const action = item.action && typeof item.action === 'object' ? item.action : {};
+    const type = action.type || item.kind || '';
+
+    if (type === 'mode' || action.modeId || item.modeId) {
+      const modeId = action.modeId || item.modeId || '';
+      if (!modeId) return;
+      try {
+        const res = world.execute('switch_mode', { mode: modeId }, { source: 'command-palette' });
+        if (res?.ok) {
+          scrollToPlayground({
+            focus: false,
+            toast: `${item.title || 'Mode'} is live — ${res.message || 'spatial mode updated.'}`,
+          });
+        }
+      } catch (err) {
+        console.warn('[Blood Aura] palette mode dispatch failed', err);
+      }
+      return;
+    }
+
+    if (type === 'voice') {
+      const command = action.command || item.command || item.title || '';
+      if (!command) return;
+      scrollToPlayground({ focus: false, toast: `Running “${command}” in the live voice console…` });
+      window.setTimeout(() => {
+        try {
+          voiceConsole.run(command);
+        } catch (err) {
+          console.warn('[Blood Aura] palette voice dispatch failed', err);
+        }
+      }, reducedMotion ? 40 : 520);
+      return;
+    }
+
+    if (type === 'world') {
+      const worldId = action.worldId || item.worldId || '';
+      const href =
+        action.href ||
+        item.href ||
+        (worldId ? `./arcade.html?world=${encodeURIComponent(worldId)}` : './arcade.html');
+      navigateTo(href);
+      return;
+    }
+
+    if (type === 'lab') {
+      const rawId =
+        action.labId ||
+        item.labId ||
+        (typeof item.id === 'string' && item.id.startsWith('lab-') ? item.id.slice(4) : '') ||
+        action.tab ||
+        item.tab ||
+        '';
+      if (rawId) {
+        const hubEl = document.querySelector('#labs-hub-mount');
+        hubEl?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        window.location.hash = `lab=${encodeURIComponent(rawId)}`;
+      } else if (action.href || item.href) {
+        navigateTo(action.href || item.href);
+      }
+      return;
+    }
+
+    if (type === 'simulator') {
+      scrollToPlayground({ focus: true, toast: 'Live simulator ready — try a mode or say what you want.' });
+      return;
+    }
+
+    const href = action.href || item.href || '';
+    if (!href) return;
+    if (href.startsWith('#')) {
+      const target = document.querySelector(href);
+      if (target) {
+        target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        window.location.hash = href;
+        return;
+      }
+    }
+    navigateTo(href, { external: Boolean(action.external ?? item.external) });
+  };
+
+  let paletteApi = null;
+  let palettePromise = null;
+  const ensurePalette = () => {
+    if (palettePromise) return palettePromise;
+    palettePromise = import('./command-palette.js')
+      .then(({ mountCommandPalette: mount }) => {
+        if (typeof mount !== 'function') return null;
+        try {
+          paletteApi = mount({ onAction: runPaletteAction });
+          if (paletteApi) mountedLabs.commandPalette = paletteApi;
+        } catch (err) {
+          console.warn('[Blood Aura] failed to mount commandPalette', err);
+          paletteApi = null;
+        }
+        return paletteApi;
+      })
+      .catch((err) => {
+        console.warn('[Blood Aura] failed to load command-palette.js', err);
+        return null;
+      });
+    return palettePromise;
+  };
+
+  const paletteTrigger = document.querySelector('#cmd-palette-trigger');
+  paletteTrigger?.addEventListener('click', (event) => {
+    event.preventDefault();
+    ensurePalette().then((api) => {
+      try {
+        api?.toggle();
+      } catch {
+        /* ignore */
+      }
+    });
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (!event || event.isComposing) return;
+    const mod = Boolean(event.metaKey || event.ctrlKey);
+    if (!mod || event.altKey) return;
+    const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+    if (key !== 'k' && event.code !== 'KeyK') return;
+    event.preventDefault();
+    ensurePalette().then((api) => {
+      try {
+        api?.open();
+      } catch {
+        /* ignore */
+      }
+    });
+  });
+
+  // 4. Onboarding Tour — #tour-trigger click, driving live simulator demos per step.
+  const TOUR_MODE_ALIASES = {
+    everyday_horizon: 'command_center',
+    imax: 'imax_cinema',
+    gaming: 'hyper_gaming',
+  };
+  const VALID_SPATIAL_MODES = new Set(['command_center', 'imax_cinema', 'hyper_gaming', 'focus_pod', 'spatial_party']);
+
+  const runTourStepDemo = (step) => {
+    const demo = step?.demo;
+    if (!demo) return;
+    const safeExecute = (name, args) => {
+      try {
+        return world.execute(name, args, { source: 'tour' });
+      } catch (err) {
+        console.warn(`[Blood Aura] tour demo command ${name} failed`, err);
+        return null;
+      }
+    };
+
+    if (demo.type === 'simulator' || demo.type === 'voice-command') {
+      const rawMode = demo.mode || demo.preset || '';
+      const mode = TOUR_MODE_ALIASES[rawMode] || rawMode;
+      if (mode && VALID_SPATIAL_MODES.has(mode)) safeExecute('switch_mode', { mode });
+      if (typeof demo.dimming === 'number') safeExecute('set_electrochromic_dimming', { level: demo.dimming });
+      if (demo.layout) safeExecute('arrange_workspace', { layout: demo.layout });
+      if (Array.isArray(demo.apps)) {
+        for (const app of demo.apps) {
+          if (typeof app === 'string' && app.trim()) safeExecute('open_app', { target: app });
+        }
+      }
+      return;
+    }
+
+    if (demo.type === 'optics') {
+      setOpticsMode('additive');
+      return;
+    }
+
+    if (demo.type === 'voice-highlight') {
+      try {
+        voiceConsole.focus();
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  let tourApi = null;
+  let tourPromise = null;
+  const ensureTour = () => {
+    if (tourPromise) return tourPromise;
+    tourPromise = import('./onboarding-tour.js')
+      .then(({ mountOnboardingTour: mount }) => {
+        if (typeof mount !== 'function') return null;
+        try {
+          tourApi = mount({
+            onStepEnter: (step) => {
+              try {
+                runTourStepDemo(step);
+              } catch (err) {
+                console.warn('[Blood Aura] tour step demo failed', err);
+              }
+            },
+            onComplete: () => {
+              try {
+                ui.toast('Tour complete — the spatial stage is yours.');
+              } catch {
+                /* ignore */
+              }
+            },
+          });
+          if (tourApi) mountedLabs.onboardingTour = tourApi;
+        } catch (err) {
+          console.warn('[Blood Aura] failed to mount onboardingTour', err);
+          tourApi = null;
+        }
+        return tourApi;
+      })
+      .catch((err) => {
+        console.warn('[Blood Aura] failed to load onboarding-tour.js', err);
+        return null;
+      });
+    return tourPromise;
+  };
+
+  const tourTrigger = document.querySelector('#tour-trigger');
+  tourTrigger?.addEventListener('click', (event) => {
+    event.preventDefault();
+    ensureTour().then((api) => {
+      try {
+        api?.start();
+      } catch {
+        /* ignore */
+      }
+    });
+  });
+
+  // 5. Keyboard Shortcuts Overlay — #shortcuts-trigger click + global `?` key.
+  let shortcutsApi = null;
+  let shortcutsPromise = null;
+  const ensureShortcuts = () => {
+    if (shortcutsPromise) return shortcutsPromise;
+    shortcutsPromise = import('./keyboard-shortcuts-overlay.js')
+      .then(({ mountShortcutsOverlay: mount }) => {
+        if (typeof mount !== 'function') return null;
+        try {
+          shortcutsApi = mount({});
+          if (shortcutsApi) mountedLabs.shortcutsOverlay = shortcutsApi;
+        } catch (err) {
+          console.warn('[Blood Aura] failed to mount shortcutsOverlay', err);
+          shortcutsApi = null;
+        }
+        return shortcutsApi;
+      })
+      .catch((err) => {
+        console.warn('[Blood Aura] failed to load keyboard-shortcuts-overlay.js', err);
+        return null;
+      });
+    return shortcutsPromise;
+  };
+
+  const shortcutsTrigger = document.querySelector('#shortcuts-trigger');
+  shortcutsTrigger?.addEventListener('click', (event) => {
+    event.preventDefault();
+    ensureShortcuts().then((api) => {
+      try {
+        api?.toggle();
+      } catch {
+        /* ignore */
+      }
+    });
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (!event || event.isComposing) return;
+    if (event.key !== '?' || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isEditableTarget(event.target)) return;
+    // Once mounted, the overlay module handles `?` itself (with its own input checks).
+    if (shortcutsApi) return;
+    event.preventDefault();
+    ensureShortcuts().then((api) => {
+      try {
+        api?.open();
+      } catch {
+        /* ignore */
+      }
+    });
+  });
+
+  // 6. Offline-first PWA Service Worker (HTTPS / localhost only).
+  try {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  } catch {
+    /* ignore */
+  }
+
   // Expose a small debugging handle for demos and tests.
   window.__bloodAura = { world, simStage, heroStage, voiceConsole, ui, spatialAudio, mountedLabs, THEMES, VOICE_BY_ID };
 }

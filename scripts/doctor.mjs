@@ -659,65 +659,308 @@ export function checkAdb(env) {
   };
 }
 
+const XR_WASM_WORLDS = [
+  'blood-aura.wasm',
+  'aura-pulse.wasm',
+  'aura-cinema.wasm',
+  'aura-zen.wasm',
+  'aura-solar.wasm',
+  'aura-beats.wasm',
+  'aura-whiteboard.wasm',
+  'aura-tabletop.wasm',
+  'aura-cyberdeck.wasm',
+];
+
 export function checkWasm() {
-  const file = join(root, 'site', 'xr', 'blood-aura.wasm');
-  if (!existsSync(file)) {
+  const dir = join(root, 'site', 'xr');
+  const total = XR_WASM_WORLDS.length;
+  const valid = [];
+  const missing = [];
+  const invalid = [];
+  let totalSize = 0;
+  let version = null;
+
+  for (const name of XR_WASM_WORLDS) {
+    const file = join(dir, name);
+    if (!existsSync(file)) {
+      missing.push(name);
+      continue;
+    }
+    let size = 0;
+    let magic;
+    try {
+      size = statSync(file).size;
+      magic = readMagic(file, 8);
+    } catch (error) {
+      invalid.push(`${name} (${error.message})`);
+      continue;
+    }
+    const validMagic =
+      magic.length >= 8 &&
+      magic[0] === 0x00 &&
+      magic[1] === 0x61 &&
+      magic[2] === 0x73 &&
+      magic[3] === 0x6d;
+    if (!validMagic || size <= 8) {
+      invalid.push(`${name} (missing \\0asm magic)`);
+      continue;
+    }
+    const binaryVersion = magic.readUInt32LE(4);
+    version = version ?? binaryVersion;
+    totalSize += size;
+    valid.push({ name, size, version: binaryVersion });
+  }
+
+  const ready = valid.length;
+  if (missing.length > 0 || invalid.length > 0 || ready !== total) {
+    const problems = [
+      missing.length > 0 ? `missing: ${missing.join(', ')}` : null,
+      invalid.length > 0 ? `invalid: ${invalid.join(', ')}` : null,
+    ].filter(Boolean);
     return {
       id: 'wasm',
       name: 'Compiled Blood XR WASM',
       required: true,
       status: 'fail',
-      path: file,
-      detail: 'site/xr/blood-aura.wasm is missing',
+      path: dir,
+      detail: `${ready}/${total} ready · site/xr/*.wasm — ${problems.join(' · ')}`,
       fix: 'npm run build:xr',
     };
   }
-  let size = 0;
-  try {
-    size = statSync(file).size;
-  } catch {
-    size = 0;
-  }
-  let magic;
-  try {
-    magic = readMagic(file, 8);
-  } catch (error) {
-    return {
-      id: 'wasm',
-      name: 'Compiled Blood XR WASM',
-      required: true,
-      status: 'fail',
-      path: file,
-      detail: `unable to read site/xr/blood-aura.wasm: ${error.message}`,
-      fix: 'npm run build:xr',
-    };
-  }
-  const validMagic =
-    magic.length >= 8 &&
-    magic[0] === 0x00 &&
-    magic[1] === 0x61 &&
-    magic[2] === 0x73 &&
-    magic[3] === 0x6d;
-  if (!validMagic || size <= 8) {
-    return {
-      id: 'wasm',
-      name: 'Compiled Blood XR WASM',
-      required: true,
-      status: 'fail',
-      path: file,
-      detail: 'site/xr/blood-aura.wasm is not a valid WebAssembly binary (missing \\0asm magic)',
-      fix: 'npm run build:xr',
-    };
-  }
-  const version = magic.readUInt32LE(4);
+
+  const versionLabel = new Set(valid.map((item) => item.version)).size === 1 ? `v${version}` : 'mixed versions';
   return {
     id: 'wasm',
     name: 'Compiled Blood XR WASM',
     required: true,
     status: 'pass',
     version: String(version),
+    path: dir,
+    detail: `${ready}/${total} ready · ${valid.length} valid WebAssembly ${versionLabel} binaries · ${(totalSize / 1024).toFixed(1)} KB · site/xr/*.wasm`,
+  };
+}
+
+const PWA_DELIVERABLES = [
+  'manifest.webmanifest',
+  'sw.js',
+  'arcade.html',
+  'docs.html',
+  'remote.html',
+];
+
+export function checkPwa() {
+  const dir = join(root, 'site');
+  const missing = [];
+  const empty = [];
+  const invalid = [];
+  for (const name of PWA_DELIVERABLES) {
+    const file = join(dir, name);
+    if (!existsSync(file)) {
+      missing.push(name);
+      continue;
+    }
+    let size = 0;
+    try {
+      size = statSync(file).size;
+    } catch {
+      size = 0;
+    }
+    if (size <= 0) {
+      empty.push(name);
+      continue;
+    }
+    if (name.endsWith('.webmanifest') || name.endsWith('.json')) {
+      try {
+        JSON.parse(readFileSync(file, 'utf8'));
+      } catch (error) {
+        invalid.push(`${name} (${error.message})`);
+      }
+    }
+  }
+  const ready = PWA_DELIVERABLES.length - missing.length - empty.length - invalid.length;
+  if (missing.length || empty.length || invalid.length) {
+    const problems = [
+      missing.length ? `missing: ${missing.join(', ')}` : null,
+      empty.length ? `empty: ${empty.join(', ')}` : null,
+      invalid.length ? `invalid: ${invalid.join(', ')}` : null,
+    ].filter(Boolean);
+    return {
+      id: 'pwa',
+      name: 'Multi-page PWA deliverables',
+      required: true,
+      status: 'fail',
+      path: dir,
+      detail: `${ready}/${PWA_DELIVERABLES.length} ready · ${problems.join(' · ')}`,
+      fix: 'git checkout -- site/manifest.webmanifest site/sw.js site/arcade.html site/docs.html site/remote.html',
+    };
+  }
+  return {
+    id: 'pwa',
+    name: 'Multi-page PWA deliverables',
+    required: true,
+    status: 'pass',
+    path: dir,
+    detail: `${ready}/${PWA_DELIVERABLES.length} ready · ${PWA_DELIVERABLES.join(', ')}`,
+  };
+}
+
+const PROGUARD_RULES = [
+  'app/proguard-rules.pro',
+  'core-xr/consumer-rules.pro',
+  'feature-openai/consumer-rules.pro',
+  'feature-voice/consumer-rules.pro',
+  'feature-workspace/consumer-rules.pro',
+  'native-bloodxr/consumer-rules.pro',
+  'native-neutts/consumer-rules.pro',
+];
+
+function isProguardRuleFile(file) {
+  try {
+    if (statSync(file).size <= 0) return false;
+    const text = readFileSync(file, 'utf8');
+    return /^\s*-(?:keep|dontwarn|dontnote|keepattributes|assumenosideeffects)/m.test(text);
+  } catch {
+    return false;
+  }
+}
+
+export function checkProguard() {
+  const dir = join(root, 'android');
+  const missing = [];
+  const invalid = [];
+  for (const rel of PROGUARD_RULES) {
+    const file = join(dir, ...rel.split('/'));
+    if (!existsSync(file)) {
+      missing.push(rel);
+    } else if (!isProguardRuleFile(file)) {
+      invalid.push(rel);
+    }
+  }
+  const ready = PROGUARD_RULES.length - missing.length - invalid.length;
+  if (missing.length || invalid.length) {
+    const problems = [
+      missing.length ? `missing: ${missing.join(', ')}` : null,
+      invalid.length ? `invalid/empty: ${invalid.join(', ')}` : null,
+    ].filter(Boolean);
+    return {
+      id: 'proguard',
+      name: 'Android R8/ProGuard rules',
+      required: true,
+      status: 'fail',
+      path: dir,
+      detail: `${ready}/${PROGUARD_RULES.length} ready · ${problems.join(' · ')}`,
+      fix: 'git checkout -- android/app/proguard-rules.pro android/core-xr/consumer-rules.pro android/feature-openai/consumer-rules.pro android/feature-voice/consumer-rules.pro android/feature-workspace/consumer-rules.pro android/native-bloodxr/consumer-rules.pro android/native-neutts/consumer-rules.pro',
+    };
+  }
+  return {
+    id: 'proguard',
+    name: 'Android R8/ProGuard rules',
+    required: true,
+    status: 'pass',
+    path: dir,
+    detail: `${ready}/${PROGUARD_RULES.length} rule files ready · android/app/proguard-rules.pro + 6 consumer-rules.pro`,
+  };
+}
+
+export function checkSiteStats() {
+  const file = join(root, 'site', 'assets', 'site-stats.json');
+  if (!existsSync(file)) {
+    return {
+      id: 'site-stats',
+      name: 'Site stats manifest',
+      required: true,
+      status: 'fail',
+      path: file,
+      detail: 'site/assets/site-stats.json is missing',
+      fix: 'npm run stats:generate',
+    };
+  }
+  let data;
+  let size = 0;
+  try {
+    size = statSync(file).size;
+    data = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    return {
+      id: 'site-stats',
+      name: 'Site stats manifest',
+      required: true,
+      status: 'fail',
+      path: file,
+      detail: `site/assets/site-stats.json is not valid JSON: ${error.message}`,
+      fix: 'npm run stats:generate',
+    };
+  }
+  const isObject = data !== null && typeof data === 'object' && !Array.isArray(data);
+  if (!isObject) {
+    return {
+      id: 'site-stats',
+      name: 'Site stats manifest',
+      required: true,
+      status: 'fail',
+      path: file,
+      detail: 'site/assets/site-stats.json must contain a JSON object',
+      fix: 'npm run stats:generate',
+    };
+  }
+  const generatedAt = typeof data.generatedAt === 'string' ? data.generatedAt : undefined;
+  const schema = data.schemaVersion != null ? `schema ${data.schemaVersion}` : 'no schemaVersion';
+  return {
+    id: 'site-stats',
+    name: 'Site stats manifest',
+    required: true,
+    status: 'pass',
+    ...(typeof data.schemaVersion === 'string' ? { version: data.schemaVersion } : {}),
     path: file,
-    detail: `${size} bytes (${(size / 1024).toFixed(1)} KB) · valid WebAssembly v${version} · site/xr/blood-aura.wasm`,
+    detail: `valid JSON · ${schema}${generatedAt ? ` · generated ${generatedAt}` : ''} · ${size} bytes · site/assets/site-stats.json`,
+  };
+}
+
+export function checkGxx(env = process.env) {
+  const candidates = [];
+  if (env.GXX) candidates.push(resolve(env.GXX));
+  const fromPath = findOnPath('g++', env);
+  if (fromPath) candidates.push(fromPath);
+  const gxx = candidates.find(isExecutable);
+  if (!gxx) {
+    return {
+      id: 'gxx',
+      name: 'C++20 compiler (g++, optional)',
+      required: false,
+      status: 'warn',
+      detail: 'g++ not found on PATH — C++20 header audit cannot compile locally (skipped)',
+      fix: 'sudo apt-get update && sudo apt-get install -y g++',
+    };
+  }
+  const result = run(gxx, ['--version'], env);
+  if (!result.ok) {
+    return {
+      id: 'gxx',
+      name: 'C++20 compiler (g++, optional)',
+      required: false,
+      status: 'warn',
+      path: gxx,
+      detail: `failed to run \`${gxx} --version\`: ${result.output || result.error?.message || 'unknown error'}`,
+      fix: 'sudo apt-get update && sudo apt-get install -y g++',
+    };
+  }
+  const firstLine = result.output.split(/\r?\n/)[0]?.trim() ?? 'g++';
+  const version = parseVersion(firstLine);
+  const major = version?.[0] ?? 0;
+  const supportsCxx20 = major >= 10;
+  return {
+    id: 'gxx',
+    name: 'C++20 compiler (g++, optional)',
+    required: false,
+    status: supportsCxx20 ? 'pass' : 'warn',
+    ...(version ? { version: version.join('.') } : {}),
+    path: gxx,
+    detail: supportsCxx20
+      ? `${firstLine} at ${gxx} · C++20 header audit ready`
+      : `${firstLine} at ${gxx} — GCC 10+ recommended for C++20 header audit`,
+    ...(supportsCxx20
+      ? {}
+      : { fix: 'sudo apt-get update && sudo apt-get install -y g++' }),
   };
 }
 
@@ -832,6 +1075,15 @@ export function checkNeuttsAar() {
   };
 }
 
+function summarizeChecks(checks) {
+  return {
+    total: checks.length,
+    passed: checks.filter((check) => check.status === 'pass').length,
+    warnings: checks.filter((check) => check.status === 'warn').length,
+    failed: checks.filter((check) => check.status === 'fail').length,
+  };
+}
+
 export function runDoctorChecks(env = process.env) {
   const checks = [
     checkNode(env),
@@ -845,20 +1097,22 @@ export function runDoctorChecks(env = process.env) {
     checkProtocol(),
     checkNeuttsAar(),
   ];
+  const extendedChecks = [
+    checkPwa(),
+    checkProguard(),
+    checkSiteStats(),
+    checkGxx(env),
+  ];
 
-  for (const check of checks) {
+  for (const check of [...checks, ...extendedChecks]) {
     if (check.required && check.status === 'warn') check.status = 'fail';
     if (check.status === 'pass') delete check.fix;
   }
 
-  const summary = {
-    total: checks.length,
-    passed: checks.filter((check) => check.status === 'pass').length,
-    warnings: checks.filter((check) => check.status === 'warn').length,
-    failed: checks.filter((check) => check.status === 'fail').length,
-  };
-  const ok = summary.failed === 0;
-  return { project: 'Blood Aura', ok, summary, checks };
+  const summary = summarizeChecks(checks);
+  const extendedSummary = summarizeChecks(extendedChecks);
+  const ok = summary.failed === 0 && extendedSummary.failed === 0;
+  return { project: 'Blood Aura', ok, summary, checks, extendedChecks, extendedSummary };
 }
 
 function colorize(enabled, code, text) {
@@ -877,6 +1131,7 @@ function padVisible(text, width) {
 export function renderReport(report, { color = true, log = console.log } = {}) {
   const bold = (text) => colorize(color, ANSI.bold, text);
   const dim = (text) => colorize(color, ANSI.dim, text);
+  const allChecks = [...report.checks, ...(report.extendedChecks ?? [])];
 
   log(bold('Blood Aura · Environment Doctor'));
   log('');
@@ -884,23 +1139,24 @@ export function renderReport(report, { color = true, log = console.log } = {}) {
   const statusWidth = 8;
   const nameWidth = Math.max(
     'CHECK'.length,
-    ...report.checks.map((check) => check.name.length),
+    ...allChecks.map((check) => check.name.length),
   );
   const header = `  ${padVisible('STATUS', statusWidth)}  ${padVisible('CHECK', nameWidth)}  DETAILS`;
   log(bold(header));
   log(dim(`  ${'─'.repeat(statusWidth)}  ${'─'.repeat(nameWidth)}  ${'─'.repeat(40)}`));
 
-  for (const check of report.checks) {
+  for (const check of allChecks) {
     const label = STATUS_LABEL[check.status] ?? check.status.toUpperCase();
     const colored = colorize(color, STATUS_COLOR[check.status] ?? '', label);
     log(`  ${padVisible(colored, statusWidth)}  ${padVisible(check.name, nameWidth)}  ${check.detail}`);
   }
 
   log('');
-  const summaryLine = `${report.summary.passed} passed · ${report.summary.warnings} warnings · ${report.summary.failed} failed`;
+  const summary = summarizeChecks(allChecks);
+  const summaryLine = `${summary.passed} passed · ${summary.warnings} warnings · ${summary.failed} failed`;
   log(report.ok ? colorize(color, ANSI.green, `Summary: ${summaryLine}`) : colorize(color, ANSI.red, `Summary: ${summaryLine}`));
 
-  const actionable = report.checks.filter((check) => check.fix);
+  const actionable = allChecks.filter((check) => check.fix);
   if (actionable.length > 0) {
     log('');
     log(bold('Fix commands'));
@@ -940,7 +1196,11 @@ export function helpText(opts = {}) {
     `${c(ANSI.bold, 'Checks')}`,
     '  Node.js >= 20 · Blood compiler (~/.blood/bin/blood) · JDK 21 ·',
     '  Android SDK 36 · Android NDK r28+ · CMake 3.22.1+ · ADB ·',
-    '  compiled site/xr/blood-aura.wasm · shared/protocol/aura_commands.json ·',
+    '  all 9 compiled Blood 0.0.22 site/xr/blood-aura.wasm worlds (\\0asm magic, 9/9 ready) ·',
+    '  multi-page PWA (manifest.webmanifest, sw.js, arcade.html, docs.html, remote.html) ·',
+    '  all 7 Android R8/ProGuard rules (app + 6 consumer-rules.pro) ·',
+    '  site/assets/site-stats.json manifest ·',
+    '  shared/protocol/aura_commands.json · optional C++20 g++ compiler ·',
     '  optional android/native-neutts/libs/neutts.aar',
     '',
     `${c(ANSI.bold, 'Examples')}`,

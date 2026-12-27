@@ -10,17 +10,23 @@
   <meta name="author" content="Blood Aura contributors" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
 
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Blood Aura" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:title" content="Blood Aura — Unlimited Spatial Apps. One Optical Canvas." />
   <meta property="og:description" content="The open-source spatial OS for XREAL Aura. Live interactive simulator, 24 voice tools, on-device NeuTTS Mini 1 voice, and the Blood XR engine." />
   <meta property="og:url" content="https://nearbycoder.github.io/blood-aura/" />
-  <meta property="og:image" content="https://nearbycoder.github.io/blood-aura/assets/icon.svg" />
+  <meta property="og:image" content="./assets/og-card.svg" />
+  <meta property="og:image:type" content="image/svg+xml" />
+  <meta property="og:image:alt" content="Blood Aura — Blood XR v1.0.0 spatial OS showcase" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Blood Aura — The Open-Source Spatial OS for XREAL Aura" />
   <meta name="twitter:description" content="Unlimited floating apps, bare-hand UX, IMAX Cinema, 120Hz Hyper Gaming and local voice AI. Try the live spatial simulator." />
-  <meta name="twitter:image" content="https://nearbycoder.github.io/blood-aura/assets/icon.svg" />
+  <meta name="twitter:image" content="./assets/og-card.svg" />
+  <meta name="twitter:image:alt" content="Blood Aura — Blood XR v1.0.0 spatial OS showcase" />
+  <link rel="image_src" href="./assets/og-card.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -35,6 +41,71 @@
   <link rel="stylesheet" href="./styles/voice-studio.css" />
   <link rel="stylesheet" href="./styles/architecture-explorer.css" />
   <link rel="stylesheet" href="./styles/showcase-extras.css" />
+  <link rel="stylesheet" href="./styles/labs-hub.css" />
+
+  <style>
+    /* v1.0.0 flagship showcase + compact nav utility pills */
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 34px;
+      min-width: 34px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--ink-2);
+      font: 600 11.5px/1 var(--font-mono);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .nav-pill:hover,
+    .nav-pill:focus-visible {
+      color: var(--ink);
+      border-color: var(--line-strong);
+      background: rgba(255, 255, 255, 0.09);
+    }
+    .labs-hub-host,
+    .bench-charts-host {
+      width: 100%;
+    }
+    .bench-charts-host {
+      display: block;
+      margin-top: clamp(28px, 4vw, 52px);
+    }
+    .showcase-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .labs-fallback {
+      padding: 18px 20px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 18px;
+      color: var(--ink-2);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .labs-fallback a {
+      color: var(--accent-hot);
+      text-decoration: underline;
+    }
+    @media (min-width: 1021px) and (max-width: 1320px) {
+      #nav-links a {
+        padding: 8px 7px;
+        font-size: 12px;
+      }
+      #site-nav .nav-pill {
+        padding: 0 8px;
+      }
+      #site-nav .nav-actions {
+        gap: 5px;
+      }
+    }
+  </style>
 
   <script>document.documentElement.classList.add('js');</script>
   <script type="application/ld+json">
@@ -78,8 +149,14 @@
         <a href="#voice">Voice AI</a>
         <a href="#blood-xr">Blood XR</a>
         <a href="#open-source">Open Source</a>
+        <a href="./arcade.html">9-World Arcade</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./remote.html">LAN Remote</a>
       </nav>
       <div class="nav-actions">
+        <button type="button" id="cmd-palette-trigger" class="nav-pill" aria-label="Open Command Palette (Cmd+K)">⌘K</button>
+        <button type="button" id="tour-trigger" class="nav-pill">60s Tour</button>
+        <button type="button" id="shortcuts-trigger" class="nav-pill" aria-label="Keyboard &amp; Gesture Shortcuts">?</button>
         <a class="btn btn-ghost btn-sm nav-github" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer" aria-label="Blood Aura on GitHub — MIT licensed">
           <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
           <span>GitHub</span>
@@ -807,6 +884,24 @@
             </div>
           </article>
         </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════ V1.0.0 SHOWCASE · LABS HUB ══════════════════════════════ -->
+    <section class="section labs-showcase-section" id="labs-hub-section" aria-labelledby="labs-hub-title">
+      <div class="container">
+        <header class="section-head" data-reveal>
+          <span class="kicker"><i></i> 05 · Blood Aura v1.0.0 Flagship Showcase</span>
+          <h2 id="labs-hub-title">18 Interactive Spatial Labs &amp; 9-World WASM Benchmarks</h2>
+          <p class="lede">Blood Aura v1.0.0 ships the complete interactive showcase: 18 lazy-loaded spatial labs, nine compiled Blood XR WASM worlds, the Compute Puck LAN remote and 15 engineering guides. Launch an experience below or explore the full hub in place.</p>
+          <div class="showcase-cta-row">
+            <a class="btn btn-primary" href="./arcade.html">Play All 9 Blood XR WASM Worlds <span class="btn-arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn-glass" href="./remote.html">Open Compute Puck LAN Remote <span aria-hidden="true">↗</span></a>
+            <a class="btn btn-glass" href="./docs.html">Explore 15 Engineering Guides <span aria-hidden="true">↗</span></a>
+          </div>
+        </header>
+        <div id="labs-hub-mount" class="labs-hub-host" aria-live="polite"></div>
+        <div id="bench-charts-home-mount" class="bench-charts-host"></div>
       </div>
     </section>
 

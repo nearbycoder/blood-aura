@@ -3,7 +3,7 @@
 // The root workspace.blood is left untouched; Aura Pulse keeps its own workspace.blood and the
 // build refreshes its engine/ copies from vendor/blood-xr/engine so paths resolve inside xr-engine/pulse.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,7 +86,9 @@ export function buildPulse() {
   if (log) console.log(log);
   const sizes = sizeReport('Aura Pulse XR wasm', wasm);
   const siteWasm = join(siteXr, 'aura-pulse.wasm');
-  cpSync(wasm, siteWasm);
+  const tmpWasm = `${siteWasm}.${process.pid}.tmp`;
+  cpSync(wasm, tmpWasm);
+  renameSync(tmpWasm, siteWasm);
   console.log(`Published ${siteWasm}`);
   return { wasm, siteWasm, ...sizes };
 }

@@ -1,8 +1,8 @@
 # Security Policy
 
-Blood Aura is an open-source Android XR spatial OS for **XREAL Aura** that integrates with OpenAI (ChatGPT Subscription OAuth 2.0 PKCE or a bring-your-own API key), downloads gated **NeuTTS Mini 1** weights from Hugging Face, captures mixed-reality stills/clips through Aura's RGB camera, and runs native and WebAssembly **Blood XR** 3D worlds. This document describes our threat model, the controls in the codebase, and how to report vulnerabilities responsibly.
+**Blood Aura v1.0.0** is an open-source Android XR spatial OS for **XREAL Aura** that integrates with OpenAI (ChatGPT Subscription OAuth 2.0 PKCE or a bring-your-own API key), downloads gated **NeuTTS Mini 1** weights from Hugging Face, captures mixed-reality stills/clips through Aura's RGB camera, and runs native and WebAssembly **Blood XR** 3D worlds. This document describes our threat model, the controls in the codebase, and how to report vulnerabilities responsibly.
 
-Blood Aura is **MIT-licensed**, has **no analytics, ad, or crash-upload SDKs**, and is designed to keep inference, voice cloning, and workspace data on-device except for the explicit OpenAI text/tool-calling turns.
+Blood Aura is **MIT-licensed**, has **no analytics, ad, or crash-upload SDKs**, zero npm runtime dependencies, and is designed to keep inference, voice cloning, and workspace data on-device except for the explicit OpenAI text/tool-calling turns.
 
 ---
 
@@ -10,15 +10,42 @@ Blood Aura is **MIT-licensed**, has **no analytics, ad, or crash-upload SDKs**, 
 
 | Version | Status |
 | :--- | :--- |
-| **0.2.x** (current development / Wave 2) | Actively supported; security fixes on `main` |
-| **0.1.x** | Best-effort fixes for critical/high issues only |
-| Older / forks | Not supported; rebase or cherry-pick fixes yourself |
+| **1.0.x** (current release — Blood Aura v1.0.0) | **Supported ✓** — actively maintained; security fixes on `main` |
+| 0.2.x (Wave 2) | Unsupported; upgrade to 1.0.x for the Wave 9–11 security controls |
+| 0.1.x and older / forks | Not supported; rebase or cherry-pick fixes yourself |
 
 Security fixes are applied to the `main` branch and released in the next patch/minor version with notes in [CHANGELOG.md](CHANGELOG.md). The Android app targets `compileSdk 36`, `minSdk 28`, and Android XR APIs; keep Android OS/security patches up to date on the Compute Puck.
 
 ---
 
-## 2. Reporting a Vulnerability
+## 2. Security Summary (Blood Aura v1.0.0)
+
+For the complete verified architecture — exact constants, file paths, test counts, trust-boundary diagram, and acceptance checklist — see **[docs/SECURITY_AND_VERIFICATION.md](docs/SECURITY_AND_VERIFICATION.md)**.
+
+Blood Aura v1.0.0 adds defense-in-depth across every trust boundary. Key Wave 9–11 controls:
+
+| Control | What it guarantees | Details |
+| :--- | :--- | :--- |
+| **LAN clipboard encryption** | **AES-256-GCM** (`LanClipboardSync.kt`): 32-byte key from a 6-digit pairing code + salt, fresh 12-byte IV, 128-bit tag, AAD-bound envelope, RFC-1918/loopback LAN peers only, 30 s sensitive-entry TTL, sensitive entries never persisted | [§2.2](docs/SECURITY_AND_VERIFICATION.md#22-lan-clipboard-sync) |
+| **LAN remote authentication** | **HMAC-SHA256** signed requests with a **6-digit** single-use PIN (90 s TTL), 5-attempt / 60 s lockout, 256-bit session token, ±30 s timestamp window + 120 s replay-nonce cache, 3-device cap, 120 msg/s rate limit, LAN-only peers | [§2.3](docs/SECURITY_AND_VERIFICATION.md#23-lan-companion-remote) |
+| **OpenAI OAuth 2.0 PKCE** | **RFC 7636 PKCE S256** (64-byte verifier, 32-byte CSRF state compared constant-time), single-use pending login, loopback bound before browser launch, Keystore AES-256-GCM vault, no plaintext fallback | [§2.1](docs/SECURITY_AND_VERIFICATION.md#21-openai-subscription-oauth-20-pkce) |
+| **Backup secret exclusion** | **`SecretExclusionStripper`** runs on backup create/import/migrate, strips OAuth/HF/SSH/Wi-Fi/API secrets before the canonical SHA-256 seal; optional PBKDF2 + AES-256-GCM encrypted archive; secret-bearing bundles are rejected even with a valid checksum | [§2.4](docs/SECURITY_AND_VERIFICATION.md#24-signed-checksum-sealed--encrypted-os-backups) |
+| **RGB camera LED interlock** | **`AuraPrivacyShield`** / `CameraPrivacyController`: explicit consent + mandatory `ephemeralOnly`, silent shutter/LED-fault denials, 5 s ephemeral frame leases, hardware LED asserted on allowed capture and cleared only when the last lease releases, 512-entry pixel-free audit | [§2.5](docs/SECURITY_AND_VERIFICATION.md#25-camera-privacy-shield--multi-user-guest-demo-sandbox) |
+| **Guest sandbox & biometric lock** | **`MultiUserBiometricVault`**: `GUEST_DEMO` blocks OpenAI subscription, private browser tabs, notifications, clipboard, SSH keys, and GitHub sessions; 3-app allowlist; guest session wiped on glasses-off/owner unlock; salted SHA-256 PIN + 5/10-attempt lockout; instant and auto-lock | [§2.5](docs/SECURITY_AND_VERIFICATION.md#25-camera-privacy-shield--multi-user-guest-demo-sandbox) |
+| **Blood XR WASM sandbox** | **`BxrAbiFrameValidator`** (20 ABI violation bits, quarantine after 3 corrupt frames) + **`WasmExecutionGuard`** (64 KiB pages, 8 MB soft / 32 MB hard ceiling, zero growth after warmup, instruction fuel, thermal scaling, capability sandbox with network un-grantable), plus crash-isolated supervisor and atomic LAN hot-reload rollback | [§3](docs/SECURITY_AND_VERIFICATION.md#3-blood-xr-wasm-sandbox--120hz-safety-guarantees) |
+| **R8 / ProGuard release rules** | **7-module** release keep rules (app + 6 module `consumer-rules.pro` files): manifest components, kotlinx.serialization, JNI native methods and callbacks preserved; release `Log.v`/`Log.d` stripped; enforced by `tests/proguard-rules.test.mjs` | [§4](docs/SECURITY_AND_VERIFICATION.md#4-r8--proguard-release-hardening) |
+
+### 2.1 One-Command Verification
+
+```bash
+node tools/security-audit-cli.mjs --strict
+```
+
+Expected on v1.0.0: **`100/100 · Grade A+`** — 16/16 checks passed, 0 skipped (supply chain, crypto/privacy controls, PII redaction, static hygiene, R8/ProGuard, 9/9 WASM headers + SHA-256 checksums, protocol manifest integrity). `--strict` exits non-zero on any failed or skipped check. See [§5.5](docs/SECURITY_AND_VERIFICATION.md#55-security-audit-cli--static-audit-gates) and [§5.7](docs/SECURITY_AND_VERIFICATION.md#57-local-gate-runbook) for the full verification matrix.
+
+---
+
+## 3. Reporting a Vulnerability
 
 **Please do not open a public GitHub issue, discussion, or PR for a security vulnerability.**
 
@@ -45,8 +72,10 @@ Security fixes are applied to the `main` branch and released in the next patch/m
 
 - The Blood Aura repository: Android app and modules (`android/`), shared protocol (`shared/protocol/`), Blood XR stage and vendored engine (`xr-engine/`, `vendor/blood-xr/`), native JNI/CMake host, web showcase/simulator (`site/`, `tools/`).
 - Authentication/token handling: OpenAI OAuth PKCE flow, loopback/custom-scheme callback handling, token store, refresh, sign-out; Hugging Face token handling and model download verification.
-- Privacy controls: camera capture/privacy LED state, microphone/voice processing behavior, local storage of voice clones/captures/workspace snapshots, absence of telemetry.
-- Input/parsing boundaries: protocol codec, JSON/SSE parsing, OAuth redirect URI parsing, wasm/ABI host validation, shell/launch intents, web simulator XSS/URL handling.
+- Privacy controls: camera capture/privacy LED state, `AuraPrivacyShield` interlock, microphone/voice processing behavior, `MultiUserBiometricVault` guest sandbox and biometric lockout, local storage of voice clones/captures/workspace snapshots, transcript redaction and password-field shielding, absence of telemetry.
+- LAN and mobile boundaries: LAN clipboard AES-256-GCM envelopes, LAN companion remote 6-digit PIN/HMAC-SHA256 request signing, Blood XR LAN hot reload, QR/deep-link/phone beam validation, profile backup `SecretExclusionStripper` and encrypted archive.
+- Input/parsing boundaries: protocol codec, JSON/SSE parsing, OAuth redirect URI parsing, `BxrAbiFrameValidator`/`WasmExecutionGuard` WASM sandbox host validation, shell/launch intents, web simulator XSS/URL handling.
+- Build/release hardening: the 7-module R8/ProGuard rule set, static security audit CLI, and CI verification gates.
 
 ### Out of scope
 
@@ -54,13 +83,13 @@ Security fixes are applied to the `main` branch and released in the next patch/m
 - Physical attacks requiring an unlocked bootloader/rooted device or hardware modification, unless Blood Aura itself significantly worsens the impact (for example storing secrets in plaintext).
 - Social engineering, phishing, spam, and volumetric denial-of-service.
 - License/terms violations (NeuTTS Open License 1.1, OpenAI terms, service quotas) with no security impact.
-- Missing hardening measures listed as “known limitations” below unless a concrete exploit path is demonstrated; **new bypasses of the controls in §4 are in scope**.
+- Missing hardening measures listed as “known limitations” below unless a concrete exploit path is demonstrated; **new bypasses of the controls in §5 are in scope**.
 
 ---
 
-## 3. Threat Model
+## 4. Threat Model
 
-### 3.1 Assets
+### 4.1 Assets
 
 | Asset | Where it lives | Why it matters |
 | :--- | :--- | :--- |
@@ -76,7 +105,7 @@ Security fixes are applied to the `main` branch and released in the next patch/m
 | Blood XR worlds/plugins (WASM or native `.so`) | `xr-engine/`, `site/xr/`, `jniLibs/` | Native code runs with app privileges; web worlds run in browser sandbox |
 | USB-C DP-In video feed, Bluetooth gamepad/input | Local hardware/session only | Screen content and input integrity |
 
-### 3.2 Adversaries & attack surfaces
+### 4.2 Adversaries & attack surfaces
 
 | Threat | Example | Primary mitigations |
 | :--- | :--- | :--- |
@@ -85,19 +114,22 @@ Security fixes are applied to the `main` branch and released in the next patch/m
 | **Network attacker / MITM** | Public Wi-Fi intercepting token exchange or API calls | HTTPS to fixed OpenAI/HF/GitHub endpoints; OAuth authorization in trusted Custom Tab; no cleartext endpoints in code; tokens only sent as `Authorization` to the matching host |
 | **Malicious Hugging Face/GitHub response** | Compromised mirror or HTML error page served instead of a model | Token sent only to `huggingface.co` for gated files, never to GitHub; `SHA256SUMS` SHA-256 verification when reachable; GGUF magic/min-size checks; atomic `.part` download + rename; temp cleanup |
 | **Malicious or compromised web content** | Phishing page in a web panel, XSS in the showcase simulator | Web panel is isolated app content; voice agent only uses its built-in 24-tool schema and workspace summary; site is static, zero telemetry; tests validate DOM/parser behavior; no eval of page content |
-| **Malicious Blood XR world/plugin** | Untrusted native `.so` or wasm doing arbitrary file/network access | Native library loading is trusted-code only; `bxr.abi` v1 validates config version, handle and buffer sizes; web wasm runs in browser sandbox; Blood XR packages declare `caps: []` and load external files only through host-mediated `LOAD_*` requests; review third-party worlds before bundling |
+| **Malicious Blood XR world/plugin** | Untrusted native `.so` or wasm doing arbitrary file/network access | Native library loading is trusted-code only; `bxr.abi` v1 validates config version, handle and buffer sizes; `BxrAbiFrameValidator` sanitizes 20 violation classes and quarantines a world after 3 corrupt frames; `WasmExecutionGuard` enforces 64 KiB pages, 8 MB soft / 32 MB hard memory ceilings, zero growth after warmup, instruction fuel/thermal scaling, and a capability sandbox where network imports can never be granted; web wasm runs in browser sandbox; Blood XR packages declare `caps: []` and load external files only through host-mediated `LOAD_*` requests; review third-party worlds before bundling |
 | **Malicious installed Android app** | App tries to read Blood Aura prefs / send intents | Android app sandbox + Keystore; only `MainActivity` exported (launcher + `bloodaura://auth/callback`), OAuth callbacks validated by PKCE/state; `OAuthCallbackParser` only accepts expected scheme/host/path |
 | **Local device access** | Someone picks up an unlocked Puck | Android lock screen/fingerprint power button; `signOut()` clears tokens and cancels pending login; strict workspace data minimization |
 | **Prompt injection / tool abuse** | Untrusted text tries to make the voice agent launch apps, capture the room, or sign out | Tool calls are explicit functions with validated parameters against the 24-command schema; capture always reports/flags the privacy LED; dispatcher validates/clamps inputs and rolls back failures; barge-in/stop available; model only receives limited workspace summary (no page content dumped) |
-| **Privacy LED bypass** | Any path accessing RGB camera without visible indicator | All capture goes through `capture_spatial_moment` → `SpatialCapture(cameraPrivacyLed = true)` → platform capture; policy rejects bypasses (see §4.3) |
+| **Privacy LED bypass** | Any path accessing RGB camera without visible indicator | All capture goes through `capture_spatial_moment` → `SpatialCapture(cameraPrivacyLed = true)` → platform capture; Wave 11 `AuraPrivacyShield`/`CameraPrivacyController` requires explicit consent, `ephemeralOnly = true`, and an active LED self-check, silently denying shutter/LED-fault requests with a pixel-free audit (see §5.3) |
+| **LAN eavesdrop / credential stuffing** | Companion remote or clipboard sync over shared Wi-Fi | RFC-1918/loopback peer guards; AES-256-GCM clipboard envelopes with 6-digit pairing code + 30 s sensitive TTL; 6-digit single-use 90 s PIN, 5-attempt/60 s lockout, HMAC-SHA256 signed requests, timestamp window + nonce replay cache, 3-device cap, 120 msg/s limit |
+| **Guest Demo data leak** | Shared headset handed to a guest | `MultiUserBiometricVault` guest sandbox blocks OpenAI subscription, private browser tabs, notifications, clipboard, SSH keys, and GitHub sessions; 3-app allowlist; guest session wiped on glasses-off or owner unlock |
+| **Secret leakage in profile backup** | Exported backup or tampered import | Mandatory `SecretExclusionStripper` on create/import/migrate + canonical SHA-256 seal; optional PBKDF2 + AES-256-GCM archive; secret-bearing imports rejected even with a valid checksum |
 | **Crafted protocol/state input** | Huge/negative numbers, malformed hex, overflowing indices, unknown enum | Kotlin serialization + explicit validation/clamping in dispatcher (`level 0..5`, `hz ∈ {72,90,120}`, `width 0.35–4.0 m`, `curve 0–60°`, hex regex, scale 0.4–3.0); wasm host bounds checks; box handle generation checks |
 | **Supply chain / repo hygiene** | Secrets, gated weights, or keystores committed | `.gitignore` excludes `.so`, `.aar`, `.gguf`, `.mtv`, `.apk`, keystores, `local.properties`; CI runs tests without gated binaries using fallback paths |
 
 ---
 
-## 4. Security Controls in Detail
+## 5. Security Controls in Detail
 
-### 4.1 OpenAI OAuth 2.0 PKCE & Android Keystore token vault
+### 5.1 OpenAI OAuth 2.0 PKCE & Android Keystore token vault
 
 **Configuration** (`OpenAiAuthConfig`):
 
@@ -134,7 +166,7 @@ Security fixes are applied to the `main` branch and released in the next patch/m
 - `OpenAiAuthSession.apiBaseUrlOverride` (stored as encrypted `api_base`) is intended for programmatic proxies/tests; do **not** populate it from untrusted input or web content — it can redirect API-key requests to another host. Treat it as a debug/enterprise configuration.
 - Optional **bring-your-own API key** mode stores the key in the same encrypted vault; it is sent only to `https://api.openai.com/v1/responses` (or an explicit trusted override).
 
-### 4.2 Hugging Face gated token non-persistence & model integrity
+### 5.2 Hugging Face gated token non-persistence & model integrity
 
 Implemented in `android/native-neutts/.../NeuTtsModelManager.kt`:
 
@@ -152,7 +184,7 @@ Implemented in `android/native-neutts/.../NeuTtsModelManager.kt`:
 - **Storage:** weights, `neutts-data`, Japanese dictionary, stock and cloned voices live under app-private `filesDir/neutts/`. Cloned voices are created only by explicit user action (`start_voice_clone`) from a prompted 5–8 s recording; the UI shows the prompt sentence and the sample stays local.
 - No model binaries or voice encoders are committed to the repository (see `.gitignore`); `neutts.aar` and weights are intentionally absent on a clean checkout, producing the deterministic fallback synthesizer.
 
-### 4.3 XREAL Aura RGB camera privacy LED enforcement
+### 5.3 XREAL Aura RGB camera privacy LED enforcement
 
 XREAL Aura has:
 - **two corner world-facing SLAM/hand cameras** used for 26-joint hand tracking and 6DoF room anchors (on-device skeleton/pose processing), and
@@ -169,9 +201,10 @@ Blood Aura’s enforcement and policy:
    - Audit records (`VisionAuditRecord`) record timestamp, turn id, consent grant and frame count for the caller.
    - No camera frame, capture, or mic audio is ever used for analytics, crash reporting, or advertising.
 4. **Visible feedback:** capture produces UI/state feedback (`lastCapture`, summary, LED) so the user and bystanders can see when capture is active. Any UI that offers “show Aura what I see” must surface the per-turn consent and active privacy LED before attaching a frame.
-5. **Permissions:** `CAMERA`, `HAND_TRACKING`, and `RECORD_AUDIO` are declared in the app manifest and requested before use; `INTERNET` is needed for OpenAI/Hugging Face; `QUERY_ALL_PACKAGES` powers the installed-app launcher; `BLUETOOTH_CONNECT` supports gamepads. See §4.6 for current known hardening gaps (e.g., `CAMERA` permission is requested in the initial permission batch and can be moved to just-in-time).
+5. **Permissions:** `CAMERA`, `HAND_TRACKING`, and `RECORD_AUDIO` are declared in the app manifest and requested before use; `INTERNET` is needed for OpenAI/Hugging Face; `QUERY_ALL_PACKAGES` powers the installed-app launcher; `BLUETOOTH_CONNECT` supports gamepads. See §5.6 for current known hardening gaps (e.g., `CAMERA` permission is requested in the initial permission batch and can be moved to just-in-time).
+6. **Wave 11 hardware-interlock layer (`AuraPrivacyShield` / `CameraPrivacyController`):** capture requests (`VisionCaptureRequest`) carry no pixel buffer and must be `ephemeralOnly = true` with an explicit consent value. Shutter engaged, LED self-check fault, blank caller/purpose, non-ephemeral requests, and missing consent are silently denied (no frame, no lease, no `frameAutoDeletedMs`) and audit-logged. Allowed captures assert `privacyLedActive = true`, receive a 5 s default frame lease, and clear the LED only when the last lease is released or expired. The audit log holds up to 512 entries with no image bytes. Public-space environments clamp Bose open-ear volume to 55%, disable mirroring/notification previews, and provide panic blackout + hardware mic mute. The full contract and test references are in [docs/SECURITY_AND_VERIFICATION.md §2.5](docs/SECURITY_AND_VERIFICATION.md#25-camera-privacy-shield--multi-user-guest-demo-sandbox).
 
-### 4.4 Microphone, voice, OpenAI data flows & local TTS
+### 5.4 Microphone, voice, OpenAI data flows & local TTS
 
 - **Microphone permission:** `RECORD_AUDIO` is required before `startListening()`, `startVoiceClone()` or dictation; the Android runtime permission prompt is shown. Capture uses `MediaRecorder.AudioSource.VOICE_COMMUNICATION` with AEC/VAD for barge-in; audio is not recorded continuously while idle.
 - **Two STT options:**
@@ -182,7 +215,7 @@ Blood Aura’s enforcement and policy:
 - **Voice cloning:** requires explicit user initiation, a displayed prompt sentence, a 6.5 s local recording, and the downloaded voice encoder. Cloned `.mtv` files stay in `filesDir/neutts/cloned_voices/`. Only clone voices you have permission to use; the UI/API treats cloning as a local action (no upload).
 - **Agent output is not trusted blindly by the UI:** every tool call is converted via `AuraProtocolCodec.decodeFromElement` and dispatched through `AuraCommandBus` with validation and rollback; user-facing summaries report what happened. The orchestrator only uses static tool schemas and explicit workspace state.
 
-### 4.5 Data storage & network endpoints
+### 5.5 Data storage & network endpoints
 
 **On-device storage**
 
@@ -217,27 +250,30 @@ There are **no analytics, crash-reporting, advertising, or telemetry endpoints**
 - `bxr.abi` v1 host validates `CFG_VERSION == 1`, non-zero handle, config buffer limits; wasm memory buffers are allocated once and bounds-checked; native host checks `dlopen` symbol set and traps; unknown tool/op returns error code rather than crashing.
 - The Aura stage and core Blood XR packages declare `caps: []` and explicit `ffi` symbol lists; file/texture/sound loads go through the host (`LOAD_*` events) so the host controls URL fetching. Native `.so` plugins run in-process and are **trusted code** — do not load untrusted shared libraries.
 
-### 4.6 Known limitations & hardening roadmap
+### 5.6 Known limitations & hardening roadmap
 
 These are documented honestly so operators can make informed decisions; they are tracked for future hardening (and a concrete exploit of any control above is still in scope):
 
-1. **`android:allowBackup="true"`** in the app manifest. Encrypted prefs are protected by non-exportable Keystore keys (a backup restored on another device cannot decrypt them), but backup rules should explicitly exclude `blood_aura_openai_auth`, `filesDir/captures`, `filesDir/neutts`, and workspace snapshots for defense in depth.
+1. **`android:allowBackup="true"`** in the app manifest. Encrypted prefs are protected by non-exportable Keystore keys (a backup restored on another device cannot decrypt them), and Blood Aura's own profile backup export/import passes through `SecretExclusionStripper` + SHA-256 sealing; Android backup rules should still explicitly exclude `blood_aura_openai_auth`, `filesDir/captures`, `filesDir/neutts`, and workspace snapshots for defense in depth.
 2. **Permission batching:** `RECORD_AUDIO`, `CAMERA`, and `HAND_TRACKING` are requested together at first launch; camera permission should be requested just-in-time on first capture, and `QUERY_ALL_PACKAGES` is used solely for the installed-app launcher (a narrower query/launcher API would reduce surface).
 3. **System speech recognition:** the default Android `SpeechRecognizer` path sets `EXTRA_PREFER_OFFLINE=false` and may use a network speech service; use `LocalSttBridge` for fully local STT. Microphone capture cannot prevent other nearby speakers from issuing voice commands — barge-in/mute controls and the listening indicator are the user-facing controls.
 4. **Custom scheme callback:** `bloodaura://auth/callback` has `android:autoVerify="false"`; another app could register the same scheme. PKCE + constant-time `state` validation protect the code exchange, but the recommended path is the single-use loopback listener on `127.0.0.1:1455` (bound before browser launch). Android App Links/verified links would further reduce ambiguity.
-5. **`api_base` override** is stored encrypted but is a redirect primitive for API-key mode; keep it programmatic-only and never accept it from untrusted content (see §4.1).
-6. **Native plugin trust:** `libblood_aura_xr.so` / `libbloodxr_*.so` run in the app process with no sandbox; only bundle binaries you built or reviewed. WebAssembly worlds are sandboxed by the browser/WebXR host.
+5. **`api_base` override** is stored encrypted but is a redirect primitive for API-key mode; keep it programmatic-only and never accept it from untrusted content (see §5.1).
+6. **Native plugin trust:** `libblood_aura_xr.so` / `libbloodxr_*.so` run in the app process with no sandbox; only bundle binaries you built or reviewed. WebAssembly worlds are sandboxed by the browser/WebXR host and by `BxrAbiFrameValidator` + `WasmExecutionGuard` (ABI sanitization, quarantine, memory ceilings, fuel/thermal limits, network-un-grantable capability sandbox); release minification activates by flipping `isMinifyEnabled = true` per `docs/SECURITY_AND_VERIFICATION.md` §4.2.
 7. **No certificate pinning / root detection:** Blood Aura relies on Android’s system trust store and TLS; pinning is intentionally avoided to keep the project open and maintainable, at the cost of trusting device CAs. Do not use on rooted/compromised devices for high-value accounts.
-8. **Capture storage & vision wiring:** the current `capture_spatial_moment` platform action persists metadata JSON and always flags the privacy LED; `PrivacyVisionContext` enforces per-turn consent + LED acknowledgement, downscaling, JPEG validation, and metadata redaction as a library contract. Host integrations that attach frames to OpenAI turns must call this contract on every frame and surface the consent/LED prompt; any future image/video encoding must use the same LED, visibility, and app-private storage rules.
+8. **Capture storage & vision wiring:** the current `capture_spatial_moment` platform action persists metadata JSON and always flags the privacy LED; `AuraPrivacyShield` enforces explicit consent, ephemeral leases, shutter/LED self-check denials, and a pixel-free audit, while `PrivacyVisionContext` enforces per-turn consent + LED acknowledgement, downscaling, JPEG validation, and metadata redaction as a library contract. Host integrations that attach frames to OpenAI turns must call this contract on every frame and surface the consent/LED prompt; any future image/video encoding must use the same LED, visibility, and app-private storage rules.
 9. **Memory preferences:** `SpatialMemoryStore` data is bounded, schema-versioned, and persisted by the caller (use an app-private JSON file, exclude it from backups, provide a clear action). It never contains OAuth/HF tokens or raw media, but it can contain personal app/alias/fact strings injected into prompts.
 10. **DP-In / Bluetooth / web panels** are local inputs; content played from consoles/PCs or web apps is governed by those sources’ own security and privacy policies.
 
 ---
 
-## 5. Operator & User Security Checklist
+## 6. Operator & User Security Checklist
 
 - Keep the Compute Puck’s Android XR build and Blood Aura updated; use the fingerprint power button lock.
 - Sign out (`OpenAiAccountCard → Sign out` / `orchestrator.signOut()`) on shared devices; that cancels pending logins and clears the encrypted vault.
+- Use **Guest Demo** (`MultiUserBiometricVault`) when handing the headset to someone else; guest mode blocks OpenAI access, private tabs, notifications, clipboard, SSH keys, and GitHub sessions, and wipes the guest session on glasses-off or owner unlock.
+- Pair LAN clipboard / companion remote devices only on trusted private LANs; pairing codes are single-use (LAN remote PIN expires in 90 s) and sensitive clipboard entries expire after 30 s and are never persisted.
+- Export/import profile backups only through `AuraProfileBackupEngine` (mandatory `SecretExclusionStripper` + checksum seal; enable the encrypted archive for portable backups).
 - Use a **fine-grained read token** for Hugging Face gated downloads and revoke it after downloading the model; the token is never stored by Blood Aura.
 - Prefer the loopback OAuth callback (`127.0.0.1:1455`) over custom-scheme if your build allows choosing; ensure nothing else occupies port 1455 during login.
 - Audit installed Blood XR worlds/plugins before bundling; load native `.so` worlds only from trusted builds.
@@ -246,27 +282,31 @@ These are documented honestly so operators can make informed decisions; they are
 - Review or clear stored spatial-memory preferences and workspace snapshots on shared devices; both are local files and contain no credentials.
 - Use trusted Wi-Fi/Ethernet for streaming and cloud gaming; keep the device’s system CA store and browser/Custom Tabs up to date.
 - When reporting issues publicly, redact tokens, emails, local paths, window titles, and capture content.
+- Run `node tools/security-audit-cli.mjs --strict` before release or after any security-sensitive change; it must report `100/100 · Grade A+` with 0 skipped checks.
 
 ---
 
-## 6. Contributor Security Requirements
+## 7. Contributor Security Requirements
 
 Before opening a PR:
 
 - No secrets, tokens, real account data, gated model weights, `neutts.aar`, keystores, or captured media in code, tests, fixtures, commit history, or screenshots.
-- New network calls must use TLS, be added to §4.5, and justify scope/data minimization.
-- Changes touching OAuth, token storage, HF downloads, camera/mic permissions, capture, clipboard/intents, or native loading require security-focused review in the PR description and tests (e.g., PKCE vector, state mismatch, token-store roundtrip/clear, HF header scoping, capture LED flag, protocol validation).
+- New network calls must use TLS, be added to §5.5 (and `docs/SECURITY_AND_VERIFICATION.md` §1.1/§2), and justify scope/data minimization.
+- Changes touching OAuth, token storage, HF downloads, camera/mic permissions, capture, clipboard/LAN sync, LAN remote, backup export/import, biometric/guest vault, transcript redaction, intents/beams, WASM/ABI runtime, native loading, or R8/ProGuard rules require security-focused review in the PR description and tests (e.g., PKCE vector, state mismatch, token-store roundtrip/clear, HF header scoping, capture LED flag, clipboard envelope tamper, HMAC replay/lockout, `SecretExclusionStripper`, guest wipe, `BxrAbiFrameValidator`/`WasmExecutionGuard`, protocol validation).
+- Keep all **7 R8/ProGuard rule files** (app + 6 module `consumer-rules.pro`) valid and wired; `node --test tests/proguard-rules.test.mjs` must pass.
 - Preserve fallback paths (in-memory token store, fallback synthesizer, fallback Blood XR scene) so CI and clean checkouts never require secrets or binaries.
-- Update [CHANGELOG.md](CHANGELOG.md) (and this document if controls/endpoints change).
+- Run `node tools/security-audit-cli.mjs --strict` and keep it at `100/100 · Grade A+` (16/16 checks, 0 skipped); run `npm test` for the Wave 11 Node gates and `cd android && gradle testDebugUnitTest assembleDebug --no-daemon` for the Kotlin suites.
+- Update [CHANGELOG.md](CHANGELOG.md) (and this document plus [docs/SECURITY_AND_VERIFICATION.md](docs/SECURITY_AND_VERIFICATION.md) if controls/endpoints change).
 
 ---
 
-## 7. References
+## 8. References
 
+- Security architecture, Wave 9–11 controls & verification matrix: [docs/SECURITY_AND_VERIFICATION.md](docs/SECURITY_AND_VERIFICATION.md)
 - OpenAI OAuth flow & endpoints: [docs/VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md) §4
 - Protocol & module architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [shared/protocol/aura_commands.json](shared/protocol/aura_commands.json)
 - Hardware camera/audio specs: [docs/SPECS_XREAL_AURA.md](docs/SPECS_XREAL_AURA.md)
 - Blood XR execution model: [docs/BLOOD_XR_PLUGIN_GUIDE.md](docs/BLOOD_XR_PLUGIN_GUIDE.md)
 - Contribution process: [CONTRIBUTING.md](CONTRIBUTING.md)
 
-*Last reviewed: Wave 2 (v0.2.0).*
+*Last reviewed: Wave 11 (v1.0.0).*

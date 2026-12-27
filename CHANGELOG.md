@@ -8,7 +8,98 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 
 ## [Unreleased]
 
-Planning notes for changes after `0.2.0` will live here until the next release.
+Planning notes for changes after `1.0.0` will live here until the next release.
+
+---
+
+## [1.0.0] — 2026-12-27 (Waves 3–12)
+
+The **200-Subagent Expansion** release — Blood Aura reaches feature-complete `1.0.0`. Orchestrated by **Gemini Neon** across **10 waves × 20 parallel OpenCode Go DeepSeek V4.1 Flash 1214 subagents**, **200 expansion agents** on top of the 24 foundation/v0.2 agents (**224 total agents**). The Android XR shell, 24-command protocol, `bxr.abi` v1 contract, and Blood 0.0.22 stage remain fully backward-compatible with `0.2.0`.
+
+### Core XR Performance & Windowing Pro (Wave 3)
+
+- **Added** `SpatialBvhIndex` for broad-phase spatial hit-testing and panel occlusion culling.
+- **Added** lock-free ring buffers and fixed object pools to remove steady-state allocations from hot input/render paths.
+- **Added** adaptive thermal LOD governor, layout memoization cache, and NeuTTS phrase cache.
+- **Added** C++20 frustum instance culler (`-Wall -Wextra -Werror`) with Kotlin mirror.
+- **Added** spatial physics, XR notifications, and color-vision-deficiency (CVD) accessibility palettes/filters.
+- **Added** multi-window audio mixer, workspace templates, 6DoF room anchors, session recorder, keyboard shortcuts, and spotlight search.
+
+### Cinema, Watch Party, HDR10 & Spatial Audio (Wave 4)
+
+- **Added** Plex/Jellyfin/DLNA media discovery and a 4-peer synchronized watch party.
+- **Added** Stereo 3D SBS/OU tuner and a 1050-nit HDR10 tone mapper matched to the XREAL Aura panel envelope.
+- **Added** head-tracked HRTF spatial panner, live subtitle translator, and SMB/WebDAV network client.
+- **Added** reactive ambilight, neck-posture monitor, 6-box sports multiview, music visualizer, podcast/audiobook deck, and karaoke mode.
+- **Added** acoustic room simulator, 10-band Bose parametric EQ, and spatial photo gallery.
+
+### 120Hz Gaming, Cloud Play, Retro CRT & 6DoF TrackIR (Wave 5)
+
+- **Added** Moonlight/Sunshine 120 Hz client and unified cloud gaming hub.
+- **Added** Retro CRT shader with OLED black-frame insertion (BFI) and multi-gamepad co-op router.
+- **Added** OpenTrack-compatible 6DoF UDP `:4242` head tracker and per-game profiles.
+- **Added** virtual 6DoF Stream Deck, GOP instant-replay ring buffer, and tactical minimap magnifier.
+- **Added** esports network diagnostics, fighting-game frame-data HUD, and sim-racing telemetry HUD.
+- **Added** DualSense haptics bridge, gaming mic noise gate, USB-C DP-In scaler, and spatial aim trainer.
+
+### Offline Whisper STT, Wake-Word, NeuTTS Pro & Agentic AI (Wave 6)
+
+- **Added** on-device Whisper/Sherpa STT with VAD and a local **“Hey Aura”** MFCC/DTW wake-word spotter.
+- **Added** 9-language live face-to-face interpreter, SSML-Lite prosody preprocessor, and voice-clone quality analyzer.
+- **Added** multi-voice spatial queue with barge-in and a 100% offline 24-command spatial NLU.
+- **Added** multi-step agentic planner with confirmation gates and an undo stack.
+- **Added** OpenAI quota governor and circuit breaker, plus a custom OpenAI tool plugin SDK.
+- **Added** PII-redacting transcript journal, Android Accessibility voice bridge, and Bose NLMS echo canceller.
+- **Added** hands-free dictation editor, 97-term XR pronunciation lexicon, semantic conversation compactor, and 8-stage latency waterfall profiler.
+
+### 9 Compiled Blood 0.0.22 WASM XR Worlds & C++20 Vulkan Optimizers (Wave 7)
+
+- **Added** 6 brand-new compiled Blood 0.0.22 WASM worlds — `aura-zen`, `aura-solar`, `aura-beats`, `aura-whiteboard`, `aura-tabletop`, `aura-cyberdeck` — joining `blood-aura`, `aura-pulse`, and `aura-cinema`: **9 worlds total**, `649.7 KB` gzip, **`+0` page growth**.
+- **Added** 5 C++20 `-Werror` engine headers with Kotlin mirrors: `bxr_mesh_batcher`, `bxr_lod_selector`, `xr_multilayer_compositor`, `xr_staging_ring`, `bxr_abi_validator`.
+- **Added** 9-world catalog, crash-isolated LRU world supervisor, LAN live hot-reload dev client/CLI, WASM fuel/leak guard, and additive-optics material compiler.
+
+### Pro Productivity, 5-Monitor Remote Desktop & Spatial DevTools (Wave 8)
+
+- **Added** VT100/ANSI SSH terminal multiplexer and 5-monitor remote desktop with gaze cursor router.
+- **Added** GitHub PR/CI/Issue spatial dashboard, additive Markdown/PDF reader, 6DoF wall Kanban, scientific math/LaTeX workbench, ICS calendar HUD, and Pomodoro focus pod.
+- **Added** AES-256-GCM LAN clipboard sync, 120 Hz spatial dev inspector HUD, side-by-side Git diff viewer, and REST/cURL API workbench.
+- **Added** world-clock timezone solver, quick-capture Obsidian inbox, 3D BSP/Master-Stack tiling window manager, eye-line teleprompter, and logcat/JSON anomaly analyzer.
+
+### Travel 3DoF, Smart Home 6DoF, Multi-Device Ecosystem & Biometrics (Wave 9)
+
+- **Added** airplane/train 3DoF horizon stabilizer and Compute Puck 57 W PD & thermal governor.
+- **Added** Home Assistant/Matter 6DoF smart-home hub and 6-digit PIN + HMAC-SHA256 LAN web remote protocol.
+- **Added** Wear OS smartwatch crown bridge, QR/deep-link beam handoff, and IPD/prescription optical calibration wizard.
+- **Added** biometric vault with guest demo sandbox and a signed secret-stripping full-OS backup engine.
+- **Added** BCBP flight companion HUD, perceptual ambient-lux auto-dimmer, hardware camera privacy LED enforcement & bystander shield.
+- **Added** Bluetooth audio/codec switcher, glasses wear-state & burn-in guard, BLE FTMS/HR fitness HUD, hands-free kitchen companion, and weather/sun-glare/transit HUD.
+
+### Live Playable WebXR Arcade, 18-Lab Showcase & Offline PWA (Wave 10)
+
+- **Added** real-browser `bxr.abi` v1 9-WASM runner and lazy-mounting 18-lab showcase hub on the static site.
+- **Added** interactive benchmark charts, `Cmd+K` spotlight palette, 60-second guided tour, and `?` shortcuts visualizer.
+- **Added** offline PWA manifest and 9-WASM Service Worker with dedicated `arcade.html`, `docs.html`, and `remote.html` pages.
+- **Added** `og-card.svg`, `site-stats.json`, and a `100/100` Lighthouse static budget gate.
+
+### Hardening, Fuzzing, 7-Module R8 & Grade A+ Security (Wave 11)
+
+- **Added** 11 Kotlin fuzz/security/stress suites (`7,576+` JUnit 4 tests).
+- **Added** 7-module R8/ProGuard release rules and a real `g++ -std=c++20 -Wall -Wextra -Werror` multi-header compile & runtime audit.
+- **Added** simultaneous 9-WASM soak & chaos test and an all-18-labs integration smoke test.
+- **Added** `100/100 Grade A+` Security & Supply-Chain Audit CLI.
+
+### End-to-End Wiring & v1.0.0 Release Engineering (Wave 12)
+
+- **Added** `:app` unified subsystem registry, command router, ecosystem coordinator, diagnostics aggregator, and 9-world launcher.
+- **Wired** the main site to all new subsystems, labs, and remote/arcade surfaces.
+- **Added** tag-triggered GitHub Release APK workflow and a unified `scripts/release-preflight.mjs` release gate.
+- **Completed** full `1.0.0` release documentation, including this changelog entry.
+
+### Compatibility & Upgrade Notes
+
+- No breaking protocol changes: `aura_commands.json` remains `schemaVersion: "1.0.0"` with 5 modes and 24 commands; `bxr.abi` remains v1.
+- All `0.2.0` features, modules, tests, and documented fallbacks continue to work unchanged.
+- See [docs/SWARM_200_ROADMAP.md](docs/SWARM_200_ROADMAP.md) for the full wave-by-wave breakdown.
 
 ---
 
@@ -146,6 +237,7 @@ Initial open-source release of **Blood Aura** (`package.json` version `0.1.0`, M
 
 ---
 
-[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/nearbycoder/blood-aura/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/nearbycoder/blood-aura/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nearbycoder/blood-aura/releases/tag/v0.1.0

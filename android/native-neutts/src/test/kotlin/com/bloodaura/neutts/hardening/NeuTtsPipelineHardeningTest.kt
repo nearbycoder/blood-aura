@@ -57,7 +57,7 @@ class NeuTtsPipelineHardeningTest {
                         durationMs * 24,
                         NeuTtsProsodyProcessor.samplesForDurationMs(durationMs),
                     )
-                    val pcm = processor.renderPausePcm24kHz(durationMs)
+                    val pcm = NeuTtsProsodyProcessor.renderPausePcm24kHz(durationMs)
                     assertEquals("rendered pause PCM size", durationMs * 24, pcm.size)
                     assertEquals("plan pause PCM size", durationMs * 24, plan.renderPausePcm24kHz(durationMs).size)
                     if (pcm.isNotEmpty()) {

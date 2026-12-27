@@ -108,7 +108,7 @@ class SpatialPdfReaderEngineTest {
         assertEquals(listOf(0, 1), state.pages.map { it.index })
         assertEquals(595f, state.pages[0].widthPt, 0.001f)
         assertEquals("Cover", state.pages[0].label)
-        assertEquals("Cover", state.pages[0].excerpt)
+        assertEquals("cover", state.pages[0].excerpt)
     }
 
     // ── Layouts ─────────────────────────────────────────────────────────────

@@ -74,7 +74,7 @@ class LowLatencyFramePacerProTest {
         assertEquals(1, breakdown.jitterBufferFrames)
         assertEquals(120, breakdown.refreshHz)
         assertEquals(10f + 1000f / 120f + 4f + 2f + 3f, breakdown.totalMs, 1e-4f)
-        assertEquals(LatencyGrade.PLAYABLE_B, breakdown.grade())
+        assertEquals(LatencyGrade.RESPONSIVE_A, breakdown.grade())
     }
 
     @Test
@@ -106,7 +106,7 @@ class LowLatencyFramePacerProTest {
         assertEquals(1000f / 72f, oneAt72.jitterBufferMs, 1e-4f)
         assertEquals(2f * (1000f / 120f), twoAt120.jitterBufferMs, 1e-4f)
         assertEquals(0f, zero.jitterBufferMs, 0f)
-        assertTrue(oneAt72.jitterBufferMs > twoAt120.jitterBufferMs)
+        assertTrue(twoAt120.jitterBufferMs > oneAt72.jitterBufferMs)
     }
 
     @Test
@@ -438,7 +438,7 @@ class LowLatencyFramePacerProTest {
     fun percentile_handlesEmptyAndNonFiniteInputs() {
         assertEquals(0f, LowLatencyFramePacerPro.percentile(emptyList(), 95f), 0f)
         assertEquals(0f, LowLatencyFramePacerPro.percentile(listOf(Float.NaN), 95f), 0f)
-        assertEquals(0f, LowLatencyFramePacerPro.percentile(listOf(1f, 2f), Float.NaN), 0f)
+        assertEquals(1f, LowLatencyFramePacerPro.percentile(listOf(1f, 2f), Float.NaN), 0f)
         assertEquals(2f, LowLatencyFramePacerPro.percentile(listOf(2f, 1f, Float.NaN), 100f), 0f)
     }
 

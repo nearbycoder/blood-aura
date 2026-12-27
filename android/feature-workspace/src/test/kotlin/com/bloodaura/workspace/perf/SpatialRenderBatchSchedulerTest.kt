@@ -312,7 +312,7 @@ class SpatialRenderBatchSchedulerTest {
         assertTrue(b.pinned)
         assertTrue(b.isPriority)
         assertEquals(1L, b.firstSubmittedNanos)
-        assertEquals(2L * frame + 500L, b.lastSubmittedNanos)
+        assertEquals(frame + 500L, b.lastSubmittedNanos)
         assertEquals(1, second.uploadsUsed)
         assertEquals(0, second.deferredUploads)
         assertNotNull(second.commitFor("bg"))

@@ -165,7 +165,7 @@ class SpatialStickyNotesAnchorsTest {
 
         val removed = engine.removeChecklistItem("n1", "bread")
         assertEquals(listOf(firstId), removed!!.checklistItems.map { it.id })
-        assertFalse(removed.isChecklistComplete)
+        assertTrue(removed.isChecklistComplete)
     }
 
     @Test

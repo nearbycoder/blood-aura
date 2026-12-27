@@ -143,8 +143,9 @@ object SsdpParser {
                 flush()
                 continue
             }
-            if ((line.startsWith(" ") || line.startsWith("\t")) && currentKey != null) {
-                headers[currentKey] = (headers[currentKey].orEmpty() + " " + trimmed).trim()
+            val activeKey = currentKey
+            if ((line.startsWith(" ") || line.startsWith("\t")) && activeKey != null) {
+                headers[activeKey] = (headers[activeKey].orEmpty() + " " + trimmed).trim()
                 continue
             }
             val colon = line.indexOf(':')

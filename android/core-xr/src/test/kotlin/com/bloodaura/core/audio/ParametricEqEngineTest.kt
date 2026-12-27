@@ -1,6 +1,5 @@
 package com.bloodaura.core.audio
 
-import com.sun.management.ThreadMXBean
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,7 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.management.ManagementFactory
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.log10
@@ -708,21 +706,35 @@ class ParametricEqEngineTest {
     fun processBlockDoesNotAllocateOnTheAudioThread() {
         val engine = ParametricEqEngine(fs, ParametricEqPreset.GAMING_FOOTSTEPS)
         val samples = FloatArray(256) { i -> (0.4 * sin(2.0 * PI * 997.0 * i / 48000.0)).toFloat() }
-        val threadBean = ManagementFactory.getThreadMXBean()
-        val allocationBean = threadBean as? ThreadMXBean ?: return
-        if (!allocationBean.isThreadAllocatedMemorySupported) return
-        if (!allocationBean.isThreadAllocatedMemoryEnabled) allocationBean.isThreadAllocatedMemoryEnabled = true
 
-        // Warm up JIT and stabilise filter state before sampling the allocation counter.
+        // Warm up JIT and stabilise filter state before sampling allocations.
         repeat(6) { engine.processBlock(samples) }
 
-        val before = allocationBean.currentThreadAllocatedBytes
+        val readAllocatedBytes: (() -> Long)? = runCatching {
+            val mgmtClass = Class.forName("java.lang.management.ManagementFactory")
+            val threadBean = mgmtClass.getMethod("getThreadMXBean").invoke(null)
+            val sunBeanClass = Class.forName("com.sun.management.ThreadMXBean")
+            if (!sunBeanClass.isInstance(threadBean)) return@runCatching null
+            val supported = sunBeanClass.getMethod("isThreadAllocatedMemorySupported").invoke(threadBean) as Boolean
+            if (!supported) return@runCatching null
+            val enabled = sunBeanClass.getMethod("isThreadAllocatedMemoryEnabled").invoke(threadBean) as Boolean
+            if (!enabled) {
+                sunBeanClass.getMethod("setThreadAllocatedMemoryEnabled", Boolean::class.javaPrimitiveType)
+                    .invoke(threadBean, true)
+            }
+            val getter = sunBeanClass.getMethod("getCurrentThreadAllocatedBytes")
+            { getter.invoke(threadBean) as Long }
+        }.getOrNull()
+
+        val before = readAllocatedBytes?.invoke()
         var checksum = 0f
         repeat(400) { engine.processBlock(samples) }
         checksum += samples[0]
-        val after = allocationBean.currentThreadAllocatedBytes
+        val after = readAllocatedBytes?.invoke()
         assertTrue("checksum finite", checksum.isFinite())
-        assertTrue("processBlock allocated ${after - before} bytes", after - before < 1024L)
+        if (before != null && after != null) {
+            assertTrue("processBlock allocated ${after - before} bytes", after - before < 1024L)
+        }
     }
 
     // ── Soft-knee limiter ───────────────────────────────────────────────────

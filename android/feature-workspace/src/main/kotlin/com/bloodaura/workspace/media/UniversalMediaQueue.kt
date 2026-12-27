@@ -364,7 +364,7 @@ class UniversalMediaQueue(
         shuffleEnabled = true
         if (itemsInternal.isNotEmpty()) {
             val current = itemsInternal[currentIndexInternal]
-            val rest = itemsInternal.filterIndexed { index, _ -> index != currentIndexInternal }
+            val rest = itemsInternal.filterIndexed { index, _ -> index != currentIndexInternal }.toMutableList()
             for (i in rest.lastIndex downTo 1) {
                 val j = random.nextInt(0, i + 1)
                 if (i != j) {

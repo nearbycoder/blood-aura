@@ -209,9 +209,9 @@ sealed class SpatialVoiceAnchor {
         /** Crosstalk sent to the opposite ear during an ear whisper. */
         const val EAR_WHISPER_BLEED: Float = 0.15f
 
-        val HEAD_LOCKED_CENTER: SpatialVoiceAnchor = SpatialVoiceAnchor.HeadLockedCenter
-        val EAR_WHISPER_LEFT: SpatialVoiceAnchor = SpatialVoiceAnchor.EarWhisperLeft
-        val EAR_WHISPER_RIGHT: SpatialVoiceAnchor = SpatialVoiceAnchor.EarWhisperRight
+        val HEAD_LOCKED_CENTER: SpatialVoiceAnchor get() = HeadLockedCenter
+        val EAR_WHISPER_LEFT: SpatialVoiceAnchor get() = EarWhisperLeft
+        val EAR_WHISPER_RIGHT: SpatialVoiceAnchor get() = EarWhisperRight
 
         fun voiceOrbWorld(x: Float, y: Float, z: Float): SpatialVoiceAnchor =
             VoiceOrbWorld(x = x, y = y, z = z)

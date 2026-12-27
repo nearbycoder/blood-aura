@@ -1314,7 +1314,7 @@ class NeuTtsSpatialQueueTest {
         )
         assertEquals("amelia", q.dequeue(nowMs = T0)?.voiceId)
         val event = q.bargeIn("user_speech", nowMs = T0 + 50L)
-        assertEquals("amelia", event.cancelledUtteranceId)
+        assertEquals("${sequence.sequenceId}#0", event.cancelledUtteranceId)
         assertEquals(2, event.flushedQueuedCount)
         assertTrue(q.state.value.queued.isEmpty())
         assertNull(q.dequeue(nowMs = T0 + 1_000L))

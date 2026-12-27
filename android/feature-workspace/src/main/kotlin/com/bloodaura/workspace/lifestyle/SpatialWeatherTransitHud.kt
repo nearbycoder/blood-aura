@@ -82,7 +82,7 @@ enum class WeatherCondition(
                 code in 70..79 -> SNOW
                 code in 80..82 -> RAIN
                 code in 85..86 -> SNOW
-                code >= 95 -> THUNDERSTORM
+                code in 95..99 -> THUNDERSTORM
                 else -> OVERCAST
             }
         }

@@ -393,7 +393,7 @@ class SpatialWeatherTransitHudTest {
         assertEquals("18 km/h", WeatherUnits.formatWind(18.0, WindSpeedUnit.KPH))
         assertEquals("11 mph", WeatherUnits.formatWind(18.0, WindSpeedUnit.MPH))
         assertEquals("0 km/h", WeatherUnits.formatWind(-0.2, WindSpeedUnit.KPH))
-        assertEquals("11 kilometers per hour", WeatherUnits.spokenWindSpeed(18.0, WindSpeedUnit.KPH))
+        assertEquals("18 kilometers per hour", WeatherUnits.spokenWindSpeed(18.0, WindSpeedUnit.KPH))
         assertEquals("11 miles per hour", WeatherUnits.spokenWindSpeed(18.0, WindSpeedUnit.MPH))
     }
 

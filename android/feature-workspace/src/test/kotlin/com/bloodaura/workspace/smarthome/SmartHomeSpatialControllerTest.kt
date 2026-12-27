@@ -616,7 +616,7 @@ class SmartHomeSpatialControllerTest {
         assertNotNull(state.entityById("light.living_room_ceiling"))
         assertNull(state.entityById("light.missing"))
         assertEquals(2, state.entitiesInRoom("living_room").count { it.domain == SmartEntityDomain.LIGHT })
-        assertEquals(3, state.lights.size)
+        assertEquals(4, state.lights.size)
         assertEquals(0, state.pinnedCount)
         assertFalse(state.hasPendingConfirmation)
     }

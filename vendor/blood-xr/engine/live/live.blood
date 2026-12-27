@@ -1,0 +1,334 @@
+/// The live-editing protocol. A request is one operation, `{"op":"set",...}`, or an array of them.
+/// An array is applied in order and is all or nothing: if one fails, the earlier ones are put back.
+/// Whatever a request changed is one undo step.
+///
+/// Every reply is an object with `ok`. A failed one has `error`, a sentence that says what would
+/// have worked. Requests come from outside, so nothing here may trap on bad input.
+namespace bxr.live
+
+/// Why a request was refused, in words the caller can act on.
+pub struct Fault { pub text: str }
+
+/// An entity spawned again by undo or redo has a new handle; the old one still finds it.
+@derive(Copy)
+struct Alias { old: bxr.Entity, now: bxr.Entity }
+
+/// A built-in shape this session has turned into a mesh. Shapes are one metre across, and an
+/// entity's scale is its size.
+struct MadeShape { kind: str, mesh: bxr.MeshId }
+
+/// Editing state that belongs beside a world: undo history and what live edits added.
+pub struct Live {
+    /// The experience's own tools, a JSON array of name, description and params.
+    priv tools: str
+    priv undo: Vec<Step> = []
+    priv redo: Vec<Step> = []
+    priv dropped: Vec<Dropped> = []
+    priv steps_made: u64 = 0
+    /// Entities that live edits spawned. The experience's code holds no handle to them.
+    priv owned: Vec<bxr.Entity> = []
+    priv aliases: Vec<Alias> = []
+    priv shapes: Vec<MadeShape> = []
+    priv figures: Vec<Figure> = []
+    priv made: Vec<bxr.MaterialId> = []
+    priv patches: Vec<Patch> = []
+    priv cuts: Vec<Cut> = []
+    /// Models, the build that is going on if one is, and what the last one had to say.
+    //+agent
+    priv workshops: Vec<bxr.workshop.Stage> = []
+    priv workshop_text: str = ""
+    priv build_room: bool = false
+    priv effects: Effects = Effects {}
+    //-agent
+    priv models: Vec<Modelled> = []
+    priv building: Vec<Building> = []
+    priv told: Vec<str> = []
+    priv drafts: Vec<Draft> = []
+    priv last_built: bxr.Entity = bxr.Entity { slot: 0, gen: 0 }
+    /// The world as the code set it up, and what is different now. See keep.blood.
+    priv starts: Vec<Start> = []
+    /// How the next visit knows them, in the same order, and the code's meshes and materials. See same.blood.
+    priv known: Known = Known {}
+    priv mesh_marks: Vec<Mark> = []
+    priv material_marks: Vec<Mark> = []
+    /// While changes from before a rebuild are made again.
+    priv bridge: Option<Bridge> = .None
+    priv materials: Vec<bxr.Material> = []
+    priv sky: bxr.Env = bxr.Env {}
+    priv kept: Vec<Kept> = []
+    priv changed: Vec<KeptMaterial> = []
+    priv sky_kept: KeptEnv = KeptEnv {}
+    /// Saved changes to things that aren't here, as they were read.
+    priv asleep: Vec<str> = []
+    priv asleep_paint: Vec<str> = []
+    priv asleep_rules: Vec<str> = []
+    /// Moves when what would be saved does.
+    priv rev: u32 = 1
+    /// What `rev` was when `World.guests` was made, whether one of them has another shape since, and the
+    /// last one that a hand let go of in the air.
+    priv stocked: u32 = 0
+    priv refit: bool = false
+    /// `World.guests_rev` as it was when that was last kept.
+    priv lain: u32 = 0
+    priv let_go: Option<bxr.Entity> = .None
+    /// Things with rules, and how far those have got. See does.blood.
+    priv playing: Playing
+}
+
+pub fn Live.new(tools: str) -> Live {
+    //+agent
+    // Let the browser compile the part reader during setup, before a frame has a deadline.
+    let _=bxr.model.look_over(read_source(r#"{"parts":{"sample":{"box":[1,1,1],"look":"steel"}}}"#))
+    //-agent
+    Live { tools: tools.clone(), playing: Playing.new() }
+}
+
+const MAX_BATCH: u64 = 256
+const MAX_UNDO: u64 = 64
+const MAX_ALIASES: u64 = 256
+
+/// Answers one request. Call it between frames.
+pub fn Live.handle(mut l: Live, mut w: bxr.World, request: [u8]) -> Vec<u8> {
+    // What rules moved or hid is where it rests while it is looked at or changed.
+    let aside = !l.playing.does.is_empty() && !l.only_looks(request)
+    if aside { l.lay_all(mut w) }
+    let text = try { l.answer(mut w, request)? } catch { Fault { text } => refusal(text) }
+    if aside { l.lift_all(mut w) }
+    std.bytes.of_str(text)
+}
+
+/// What is asked many times a second, or is about what can be seen this moment.
+fn Live.only_looks(l: Live, request: [u8]) -> bool {
+    if is_figure(request) { return true }
+    let v = parse(request) catch { Fault { .. } => return true }
+    let op = match v.get_view("op") { .Some(o) => o.as_str() ?? "", .None => "" }
+    listed(["pick", "outline", "stand", "work", "history", "tools"], op)
+}
+
+fn refusal(text: str) -> str {
+    let o = std.json.Writer.new()
+    o.begin_object()
+    o.field_bool("ok", false)
+    o.field_str("error", text)
+    o.end_object()
+    o.finish()
+}
+
+fn Live.answer(mut l: Live, mut w: bxr.World, request: [u8]) -> str fails { Fault } {
+    if is_figure(request) { return l.fill(mut w, request)? }
+    let v = parse(request)?
+    // Work in the background says who it is, so that its steps can be told from the person's.
+    if v.get_view("do") is .Some(inner) {
+        let by = ""
+        if v.get_view("by") is .Some(one) { by = one.as_str() ?? "" }
+        return l.answered(mut w, inner, by)?
+    }
+    l.answered(mut w, v, "")?
+}
+
+fn Live.answered(mut l: Live, mut w: bxr.World, v: std.json.Value, by: str) -> str fails { Fault } {
+    match v {
+        .Object { .. } => {
+            let op = op_name(v)?
+            //+agent
+            if op == "undo" || op == "redo" || op == "reset" { l.drop_drafts(mut w) }
+            //-agent
+            if op == "undo" { return l.step_back(mut w, v)? }
+            if op == "redo" { return l.step_forward(mut w, v)? }
+            let step = Step { label: op.clone(), changes: [], by: by.clone() }
+            let reply = try { l.run(mut w, op, v, mut step)? } catch {
+                Fault { text } => {
+                    // A `set` can fail on its third entity with two already changed.
+                    let _ = l.revert(mut w, step)
+                    fail Fault { text }
+                }
+            }
+            l.remember(mut w, move step)
+            reply
+        }
+        .List { .. } => l.batch(mut w, v, by)?
+        _ => fail Fault { text: "A request is an object like {\"op\":\"describe\"}, or an array of them." }
+    }
+}
+
+fn parse(request: [u8]) -> std.json.Value fails { Fault } {
+    std.json.Value.parse_bytes(request) catch {
+        std.json.Bad { .. } => fail Fault { text: "The request is not valid JSON." }
+    }
+}
+
+fn op_name(v: std.json.Value) -> str fails { Fault } {
+    match v.get_view("op") {
+        .Some(op) => op.as_str() ?? fail Fault { text: "\"op\" must be a string. $OPS" }
+        .None => fail Fault { text: "The request has no \"op\". $OPS" }
+    }
+}
+
+const OPS: str = "Operations: describe, list, get, set, does, paint, spawn, despawn, model, parts, material, env, pick, outline, again, undo, redo, reset, changes, history, settled, tools."
+
+fn Live.batch(mut l: Live, mut w: bxr.World, v: std.json.Value, by: str) -> str fails { Fault } {
+    let n = v.len()
+    if n > MAX_BATCH { fail Fault { text: "A batch holds at most $MAX_BATCH operations; this one has $n." } }
+    let step = Step { label: "batch of $n", changes: [], by: by.clone() }
+    let out = "{\"ok\":true,\"results\":["
+    for i in 0..n {
+        let .Some(item) = v.at_view(i) else { break }
+        let one = try {
+            let op = op_name(item)?
+            if op == "undo" || op == "redo" { fail Fault { text: "$op can't be part of a batch; send it alone." } }
+            l.run(mut w, op, item, mut step)?
+        } catch {
+            Fault { text } => {
+                let _ = l.revert(mut w, step)
+                fail Fault { text: "Operation $i failed, so nothing was changed. $text" }
+            }
+        }
+        if i > 0 { out.push(",") }
+        out.push(one)
+    }
+    out.push("]}")
+    l.remember(mut w, move step)
+    out
+}
+
+fn Live.run(mut l: Live, mut w: bxr.World, op: str, v: std.json.Value, mut step: Step) -> str fails { Fault } {
+    if op == "describe" { return l.describe(w, v)? }
+    if op == "list" { return l.list(w, v)? }
+    if op == "get" { return l.get(w, v)? }
+    if op == "set" {
+        //+agent
+        if l.set_part(mut w, v, mut step)? is .Some(reply) { return reply }
+        //-agent
+        return l.set(mut w, v, mut step)?
+    }
+    if op == "does" { return l.does(mut w, v, mut step)? }
+    if op == "again" { return l.again(mut w, v)? }
+    if op == "paint" { return l.paint(mut w, v, mut step)? }
+    if op == "spawn" { return l.spawn(mut w, v, mut step)? }
+    if op == "despawn" {
+        //+agent
+        if l.despawn_part(mut w, v, mut step)? is .Some(reply) { return reply }
+        //-agent
+        return l.despawn(mut w, v, mut step)?
+    }
+    // Only agents make models. A build for visitors leaves these lines out, and with them bxr.model.
+    //+agent
+    if op == "scene_plan" {
+        if l.workshop_text.is_empty() { return "{\"ok\":true}" }
+        return "{\"ok\":true,\"design\":${l.workshop_text}}"
+    }
+    if op == "workshop" { return l.workshop(mut w,v,mut step)? }
+    if op == "model" { return l.model(mut w, v, mut step)? }
+    if op == "draft" { return l.draft(mut w, v)? }
+    if op == "work" { return l.work(mut w, v)? }
+    if op == "parts" { return ready_parts(v)? }
+    //-agent
+    if op == "material" { return l.material(mut w, v, mut step)? }
+    if op == "env" { return env(mut w, v, mut step)? }
+    if op == "reset" { return l.reset(mut w, v, mut step)? }
+    if op == "changes" { return l.changes(w, v)? }
+    if op == "apply" { return l.apply_op(mut w, v)? }
+    if op == "pick" { return l.pick(w, v)? }
+    if op == "outline" { return l.outline(w, v)? }
+    if op == "stand" { return stand(mut w, v)? }
+    if op == "history" { return l.history() }
+    if op == "settled" { return l.settled(w) }
+    if op == "tools" { return "{\"ok\":true,\"tools\":${l.tool_list()}}" }
+    if op == "tool" {
+        let names = tool_names(l.tools)
+        if names.len() == 0 { fail Fault { text: "This experience offers no tools of its own." } }
+        fail Fault { text: "A tool call needs \"name\", one of: ${quoted(names)}, and is sent on its own, not in a batch." }
+    }
+    fail Fault { text: "There is no operation \"$op\". $OPS" }
+}
+
+/// Finds the entity a caller means: a name, or an id such as `3:1` from an earlier reply.
+fn Live.resolve(l: Live, w: bxr.World, v: std.json.Value) -> bxr.Entity fails { Fault } {
+    let text = v.as_str() ?? fail Fault { text: "An entity is a name, or an id such as \"3:1\"." }
+    if read_id(text) is .Some(e) {
+        if w.alive(e) { return e }
+        for a in l.aliases { if a.old == e && w.alive(a.now) { return a.now } }
+        if e.slot.to_u64() < w.slots() {
+            fail Fault { text: "$text is gone: that entity was removed. Use list to see what is there now." }
+        }
+    }
+    w.find(text) ?? fail Fault { text: "Nothing is named \"$text\". ${known_names(w, text)}" }
+}
+
+/// `entity` or `entities` of a request.
+fn Live.targets(l: Live, w: bxr.World, v: std.json.Value) -> Vec<bxr.Entity> fails { Fault } {
+    let out: Vec<bxr.Entity> = []
+    if v.get_view("entity") is .Some(one) { out.push(l.resolve(w, one)?) }
+    if v.get_view("entities") is .Some(many) {
+        if !many.is_array() { fail Fault { text: "\"entities\" is an array of names or ids; use \"entity\" for one." } }
+        for i in 0..many.len() {
+            let .Some(item) = many.at_view(i) else { break }
+            let e = l.resolve(w, item)?
+            if !out.contains(e) { out.push(e) }
+        }
+    }
+    if out.len() == 0 { fail Fault { text: "Say which entity: \"entity\": a name or an id such as \"3:1\"." } }
+    out
+}
+
+fn read_id(text: str) -> Option<bxr.Entity> {
+    let at = try { text.find(":")? } catch { NotFound => return .None }
+    let slot = try { std.text.parse_u64(text[0..at])? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    let gen = try { std.text.parse_u64(text[at + 1..text.len()])? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if slot > 0xffff_ffff || gen > 0xffff_ffff { return .None }
+    .Some(bxr.Entity { slot: slot.to_u32(), gen: gen.to_u32() })
+}
+
+pub fn id_text(e: bxr.Entity) -> str { "${e.slot}:${e.gen}" }
+
+/// The names closest to `wanted`, for an error message.
+fn known_names(w: bxr.World, wanted: str) -> str {
+    let near: Vec<str> = []
+    let any: Vec<str> = []
+    for i in 0..w.slots() {
+        let .Some(e) = w.entity_at(i) else { continue }
+        let name = w.name(e)
+        if name.is_empty() { continue }
+        if alike(name, wanted) { if near.len() < 8 { near.push(name.clone()) } }
+        if any.len() < 8 { any.push(name) }
+    }
+    if near.len() > 0 { return "Did you mean ${quoted(near)}?" }
+    if any.len() > 0 { return "Names here include ${quoted(any)}; list shows the rest, with ids." }
+    "Nothing here has a name yet; list shows ids such as \"3:1\", and set can give one a name."
+}
+
+fn listed(all: [str], one: str) -> bool {
+    for s in all { if s == one { return true } }
+    false
+}
+
+fn alike(a: str, b: str) -> bool {
+    let x = std.text.ascii_lower_str(a)
+    let y = std.text.ascii_lower_str(b)
+    if y.is_empty() { return false }
+    x.contains(y) || y.contains(x) || std.text.damerau_levenshtein(x, y, 2) is .Some(_)
+}
+
+fn quoted(names: [str]) -> str {
+    let out = ""
+    for i in 0..names.len() {
+        if i > 0 { out.push(", ") }
+        out.push("\"")
+        out.push(names[i])
+        out.push("\"")
+    }
+    out
+}
+
+/// Refuses a field the operation does not read, so a misspelling is never silently ignored.
+fn only(v: std.json.Value, op: str, fields: [str]) fails { Fault } {
+    let .Object { keys, .. } = v else { fail Fault { text: "$op takes an object." } }
+    for i in 0..keys.len() {
+        let key = keys[i]
+        if key == "op" || listed(fields, key) { continue }
+        let near: Vec<str> = []
+        for f in fields { if alike(f, key) { near.push(f.clone()) } }
+        if near.len() > 0 { fail Fault { text: "$op has no field \"$key\". Did you mean ${quoted(near)}?" } }
+        fail Fault { text: "$op has no field \"$key\". Its fields: ${std.text.join(fields.to_vec(), ", ")}." }
+    }
+}

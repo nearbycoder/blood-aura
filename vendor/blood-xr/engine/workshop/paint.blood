@@ -1,0 +1,124 @@
+namespace bxr.workshop
+
+fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x,y,z) }
+@inline(never)
+fn rx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+@inline(never)
+fn ry(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+@inline(never)
+fn rz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+const I: math.Quat = math.Quat.IDENTITY
+const O: math.Vec3 = math.Vec3.ZERO
+const FLOOR: f32 = -0.85
+const STEEL: u64 = 0
+const BLACK: u64 = 1
+const GOLD: u64 = 2
+const CHROME: u64 = 3
+const RED: u64 = 4
+const STRIPE: u64 = 5
+const GLASS: u64 = 6
+const WET: u64 = 7
+const HIDE: u64 = 8
+const WALL: u64 = 9
+const HOT: u64 = 10
+const ICE: u64 = 11
+const WHITE: u64 = 12
+const SIDES: [f32;2] = [-1.0f32,1.0]
+
+// Counts the compiler can't see. It would write out what a short loop builds once for each turn, and that
+// was a tenth of a published game.
+@inline(never)
+fn many(n: u64) -> u64 { n }
+@inline(never)
+fn both() -> Vec<f32> { [-1.0f32,1.0] }
+
+struct Shop {
+    lamps: Vec<bxr.Fixture>
+    looks: Vec<bxr.MaterialId>
+    sliced: bool = false
+    queue: Vec<bxr.model.Bake> = []
+}
+
+fn shop(mut w: bxr.World, options: Options) -> Shop {
+    let factory=bxr.model.Factory { cool: options.cool, warm: options.warm, room:bxr.Room { center:v(0.0,2.55,-4.5),half:v(6.8,3.4,9.0) } }
+    let pic=if options.room == 4 { 0u32 } else { factory.install(mut w,false) }
+    // The nearer rows of tubes light what stands under them. The picture that things mirror does without.
+    if options.room != 4 {
+        for x in both() { w.fixtures.push(bxr.Fixture { at:v(x*2.75,4.85,-2.6),light:v(6.4,8.2,9.8),radius:0.8 }) }
+    }
+    let lamps=w.fixtures.clone()
+    let looks: Vec<bxr.MaterialId> = []
+    for f in [
+        bxr.model.Finish { paint:v(0.088,0.100,0.115), metal:0.62, rough:0.44, chips:0.22, scratches:0.32 },
+        bxr.model.Finish { paint:v(0.034,0.037,0.043), metal:0.0, rough:0.66, chips:0.0, rust:0.0, grime:0.3, scratches:0.30 },
+        bxr.model.Finish { paint:v(0.91,0.392,0.009), chips:0.61, rust:0.23, grime:0.66 },
+        bxr.model.Finish { paint:v(0.32,0.35,0.37), metal:0.92, rough:0.18, chips:0.1, rust:0.07, scratches:0.74 },
+        bxr.model.Finish { paint:v(0.61,0.027,0.018), chips:0.68, rust:0.54, rough:0.17, metal:0.3, grime:0.5 },
+        bxr.model.Finish { paint:v(0.84,0.41,0.03), stripes:0.49, chips:0.57 },
+        bxr.model.Finish { paint:v(0.015,0.046,0.06), rough:0.16, metal:0.39, chips:0.0, rust:0.0, scratches:0.08 },
+        bxr.model.Finish { paint:v(0.007,0.009,0.011), rough:0.65, wet:1.0, plates:1.25, chips:0.05, grime:0.67 },
+        bxr.model.Finish { paint:v(0.150,0.079,0.043), rough:0.62, metal:0.02, chips:0.0, rust:0.0, scratches:0.24 },
+        bxr.model.Finish { paint:v(0.088,0.112,0.125), rough:0.91, metal:0.0, grime:0.79, chips:0.0 }
+    ] { looks.push(w.material(f.material(pic))) }
+    for c in [v(8.0,0.78,0.025),v(0.05,3.4,5.0),v(2.6,3.7,4.3)] {
+        looks.push(w.material(bxr.Material { shade:0, color:c }))
+    }
+    Shop { lamps, looks }
+}
+
+struct Batch { pieces: Vec<bxr.geo.Mesh> }
+fn batch() -> Batch {
+    let pieces: Vec<bxr.geo.Mesh> = []
+    for _ in 0..13u64 { pieces.push(bxr.geo.Mesh.new()) }
+    Batch { pieces }
+}
+@inline(never)
+fn Batch.add(mut b: Batch,k: u64, mesh: bxr.geo.Mesh,p: math.Vec3,q: math.Quat = I) {
+    b.pieces[k].append(mesh,math.Transform.from_rotation_translation(q,p))
+}
+@inline(never)
+fn Batch.box(mut b: Batch,k: u64,p: math.Vec3,d: math.Vec3,r: f32 = 0.0,q: math.Quat = I) {
+    b.add(k,bxr.geo.rounded_box(d,if r<0.005 { 0.0 } else { r },if r >= 0.056 || (k == HIDE && r >= 0.02) { 2 } else { 1 }),p,q)
+}
+@inline(never)
+fn Batch.pipe(mut b: Batch,k: u64,a: math.Vec3,z: math.Vec3,r: f32,n: u64 = 12) {
+    b.add(k,bxr.geo.cylinder(r,a.distance(z),n),a.lerp(z,0.5), math.Quat.from_rotation_arc(math.Vec3.Y,z.sub(a).normalize_or_zero()))
+}
+/// Adds another batch, moved. What stands still for good is one draw per finish this way.
+fn Batch.take(mut b: Batch,from: Batch,by: math.Vec3 = O) {
+    for k in 0..from.pieces.len() { if from.pieces[k].vertex_count()>0 { b.add(k,from.pieces[k],by) } }
+}
+struct Group { parts: Vec<bxr.Entity> }
+/// The same thing once more. The two are drawn together.
+fn Group.twin(g: Group,mut w: bxr.World) -> Group {
+    let parts: Vec<bxr.Entity> = []
+    for e in g.parts { parts.push(w.spawn(w.mesh_of(e),w.material_of(e),O)) }
+    Group { parts }
+}
+fn Group.show(g: Group,mut w: bxr.World,shown: bool) { for e in g.parts { w.set_shown(e,shown) } }
+fn Group.size(g: Group,mut w: bxr.World,scale: math.Vec3) { for e in g.parts { w.set_scale(e,scale) } }
+@inline(never)
+fn Group.place(g: Group,mut w: bxr.World,p: math.Vec3,q: math.Quat) {
+    for e in g.parts { w.set_pos(e,p); w.set_rot(e,q) }
+}
+fn Batch.build(mut b: Batch,mut w: bxr.World, mut s: Shop,p: math.Vec3 = O,q: math.Quat = I) -> Group {
+    let bounds = math.Aabb.EMPTY
+    for m in b.pieces { if m.vertex_count() > 0 { let a=m.bounds(); bounds=bounds.expand(a.min).expand(a.max) } }
+    let pose = math.Transform.from_rotation_translation(q,p)
+    let bake = bxr.model.Bake.new(bounds,pose)
+    let group = Group { parts:[] }
+    let pieces: Vec<bxr.Piece> = []
+    for k in 0..b.pieces.len() {
+        pieces.push(bxr.Piece { mesh:std.mem.replace(mut b.pieces[k],bxr.geo.Mesh.new()), material:s.looks[k] })
+    }
+    // One draw for every finish that light is baked into, and one for what shines by itself.
+    for piece in w.join(pieces) {
+        let baked = w.material_at(piece.material).shade == bxr.abi.SHADE_WORN
+        let mesh = piece.mesh.clone()
+        let e = w.spawn(if baked { bake.add(mut w,move mesh) } else { w.mesh(move mesh) },piece.material,p)
+        w.set_rot(e,q)
+        group.parts.push(e)
+    }
+    if s.sliced { s.queue.push(move bake) } else { while !bake.step(mut w,s.lamps) {} }
+    group
+}

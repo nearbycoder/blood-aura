@@ -1,0 +1,344 @@
+/// Bodies for what was put into a running world: things out of pictures and models. An experience with
+/// physics keeps one of these beside its `Physics`:
+///
+/// ```blood
+/// g.guests.follow(mut w, mut g.phys, [])
+/// let busy = g.guests.carry(mut w, mut g.phys, actors, [false; 2], f.dt)
+/// g.phys.step(f.dt)
+/// g.guests.show(mut w, g.phys)
+/// g.guests.shade(mut w, g.phys)       // with `shades: bxr.solid.Shades.new(mut w)`
+/// ```
+///
+/// With nothing put in, each of these returns at once.
+namespace bxr.solid
+
+/// No box is thinner than this, half of it: thin ones are fallen through.
+const THIN: f32 = 0.006
+/// How many boxes something carried and something that stands may have, and how many things have any.
+const FEW: u64 = 12
+const MORE: u64 = 28
+const MOST: u64 = 48
+/// Kilograms per cubic metre of its boxes. What comes from a picture is as heavy as it looks, about.
+const DENSITY: f32 = 250.0
+/// How far a hand reaches by its ray.
+const FAR: f32 = 12.0
+
+struct Stand {
+    e: bxr.Entity
+    id: bxr.phys.BodyId
+    firm: bxr.Firm
+    rev: u32
+    /// Where it was put last. If it isn't there any more, somebody else moved it.
+    pos: math.Vec3
+    rot: math.Quat
+    scale: math.Vec3
+    shadow: Shadow
+    /// Its body can be pushed. One that stands fast has such a body too while something moves it.
+    loose: bool
+    led: bool
+}
+
+/// One that has no shape to bump into, such as a thing without triangles.
+@derive(Copy)
+struct Bare { e: bxr.Entity, rev: u32, scale: math.Vec3 }
+
+@derive(Copy)
+struct Hold {
+    e: bxr.Entity
+    /// How far off along the ray, or 0 in the hand itself.
+    far: f32
+    grip: bxr.input.Pose
+    last: bxr.input.Pose
+    speed: math.Vec3
+    spin: math.Vec3
+}
+
+pub struct Guests {
+    stands: Vec<Stand> = []
+    holds: [Option<Hold>; 2] = [.None, .None]
+    /// What their bodies are and what they meet, as in `bxr.phys.Body`.
+    pub layer: u32 = 1
+    pub hits: u32 = 0xffff_ffff
+    /// Which bodies stop the ray of a hand.
+    pub seen: u32 = 0xffff_ffff
+    /// The frame of the physics in the world, where they aren't the same.
+    pub base: bxr.input.Pose = bxr.input.Pose.IDENTITY
+    /// Hands whose trigger takes things. Take that away from a hand that holds a tool, and it takes them with
+    /// the grip alone: `g.guests.trigger[h] = !g.hands.tool[h]`.
+    pub trigger: [bool; 2] = [true; 2]
+    /// Knocks are heard. False where the experience does that for every body.
+    pub knocks: bool = true
+    /// Things here throw shadows. Leave it out where the experience has a way of its own.
+    pub shades: Shades = Shades {}
+    tick: u32 = 0
+    /// Something was moved since all of them lay still.
+    stirred: bool = false
+    /// The one whose shape is being found.
+    work: Work = Work {}
+    bare: Vec<Bare> = []
+    /// `base` as it was at the last step.
+    was: bxr.input.Pose = bxr.input.Pose.IDENTITY
+}
+
+pub fn Guests.new() -> Guests { Guests {} }
+
+/// How many of them have a body.
+pub fn Guests.count(g: Guests) -> u64 { g.stands.len() }
+
+pub fn Guests.body(g: Guests, e: bxr.Entity) -> Option<bxr.phys.BodyId> {
+    for s in g.stands { if s.e == e { return .Some(s.id) } }
+    .None
+}
+
+/// Makes bodies for what came, takes away those of what went, and moves those of what was moved by an edit.
+/// Whatever the experience moves by itself is in `taken`, and gets none. A thing of many triangles gets its
+/// body some frames later, and keeps the one it had until then.
+pub fn Guests.follow(mut g: Guests, mut w: bxr.World, mut p: bxr.phys.Physics, taken: [bxr.Entity]) {
+    if w.guests.is_empty() && g.stands.is_empty() { return }
+    let i: u64 = 0
+    while i < g.stands.len() {
+        let e = g.stands[i].e
+        if w.alive(e) && !contains(taken, e) && guest(w, e) is .Some(_) { i += 1 } else { g.remove(mut w, mut p, i) }
+    }
+    g.build(mut w, mut p, taken)
+    let shifted = g.base.pos != g.was.pos || g.base.rot != g.was.rot
+    g.was = g.base
+    for s in mut g.stands {
+        let pos = w.pos(s.e)
+        let rot = w.rot(s.e)
+        let edited = pos != s.pos || rot != s.rot
+        let led = w.led(s.e)
+        if s.led && !led && s.loose {
+            // It stays where it was brought until something touches it.
+            p.release(s.id, math.Vec3.ZERO, math.Vec3.ZERO)
+            edited = true
+        }
+        s.led = led
+        if led && s.loose {
+            // By its speed, so that it pushes what is in its way.
+            s.pos = pos
+            s.rot = rot
+            let to = g.base.relative(bxr.input.Pose { pos, rot })
+            p.hold(s.id, to.pos, to.rot, 1.0)
+            continue
+        }
+        if !edited && !shifted { continue }
+        s.pos = pos
+        s.rot = rot
+        let at = g.base.relative(bxr.input.Pose { pos, rot })
+        p.teleport(s.id, at.pos, at.rot)
+        // One that an edit put somewhere stays there. One whose floor was moved falls.
+        if edited { p.lull(s.id) }
+    }
+}
+
+priv fn contains(all: [bxr.Entity], e: bxr.Entity) -> bool {
+    for a in all { if a == e { return true } }
+    false
+}
+
+priv fn guest(w: bxr.World, e: bxr.Entity) -> Option<bxr.Guest> {
+    for q in w.guests { if q.e == e { return .Some(q) } }
+    .None
+}
+
+priv fn Guests.remove(mut g: Guests, mut w: bxr.World, mut p: bxr.phys.Physics, i: u64) {
+    if p.alive(g.stands[i].id) { p.remove(g.stands[i].id) }
+    g.shades.back(mut w, g.stands[i].shadow)
+    let last = g.stands.len() - 1
+    g.stands[i] = g.stands[last].clone()
+    g.stands.truncate(last)
+}
+
+/// Whether it needs another body than it has.
+priv fn Guests.lacks(g: Guests, w: bxr.World, q: bxr.Guest) -> bool {
+    let scale = w.scale(q.e)
+    for s in g.stands { if s.e == q.e { return s.firm != q.firm || s.rev != q.rev || s.scale != scale || s.loose != (q.firm == .Loose || w.led(q.e)) } }
+    for b in g.bare { if b.e == q.e && b.rev == q.rev && b.scale == scale { return false } }
+    g.stands.len() < MOST
+}
+
+/// Works on the bodies that are missing, for as long as a frame has.
+priv fn Guests.build(mut g: Guests, mut w: bxr.World, mut p: bxr.phys.Physics, taken: [bxr.Entity]) {
+    let looked: u64 = 0
+    while looked < LOOKS {
+        if g.work.stage != .Done {
+            // It may have gone since, or have another shape by now.
+            let k = g.work.q
+            let same = w.alive(k.e) && !contains(taken, k.e) && w.scale(k.e) == g.work.scale && g.work.loose == (k.firm == .Loose || w.led(k.e))
+            if same { if guest(w, k.e) is .Some(q) { same = q.rev == k.rev && q.firm == k.firm } else { same = false } }
+            if !same { g.work = Work {} }
+        }
+        if g.work.stage == .Done {
+            let next: Option<bxr.Guest> = .None
+            for q in w.guests { if w.alive(q.e) && !contains(taken, q.e) && g.lacks(w, q) { next = .Some(q); break } }
+            let .Some(q) = next else { return }
+            g.work = Work { q, scale: w.scale(q.e), loose: q.firm == .Loose || w.led(q.e), stage: .Start }
+        }
+        looked += g.work.step(w, g.shades.on) + 1
+        if g.work.stage == .Done { g.finish(mut w, mut p) }
+    }
+}
+
+/// Gives a thing the body that was worked out for it.
+priv fn Guests.finish(mut g: Guests, mut w: bxr.World, mut p: bxr.phys.Physics) {
+    let k = std.mem.replace(mut g.work, Work {})
+    let q = guest(w, k.q.e) ?? return
+    // One that only gets another shape goes on as it was.
+    let was: Option<(math.Vec3, math.Vec3)> = .None
+    for i in 0..g.stands.len() {
+        if g.stands[i].e != q.e { continue }
+        let id = g.stands[i].id
+        if p.alive(id) && g.stands[i].loose && !p.asleep(id) { was = .Some((p.velocity(id), p.angular_velocity(id))) }
+        g.remove(mut w, mut p, i)
+        break
+    }
+    let i: u64 = 0
+    while i < g.bare.len() {
+        if g.bare[i].e == q.e || !w.alive(g.bare[i].e) { let last = g.bare.len() - 1; g.bare[i] = g.bare[last]; g.bare.truncate(last) } else { i += 1 }
+    }
+    if k.pieces.is_empty() { g.bare.push(Bare { e: q.e, rev: q.rev, scale: k.scale }); return }
+    let room: f32 = 0.0
+    for x in k.pieces { if x.shape is .Box { half } { room += 8.0 * half.x * half.y * half.z } }
+    let rolls = k.rolls.best
+    let ball = false
+    if rolls is .Some(r) { room = r.room(); ball = r.half == 0.0 }
+    let pose = bxr.input.Pose { pos: w.pos(q.e), rot: w.rot(q.e) }
+    let at = g.base.relative(pose)
+    let id = p.add_pieces(bxr.phys.Body {
+        shape: .Nothing, kind: if k.loose { .Dynamic } else { .Static }, pos: at.pos, rot: at.rot
+        mass: std.f32.clamp(room * DENSITY, 0.1, 400.0), friction: 0.7, restitution: if ball { 0.35 } else { 0.1 }
+        // On a level floor a ball would roll out of sight.
+        angular_damping: if rolls is .Some(_) { 1.2 } else { 0.5 }
+        layer: g.layer, hits: g.hits
+    }, k.pieces)
+    if q.rests { p.lull(id) }
+    if was is .Some(v) { if k.loose { p.set_velocity(id, v.0, v.1) } }
+    let shadow = if g.shades.on { g.shades.lend(mut w, if k.dark.is_empty() { k.pieces } else { k.dark }, rolls, k.skin.shadow, k.loose) } else { Shadow {} }
+    g.stands.push(Stand { e: q.e, id, firm: q.firm, rev: q.rev, pos: pose.pos, rot: pose.rot, scale: k.scale, shadow, loose: k.loose, led: false })
+}
+
+/// Lets hands take the loose ones, near or by their ray, and throw them. A hand in `busy` takes nothing.
+/// Says which hands have one. A hand that could take something is offered it, see `World.offer`.
+pub fn Guests.carry(
+    mut g: Guests, mut w: bxr.World, mut p: bxr.phys.Physics, actors: [bxr.interact.Actor; 2], busy: [bool; 2], dt: f32,
+) -> [bool; 2] {
+    if g.stands.is_empty() { g.holds = [.None, .None]; return [false; 2] }
+    for h in 0..2u64 {
+        let a = actors[h]
+        if g.holds[h] is .Some(held) {
+            let c = held
+            let .Some(id) = g.body(c.e) else { g.holds[h] = .None; continue }
+            let hand = if c.far > 0.0 { bxr.input.Pose { pos: a.aim.pos.add(a.aim.forward().scale(c.far)), rot: a.grip.rot } } else { a.grip }
+            // A hand that is lost for a moment hasn't let go.
+            if a.active {
+                let step = 1.0 / std.f32.max(dt, 0.004)
+                c.speed = c.speed.lerp(hand.pos.sub(c.last.pos).scale(step), 0.35)
+                c.spin = c.spin.lerp(turned(c.last.rot, hand.rot).scale(step), 0.35)
+                c.last = hand
+            } else { hand = c.last }
+            if a.active && !a.grab.held && !(a.select.held && g.trigger[h]) {
+                g.holds[h] = .None
+                let most = std.f32.clamp(300.0 / std.f32.max(p.mass(id), 1.0), 2.0, 12.0)
+                let back = g.base.rot.conjugate()
+                p.release(id, back.mul_vec3(shorter(c.speed, most)), back.mul_vec3(shorter(c.spin, 12.0)))
+                continue
+            }
+            if c.far > 0.0 { c.far = std.f32.clamp(c.far * (1.0 + a.stick.y * dt * 1.6), 0.3, FAR) }
+            let to = g.base.relative(hand.compose(c.grip))
+            p.hold(id, to.pos, to.rot, if p.mass(id) > 150.0 { 0.3 } else { 0.85 })
+            g.holds[h] = .Some(c)
+            continue
+        }
+        if !a.active || busy[h] { continue }
+        let .Some(found) = g.reach(p, a) else { continue }
+        let (i, far) = found
+        if g.trigger[h] { w.offer(h, far) }
+        // A pinch and a click press both at once, and then they are the tool's.
+        if !(if g.trigger[h] { a.grab.down || a.select.down } else { a.grab.down && !a.select.held }) { continue }
+        let s = g.stands[i]
+        // The other hand gives it over.
+        if g.holds[1 - h] is .Some(c) { if c.e == s.e { g.holds[1 - h] = .None } }
+        let hand = if far > 0.0 { bxr.input.Pose { pos: a.aim.pos.add(a.aim.forward().scale(far)), rot: a.grip.rot } } else { a.grip }
+        let grip = hand.relative(bxr.input.Pose { pos: w.pos(s.e), rot: w.rot(s.e) })
+        g.holds[h] = .Some(Hold { e: s.e, far, grip, last: hand, speed: math.Vec3.ZERO, spin: math.Vec3.ZERO })
+        w.haptic(h.to_u32(), 0.35, 14.0)
+        w.sound(bxr.abi.SND_GRAB, w.pos(s.e), 0.35, 0.9)
+    }
+    [g.holds[0].is_some(), g.holds[1].is_some()]
+}
+
+/// The loose one in this hand, or the first thing on its ray, and how far along that.
+priv fn Guests.reach(g: Guests, p: bxr.phys.Physics, a: bxr.interact.Actor) -> Option<(u64, f32)> {
+    let near = g.base.relative(bxr.input.Pose { pos: a.pinch, rot: math.Quat.IDENTITY }).pos
+    if p.nearest(near, 0.07) is .Some(id) { if g.index(id) is .Some(i) { if g.stands[i].firm == .Loose && !g.stands[i].led { return .Some((i, 0.0)) } } }
+    let from = g.base.relative(a.aim)
+    let hit = p.raycast_layers(from.pos, from.forward(), FAR, g.seen)?
+    let i = g.index(hit.body)?
+    if g.stands[i].firm != .Loose || g.stands[i].led { return .None }
+    .Some((i, std.f32.max(hit.distance, 0.05)))
+}
+
+priv fn Guests.index(g: Guests, id: bxr.phys.BodyId) -> Option<u64> {
+    for i in 0..g.stands.len() { if g.stands[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn shorter(v: math.Vec3, most: f32) -> math.Vec3 { let l = v.length(); if l > most { v.scale(most / l) } else { v } }
+
+/// The turn from one to the other, as an axis times radians.
+priv fn turned(from: math.Quat, to: math.Quat) -> math.Vec3 {
+    let q = to.mul(from.conjugate())
+    math.Vec3.new(q.x, q.y, q.z).scale(if q.w < 0.0 { -2.0 } else { 2.0 })
+}
+
+/// Whether one of them moves, or is held.
+priv fn Guests.moving(g: Guests, p: bxr.phys.Physics) -> bool {
+    for s in g.stands { if s.firm == .Loose && !s.led && !p.asleep(s.id) { return true } }
+    false
+}
+
+/// Has where they are now kept, if they have moved. That happens by itself once all of them lie still, so an
+/// experience only needs it before somebody leaves. See `World.must_save`.
+pub fn Guests.lie(mut g: Guests, mut w: bxr.World) {
+    if !g.stirred { return }
+    g.stirred = false
+    w.guests_lie()
+}
+
+/// Puts what is drawn where the bodies are. Call after `step`.
+pub fn Guests.show(mut g: Guests, mut w: bxr.World, p: bxr.phys.Physics) {
+    if g.stands.is_empty() { return }
+    for s in mut g.stands {
+        if s.firm != .Loose || s.led || !w.alive(s.e) { continue }
+        let (pos, rot) = p.pose(s.id)
+        let at = g.base.compose(bxr.input.Pose { pos, rot })
+        // Rounding alone would creep, and count as a change made by somebody else.
+        if at.pos.distance_sq(s.pos) < 1.0e-9 && at.rot.dot(s.rot).abs() > 0.9999999 { continue }
+        w.set_pos(s.e, at.pos)
+        w.set_rot(s.e, at.rot)
+        s.pos = w.pos(s.e)
+        s.rot = w.rot(s.e)
+        g.stirred = true
+    }
+    if g.stirred && !g.moving(p) { g.lie(mut w) }
+    if !g.knocks { return }
+    let loud: u64 = 0
+    for t in p.contacts_begun() {
+        if t.speed < 0.5 || loud >= 4 || g.index(t.a) is .None && g.index(t.b) is .None { continue }
+        loud += 1
+        w.sound(bxr.abi.SND_DROP, g.base.point(t.point), std.f32.clamp(t.speed * 0.14, 0.05, 0.7), 0.9)
+    }
+}
+
+/// How high the floor is under a point: what stands still there, or nothing at 0. Nobody stands on something
+/// that rolls away.
+pub fn floor_under(p: bxr.phys.Physics, from: math.Vec3) -> f32 {
+    let at = from
+    for _ in 0..6u64 {
+        let .Some(hit) = p.raycast(at, math.Vec3.NEG_Y, 3000.0) else { return 0.0 }
+        if p.mass(hit.body) <= 0.0 && hit.normal.y > 0.5 { return hit.point.y }
+        at = hit.point.add(math.Vec3.NEG_Y.scale(0.02))
+    }
+    0.0
+}

@@ -1,0 +1,317 @@
+/// "Your worlds" in the headset: the person's own, six at a time, with their pictures. And "All worlds": those
+/// of the site, in the groups that `host/places.js` names. Both lists are the
+/// host's, in `host/worlds/menu.js`. This asks for things with links that begin with `#worlds/`, such as
+/// `#worlds/open/2`, and is told what to show under the key [`SHELF`]. The pictures are one texture of the
+/// host's, three across and two down.
+namespace bxr.menu
+
+const SHELF: str = "@worlds"
+const SHOWN: u64 = 6
+const CARD: math.Vec2 = math.Vec2 { x: 0.1267, y: 0.1 }
+/// One or two worlds have bigger ones, as wide as the buttons below them. Everything on them grows but the words.
+const BIG: f32 = 1.539
+const BIG_CARD: math.Vec2 = math.Vec2 { x: 0.195, y: 0.1539 }
+/// A picture on its card, and how far above the card's middle it sits.
+const SHOT: math.Vec2 = math.Vec2 { x: 0.1147, y: 0.0645 }
+const SHOT_UP: f32 = 0.0115
+/// Rows of cards, buttons and words, from the top of the pool.
+const FIRST_ROW: f32 = 0.119
+const NEXT_ROW: f32 = 0.106
+const BIG_ROW: f32 = 0.147
+const BUTTONS: f32 = 0.314
+const NEWS: f32 = 0.368
+/// A question stands where the pictures were.
+const ASKED: f32 = 0.2
+/// Among all worlds the groups stand above the cards, which are lower for it, and the way to the hall below.
+const GROUP_ROW: f32 = 0.108
+const LOWER: f32 = 0.079
+const HALL_ROW: f32 = 0.397
+const GROUPS: [str; 3] = ["Play", "Wander", "Make"]
+const NAME_SIZE: f32 = 0.0108
+/// How far a name stands in from the edges of the picture above it.
+const INSET: f32 = 0.004
+
+struct Yours {
+    pictures: Vec<bxr.Entity>
+    labels: Vec<bxr.ui.Text>
+    said: bxr.ui.Text
+    asked: bxr.ui.Text
+    names: Vec<str>
+    /// How many there were the last time any were shown, so that nothing moves while the list is on its way.
+    many: u64 = 0
+    /// Which of those shown have a picture, by bits.
+    drawn: u64 = 0
+    /// How many there are before these and in all, and which of these the person is in, from 1.
+    first: u64 = 0
+    total: u64 = 0
+    here: u64 = 0
+    /// The world they are in is one of theirs already.
+    own: bool = false
+    news: str = ""
+    /// A question that has to be answered first, and what its yes is called. '' for none.
+    question: str = ""
+    yes: str = ""
+    /// The page is to come up when the menu opens.
+    wanted: bool = false
+    /// The host has said something since the page was laid out.
+    heard: bool = false
+    /// The site has a list of its worlds, so that "All worlds" can show them.
+    doors: bool = false
+    /// The page is that one, and which group it shows.
+    all: bool = false
+    group: u64 = 0
+}
+
+fn Yours.new(mut w: bxr.World, look: Look) -> Yours {
+    let pictures: Vec<bxr.Entity> = []
+    let labels: Vec<bxr.ui.Text> = []
+    for i in 0..SHOWN {
+        labels.push(plain(look, mut w, NAME_SIZE, .Left, BONE))
+        let e = w.spawn_hidden(w.mesh(shot(i)), look.shots, true)
+        pictures.push(e)
+    }
+    let said = bxr.ui.Text.new(mut w, look.kit, "", bxr.input.Pose.IDENTITY, bxr.ui.TextStyle { size: 0.0118, color: FAINT, anchor: .Middle, wrap: 0.4, line_height: 1.7 })
+    said.show(mut w, false)
+    let asked = bxr.ui.Text.new(mut w, look.kit, "", bxr.input.Pose.IDENTITY, bxr.ui.TextStyle { size: 0.0175, color: BONE, anchor: .Middle, wrap: 0.4, line_height: 1.6 })
+    asked.show(mut w, false)
+    Yours { pictures, labels, said, asked, names: [] }
+}
+
+/// The page has come up: whatever it showed the last time may have changed.
+fn Yours.begin(mut y: Yours, mut w: bxr.World, all: bool) {
+    y.wanted = false
+    y.all = all
+    y.names = []
+    y.first = 0
+    y.total = 0
+    y.news = ""
+    ask(mut w, if all { .All(y.group, 0) } else { .Turn(0) })
+}
+
+/// A flat picture with round corners, that shows all of its texture.
+fn pane(size: math.Vec2, round: f32) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let edge = outline(size.x, size.y, round, [])
+    for p in edge { let _ = m.vertex(p.extend(0.0), math.Vec3.Z, p.x / size.x + 0.5, 0.5 - p.y / size.y) }
+    for i in bxr.geo.triangulate(edge) { m.indices.push(i) }
+    m
+}
+
+/// The same for a card, which shows its own part of the texture.
+priv fn shot(i: u64) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let edge = outline(SHOT.x, SHOT.y, 0.008, [])
+    for p in edge {
+        let u = ((i % 3).to_f32() + p.x / SHOT.x + 0.5) / 3.0
+        let v = ((i / 3).to_f32() + 0.5 - p.y / SHOT.y) / 2.0
+        let _ = m.vertex(p.extend(0.0), math.Vec3.Z, u, v)
+    }
+    for i in bxr.geo.triangulate(edge) { m.indices.push(i) }
+    m
+}
+
+/// Takes what the host says, if it is about this: a line of numbers, a line of news, and a line for each name.
+fn Yours.told(mut y: Yours, key: [u8], value: [u8]) -> bool {
+    let k = std.text.from_utf8_slice(key) catch { std.Malformed { .. } => return false }
+    if k != SHELF { return false }
+    let v = std.text.from_utf8_slice(value) catch { std.Malformed { .. } => return true }
+    if v == "open" { y.wanted = true; return true }
+    if v == "doors" || v == "no doors" { y.doors = v == "doors"; return true }
+    let lines = v.split("\n")
+    if lines[0] == "ask" {
+        if lines.len() < 3 { return true }
+        y.question = lines[1].clone()
+        y.yes = lines[2].clone()
+        y.wanted = y.question != ""
+        y.heard = true
+        return true
+    }
+    let n = lines[0].split(" ")
+    if lines.len() < 2 || n.len() < 5 { return true }
+    // The other list, which was asked for before somebody turned to this one.
+    if y.all != (n.len() == 6 && n[5] == "all") { return true }
+    if y.all { y.group = std.num.min(number(n[4]), 2) }
+    y.first = number(n[0])
+    y.total = number(n[1])
+    y.here = number(n[2])
+    y.drawn = number(n[3])
+    if !y.all { y.own = number(n[4]) == 1 }
+    y.news = lines[1].clone()
+    y.names = []
+    for i in 2..lines.len() { if y.names.len() < SHOWN { y.names.push(lines[i].clone()) } }
+    // The last few of a long list stand where the others stood.
+    if !y.all { y.many = if y.total > SHOWN { SHOWN } else { y.names.len() } }
+    y.heard = true
+    true
+}
+
+priv fn number(s: str) -> u64 { std.num.parse_u64(s) catch { std.Malformed { .. } => 0, std.Overflow => 0 } }
+
+/// As much of `s` as fits in `width` metres.
+fn fitted(s: str, size: f32, width: f32) -> str {
+    if bxr.ui.measure(s, size) <= width { return s.clone() }
+    let out = ""
+    let room = width - bxr.ui.measure("…", size)
+    for c in s.chars() {
+        let longer = out.clone()
+        longer.push_scalar(c)
+        if bxr.ui.measure(longer, size) > room { break }
+        out = longer
+    }
+    out.push("…")
+    out
+}
+
+/// The middle of a card, when there are `many`.
+priv fn card_at(i: u64, many: u64) -> math.Vec2 {
+    if many <= 2 { return math.Vec2.new((i.to_f32() - 0.5) * 0.205, TALL * 0.5 - BIG_ROW) }
+    math.Vec2.new(((i % 3).to_f32() - 1.0) * 0.13665, TALL * 0.5 - FIRST_ROW - (i / 3).to_f32() * NEXT_ROW)
+}
+
+priv fn Yours.grown(y: Yours) -> f32 { if y.many <= 2 && !y.all { BIG } else { 1.0 } }
+
+/// The middle of a card on the page as it is.
+fn Yours.card(y: Yours, i: u64) -> math.Vec2 {
+    if y.all { card_at(i, SHOWN).sub(math.Vec2.new(0.0, LOWER)) } else { card_at(i, y.many) }
+}
+
+/// How much higher the buttons and the news are, because there is only one row of small cards.
+priv fn lift(many: u64) -> f32 { if many == 3 { NEXT_ROW } else { 0.0 } }
+
+/// The buttons under the cards.
+priv fn buttons_at(many: u64) -> f32 { TALL * 0.5 - BUTTONS + lift(many) }
+
+/// Lays the page out. The cards are the first buttons, so their words can be found again.
+fn Yours.lay(mut y: Yours, mut p: Pages, mut w: bxr.World, k: Known) {
+    y.heard = false
+    let leaving = k.has(bxr.abi.MENU_LEAVING)
+    if y.all { y.lay_all(mut p, mut w, leaving); return }
+    p.head(mut w, "Your worlds")
+    if y.question != "" {
+        // Nothing but this, so that a press meant for a world can't be an answer.
+        y.hide(mut w)
+        y.names = []
+        p.button(mut w, .Ask(.Answer(false)), at(-0.1025, TALL * 0.5 - BUTTONS), HALF, .Hot, "Keep it")
+        p.button(mut w, .Ask(.Answer(true)), at(0.1025, TALL * 0.5 - BUTTONS), HALF, .Plain, y.yes)
+        y.asked.set(mut w, y.question)
+        y.asked.show(mut w, true)
+        return
+    }
+    y.asked.show(mut w, false)
+    if y.total > SHOWN {
+        p.button(mut w, .Ask(.Turn(y.first - std.num.min(y.first, SHOWN))), at(0.114, 0.19), SMALL, able(y.first > 0), "←")
+        p.button(mut w, .Ask(.Turn(y.first + SHOWN)), at(0.173, 0.19), SMALL, able(y.first + SHOWN < y.total), "→")
+    }
+    for i in 0..y.names.len() {
+        let size = if y.many <= 2 { BIG_CARD } else { CARD }
+        p.button(mut w, .Ask(.Open(i)), card_at(i, y.many), size, if y.here == i + 1 { .Hot } else { able(!leaving) }, "")
+        y.labels[i].set(mut w, fitted(y.names[i], NAME_SIZE, SHOT.x * y.grown() - INSET * 2.0))
+    }
+    p.button(mut w, .Ask(.Save), at(-0.1025, buttons_at(y.many)), HALF, able(!leaving), if y.own { "Save" } else { "Keep this world" })
+    p.button(mut w, .Ask(.New), at(0.1025, buttons_at(y.many)), HALF, able(!leaving), "New world")
+    y.said.set(mut w, if leaving { "Opening…" } else if y.news == "" && y.total > SHOWN { "${y.first + 1} to ${y.first + y.names.len()} of ${y.total}" } else { y.news })
+    y.said.show(mut w, true)
+    for i in 0..SHOWN {
+        let on = i < y.names.len()
+        y.labels[i].show(mut w, on)
+        w.set_shown(y.pictures[i], on && (y.drawn >> i.to_u32()) & 1 == 1)
+    }
+}
+
+/// The site's worlds: a group, up to six of it, and the hall that has them all.
+priv fn Yours.lay_all(mut y: Yours, mut p: Pages, mut w: bxr.World, leaving: bool) {
+    p.head(mut w, if leaving { "Opening…" } else { "All worlds" })
+    y.said.show(mut w, false)
+    if y.total > SHOWN {
+        p.button(mut w, .Ask(.All(y.group, y.first - std.num.min(y.first, SHOWN))), at(0.114, 0.19), SMALL, able(y.first > 0), "←")
+        p.button(mut w, .Ask(.All(y.group, y.first + SHOWN)), at(0.173, 0.19), SMALL, able(y.first + SHOWN < y.total), "→")
+    }
+    for g in 0..3u64 {
+        p.button(mut w, .Ask(.All(g, 0)), at((g.to_f32() - 1.0) * 0.13665, TALL * 0.5 - GROUP_ROW), THIRD, if y.group == g { .Hot } else { .Plain }, GROUPS[g])
+    }
+    for i in 0..SHOWN {
+        let on = i < y.names.len()
+        if on {
+            p.button(mut w, .Ask(.Enter(i)), y.card(i), CARD, if y.here == i + 1 { .Hot } else { able(!leaving) }, "")
+            y.labels[i].set(mut w, fitted(y.names[i], NAME_SIZE, SHOT.x - INSET * 2.0))
+        }
+        y.labels[i].show(mut w, on)
+        w.set_shown(y.pictures[i], on && (y.drawn >> i.to_u32()) & 1 == 1)
+    }
+    p.button(mut w, .Home, at(0.0, TALL * 0.5 - HALL_ROW), WHOLE, able(!leaving), "Go to the hall")
+    y.asked.set(mut w, y.news)
+    y.asked.show(mut w, y.news != "")
+}
+
+fn Yours.hide(mut y: Yours, mut w: bxr.World) {
+    y.said.show(mut w, false)
+    y.asked.show(mut w, false)
+    for i in 0..SHOWN {
+        y.labels[i].show(mut w, false)
+        w.set_shown(y.pictures[i], false)
+    }
+}
+
+/// Puts the pictures on their cards, which a finger can push in.
+fn Yours.place(y: Yours, p: Pages, mut w: bxr.World, base: bxr.input.Pose, scale: f32) {
+    let grown = y.grown()
+    for i in 0..y.names.len() {
+        let c = y.card(i)
+        let sunk = p.sunk_at(c)
+        let e = y.pictures[i]
+        w.set_pos(e, base.point(math.Vec3.new(c.x, c.y + SHOT_UP * grown, FACE + RISE + 0.0006 - sunk).scale(scale)))
+        w.set_rot(e, base.rot)
+        w.set_scale(e, math.Vec3.new(grown, grown, 1.0).scale(scale))
+    }
+}
+
+/// Its words, which are placed when the pool stands still.
+fn Yours.write(mut y: Yours, p: Pages, mut w: bxr.World, base: bxr.input.Pose, size: f32) {
+    let grown = y.grown()
+    for i in 0..y.names.len() {
+        let c = y.card(i)
+        // In the middle of what the picture leaves of the card.
+        let under = (SHOT_UP - (SHOT.y + CARD.y) * 0.5) * 0.5 * grown
+        let at = math.Vec3.new(c.x - SHOT.x * 0.5 * grown + INSET, c.y + under, FACE + RISE + 0.0008 - p.sunk_at(c))
+        y.labels[i].place_at(mut w, bxr.input.Pose { pos: base.point(at.scale(size)), rot: base.rot }, size)
+    }
+    y.said.place_at(mut w, bxr.input.Pose { pos: base.point(math.Vec3.new(LEFT, TALL * 0.5 - NEWS + lift(y.many), FACE + 0.0008).scale(size)), rot: base.rot }, size)
+    y.asked.place_at(mut w, bxr.input.Pose { pos: base.point(math.Vec3.new(LEFT, TALL * 0.5 - ASKED, FACE + 0.0008).scale(size)), rot: base.rot }, size)
+}
+
+/// What can be asked of the host.
+@derive(Copy, Eq)
+enum Wish {
+    /// Six from there on.
+    Turn(u64)
+    Open(u64)
+    New
+    Save
+    /// To the question.
+    Answer(bool)
+    /// A group of the site's worlds, six from there on, and one of those shown.
+    All(u64, u64)
+    Enter(u64)
+}
+
+/// Has a world got ready that a hand rests on.
+fn likely(mut w: bxr.World, wish: Wish) {
+    match wish {
+        .Open(i) => w.expect("#worlds/open/${i}")
+        .New => w.expect("#worlds/new")
+        .Enter(i) => w.expect("#worlds/enter/${i}")
+        _ => {}
+    }
+}
+
+fn ask(mut w: bxr.World, wish: Wish) {
+    match wish {
+        .Turn(from) => w.navigate("#worlds/list/${from}")
+        .Open(i) => w.navigate("#worlds/open/${i}")
+        .New => w.navigate("#worlds/new")
+        .Save => w.navigate("#worlds/save")
+        .All(group, from) => w.navigate("#worlds/all/${group}/${from}")
+        .Enter(i) => w.navigate("#worlds/enter/${i}")
+        .Answer(yes) => w.navigate(if yes { "#worlds/yes" } else { "#worlds/no" })
+    }
+}

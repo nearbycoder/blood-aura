@@ -1,0 +1,24 @@
+{
+  "name": "blood-aura",
+  "version": "0.1.0",
+  "description": "Blood Aura — Open-source Android XR Spatial OS for XREAL Aura: unlimited floating apps, native hand UX, IMAX cinema, 120Hz gaming, on-device NeuTTS Mini 1 voice-to-voice with OpenAI Subscription OAuth, powered by Blood XR.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://nearbycoder.github.io/blood-aura/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nearbycoder/blood-aura.git"
+  },
+  "scripts": {
+    "build:xr": "node tools/build-xr.mjs",
+    "build:site": "node tools/build-xr.mjs && node tools/verify-site.mjs",
+    "test:xr": "node --test tests/xr-engine.test.mjs",
+    "test:protocol": "node --test tests/protocol.test.mjs",
+    "test:site": "node --test tests/site.test.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "serve:site": "node tools/serve-site.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

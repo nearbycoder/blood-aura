@@ -1,0 +1,292 @@
+/// What a blow does. Sheets fold round the place that was hit, and what is bolted on comes off.
+namespace bxr.workshop
+
+/// How much bending the hinges or bolts of each sheet take, in metres.
+const SEAMS: [f32; 6] = [0.78f32, 0.78, 0.55, 0.85, 0.62, 0.62]
+/// From this force on it is the mill, which spares nothing.
+const CRUSH: f32 = 0.4
+/// Metal that burns as it flies.
+const FIRE: math.Vec3 = math.Vec3 { x:1.0, y:0.42, z:0.09 }
+
+/// How far a car sinks at a corner that has no wheel.
+const SAG: f32 = 0.235
+
+struct Wreck {
+    pub make: Make = Make {}
+    pieces: Vec<Piece>
+    /// The sheets of the first six pieces: the doors, then the bonnet, the boot and the bumpers.
+    flaps: Vec<bxr.model.Panel>
+    /// The shapes of the rest: four wheels, the engine and the gas.
+    solid: Vec<Group>
+    shell: bxr.model.Panel
+    /// Lamps, grille and brightwork, which fold with the shell.
+    trim: Vec<bxr.model.Panel>
+    panes: Vec<bxr.Entity>
+    whole: [bool; 4] = [true; 4]
+    glass: bxr.phys.Fragments
+    shards: Vec<bxr.Entity>
+    sparks: bxr.play.Sparks
+    hits: u32 = 0
+    /// Pieces that have come off by kind, and panes that broke, since the start. Counts only go up.
+    off: [u32; 8] = [0u32; 8]
+    broken: u32 = 0
+    /// How far down each corner is, by wheel.
+    low: [f32; 4] = [0.0f32; 4]
+    /// Which trim folds at the next bite, so that a frame bends only some of it.
+    turn: u64 = 0
+    /// Seconds until the gas goes, or below 0.
+    fuse: f32 = -1.0
+}
+
+/// Middles of the panes, in their order.
+const PANES: [math.Vec3; 4] = [
+    math.Vec3 { x: 0.0, y: 1.19, z: 0.58 }
+    math.Vec3 { x: 0.0, y: 1.19, z: -1.05 }
+    math.Vec3 { x: -0.67, y: 1.17, z: -0.12 }
+    math.Vec3 { x: 0.67, y: 1.17, z: -0.12 }
+]
+
+/// A sheet with its light, which arrives a little later in a world that is already running.
+fn painted_sheet(mut w: bxr.World,mut s: Shop,move mesh: bxr.geo.Mesh,pose: math.Transform,look: bxr.MaterialId) -> bxr.model.Panel {
+    let bake=bxr.model.Bake.new(mesh.bounds(),pose)
+    let panel=bake.panel(mut w,move mesh,look)
+    if s.sliced { s.queue.push(move bake) } else { while !bake.step(mut w,s.lamps) {} }
+    panel
+}
+
+fn wreck(gear: Batch,wheel: [bxr.model.Fixed],mut w: bxr.World,mut s: Shop,mut phys: bxr.phys.Physics) -> Wreck {
+    let body=shell()
+    let bright=trim()
+    let pose=math.Transform.from_rotation_translation(turn(),start())
+    let bake=bxr.model.Bake.new(math.Aabb { min:v(-1.1,-0.05,-2.45),max:v(1.1,1.55,2.45) },pose)
+    for m in gear.pieces { if m.vertex_count()>0 { bake.block(m) } }
+    // Seen from both sides once it is torn open.
+    let painted=w.material_at(s.looks[RED])
+    painted.flags=bxr.abi.MATF_TWO_SIDED
+    // The colour is each car's own.
+    painted.color=math.Vec3.ONE
+    let red=w.material(painted)
+    let skin=bake.panel(mut w,move body,red)
+    let plated=w.material_at(s.looks[CHROME])
+    plated.flags=bxr.abi.MATF_TWO_SIDED
+    let chrome=w.material(plated)
+    let trims: Vec<bxr.model.Panel> = []
+    let lens=w.material(bxr.Material { shade:0,color:v(2.6,0.07,0.02) })
+    for k in 0..bright.pieces.len() {
+        if bright.pieces[k].vertex_count()==0 { continue }
+        let m=bxr.geo.Mesh { verts:std.mem.take(mut bright.pieces[k].verts),indices:std.mem.take(mut bright.pieces[k].indices) }
+        let look=if k==HOT { lens } else { s.looks[k] }
+        trims.push(if k<HOT { bake.panel(mut w,move m,look) } else { bxr.model.Panel.new(mut w,move m,look) })
+    }
+    let clear=w.material_at(s.looks[GLASS])
+    clear.opacity=0.45
+    clear.flags=bxr.abi.MATF_BLEND|bxr.abi.MATF_NO_DEPTH_WRITE|bxr.abi.MATF_TWO_SIDED
+    let tint=w.material(clear)
+    let panes: Vec<bxr.Entity> = []
+    for k in 0..4u64 {
+        let id=bake.add(mut w,pane(k))
+        panes.push(w.spawn(id,tint,O))
+    }
+    if s.sliced { s.queue.push(move bake) } else { while !bake.step(mut w,s.lamps) {} }
+
+    let park=v(35.0,FLOOR+0.06,0.0)
+    let all=pieces(mut phys,park)
+    let flaps: Vec<bxr.model.Panel> = []
+    for i in 0..FLAPS {
+        let mount=all[i].mount
+        let m=match i {
+            0 | 1 => door(SIDES[i])
+            2 => lid(0.96,2.054,mount)
+            3 => lid(-1.421,-2.054,mount)
+            4 => bumper(1.0)
+            _ => bumper(-1.0)
+        }
+        let place=math.Transform.from_rotation_translation(turn(),pose.transform_point3(mount))
+        flaps.push(painted_sheet(mut w,mut s,move m,place,if i<4 { red } else { chrome }))
+    }
+    // One wheel, drawn four times.
+    let solid: Vec<Group> = []
+    let round=one_wheel(wheel)
+    solid.push(round.build(mut w,mut s,pose.transform_point3(all[FLAPS+1].mount),turn()))
+    for _ in 1..4u64 { let next=solid[0].twin(mut w); solid.push(move next) }
+    let motor=motor_block()
+    solid.push(motor.build(mut w,mut s,pose.transform_point3(all[MOTOR].mount),turn()))
+    let gas=gas_bottle()
+    solid.push(gas.build(mut w,mut s,pose.transform_point3(all[BOTTLE].mount),turn()))
+    let glass=bxr.phys.Fragments.new(mut phys,46,v(0.054,0.041,0.009),park.add(v(0.0,0.0,45.0)))
+    let shards: Vec<bxr.Entity> = []
+    let shard=w.mesh(bxr.geo.extrude([math.Vec2.new(-0.047,-0.049),math.Vec2.new(0.038,-0.034),math.Vec2.new(0.021,0.074)],0.009))
+    let silver=w.material(bxr.Material { color:v(0.16,0.34,0.46),roughness:0.13, metallic:0.8,emissive:v(0.18,0.3,0.4) })
+    for _ in glass.pieces {
+        let e=w.spawn(shard,silver,O)
+        w.set_shown(e,false)
+        shards.push(e)
+    }
+    let sparks=bxr.play.Sparks.new(mut w,240)
+    // Most of them fly at the far end of the bay.
+    sparks.wide=0.024
+    Wreck { pieces:all,flaps,solid,shell:skin,trim:trims,panes,glass,shards,sparks }
+}
+
+/// Which way a blow at `local` goes when only the place is known: in, and down on what is high.
+fn inward(local: math.Vec3) -> math.Vec3 {
+    v(-local.x*0.9,if local.y>0.9 { -0.8 } else { -0.15 },-local.z*0.3).normalize_or_zero()
+}
+
+/// `local` is the contact and `dir` where it pushes, both in the car's space. `force` is how deep, in metres.
+fn Wreck.strike(mut d: Wreck,mut w: bxr.World,mut phys: bxr.phys.Physics,voice: Voices,at: math.Vec3,q: math.Quat,local: math.Vec3,dir: math.Vec3,force: f32) {
+    let size=d.make.size
+    let point=at.add(q.mul_vec3(local))
+    let hit=local.div(size).max(v(-0.95,0.3,-2.2)).min(v(0.95,1.44,2.2))
+    let wide=0.38+force*1.25
+    let push=dir.scale(force*0.8)
+    let milled=force>=CRUSH
+    let _=d.shell.press(mut w,hit,wide,push)
+    for k in 0..d.trim.len() {
+        if milled && k%2!=d.turn%2 { continue }
+        let _=d.trim[k].press(mut w,hit,wide,push)
+    }
+    d.turn+=1
+    // The pillars give way together, so the roof comes down as one.
+    if (hit.y>1.05 && !milled) || (milled && d.turn%3==0) {
+        let _=d.shell.press(mut w,v(hit.x*0.5,1.43,std.f32.clamp(hit.z,-0.65,0.15)),0.85,v(-hit.x*0.1,-force*0.8,0.0))
+    }
+    d.hits+=1
+    for i in 0..PIECES {
+        if !d.reachable(i) { continue }
+        let mount=d.pieces[i].mount
+        let half=d.pieces[i].half
+        let away=hit.sub(mount).abs().sub(half).max(O).length()
+        if away>0.30 && !milled { continue }
+        let share=std.f32.max(1.0-away*2.0,0.35)
+        if i>=FLAPS {
+            // The mill takes these in with the car.
+            if milled || away>0.12 { continue }
+            if i==BOTTLE { if d.fuse<0.0 && force>0.2 { d.fuse=1.0; say(mut w,voice.hiss,point,1.0,1.0) }; continue }
+            d.pieces[i].beaten+=force*share
+            if d.pieces[i].beaten<(if i==MOTOR { 1.5 } else { 0.62 })*d.make.tough { continue }
+        } else {
+            let contact=hit.sub(mount).max(half.neg()).min(half)
+            // A blow beside a lid pushes its edge up. One on top dents it, but there is an engine underneath.
+            let bend=if (i==LID || i==LID+1) && dir.y> -0.5 { v(dir.x*0.3,0.9,dir.z*0.3).scale(force) } else if i==LID && !milled { push.scale(0.6) } else { push }
+            if i<2 { d.pieces[i].angle=std.f32.min(1.35,d.pieces[i].angle+force*share*0.7) }
+            let seam=SEAMS[i]*d.make.tough
+            if !d.flaps[i].press(mut w,contact,wide,bend.scale(share),seam) { continue }
+        }
+        let out=v(mount.x*3.6,3.1,mount.z*1.15)
+        d.free(i,mut phys,at,q,q.mul_vec3(out),q.mul_vec3(v(-mount.z*1.6,2.2,-mount.x*4.5)))
+        d.pieces[i].milled=milled
+        say(mut w,voice.rip,point,0.9,if i<2 { 0.95 } else { 1.15 })
+    }
+    w.env.lamp=bxr.Lamp { pos:point.add(v(0.0,0.22,0.17)), reach:2.35, color:v(3.5,0.69,0.08) }
+    d.sparks.burst(point,math.Vec3.Y,(18.0+force*90.0).to_u64(),3.0+force*7.0,FIRE,0.54)
+    if !milled { say(mut w,voice.blow,point,std.f32.min(0.5+force*1.5,1.0),1.18-force*0.9) }
+    // The nearest pane goes, if it was close or the blow was hard. One at a time.
+    let near: f32=if milled { 9.0 } else if force>0.32 { 1.05 } else if d.hits>=2 { 0.9 } else { 0.35 }
+    let which: u64=4
+    for k in 0..4u64 {
+        let far=hit.distance(PANES[k])
+        if d.whole[k] && far<near { near=far; which=k }
+    }
+    if which<4 { d.shatter(mut w,mut phys,voice,which,at,q) }
+}
+
+fn Wreck.shatter(mut d: Wreck,mut w: bxr.World,mut phys: bxr.phys.Physics,voice: Voices,which: u64,at: math.Vec3,q: math.Quat) {
+    let from=at.add(q.mul_vec3(PANES[which].mul(d.make.size)))
+    d.whole[which]=false
+    d.broken+=1
+    w.set_shown(d.panes[which],false)
+    d.glass.broken=false
+    d.glass.shatter(mut phys,from,q.mul_vec3(PANES[which].sub(v(0.0,1.0,-0.2))),0.34)
+    for e in d.shards { w.set_shown(e,true) }
+    say(mut w,voice.glass,from,0.8,1.0+0.1*which.to_f32())
+}
+
+/// Whether a piece has come off.
+fn Wreck.gone(d: Wreck,i: u64) -> bool { d.pieces[i].at!=.On }
+
+/// A new car, from the old one's sheets.
+fn Wreck.renew(mut d: Wreck,mut w: bxr.World,make: Make) {
+    d.make=make
+    d.hits=0
+    d.fuse= -1.0
+    d.low=[0.0f32; 4]
+    d.shell.restore(mut w)
+    let coat=bxr.rgba(make.paint.x,make.paint.y,make.paint.z,1.0)
+    w.set_color(d.shell.entity,coat)
+    for part in mut d.trim { part.restore(mut w) }
+    for i in 0..PIECES {
+        if i<FLAPS { d.flaps[i].restore(mut w) }
+        d.pieces[i].at=.On
+        d.pieces[i].angle=0.0
+        d.pieces[i].pull=0.0
+        d.pieces[i].work=0.0
+        d.pieces[i].beaten=0.0
+        d.pieces[i].lit=false
+        d.pieces[i].milled=false
+        d.tint(mut w,i,false)
+    }
+    d.glass.broken=false
+    d.whole=[true; 4]
+    for e in d.shards { w.set_shown(e,false) }
+    d.appear(mut w,true)
+}
+
+/// The car without what has come off it.
+fn Wreck.appear(d: Wreck,mut w: bxr.World,shown: bool) {
+    w.set_shown(d.shell.entity,shown)
+    for part in d.trim { w.set_shown(part.entity,shown) }
+    for k in 0..4u64 { w.set_shown(d.panes[k],shown && d.whole[k]) }
+    for i in 0..PIECES {
+        if d.pieces[i].at==.On { d.show_piece(mut w,i,shown && (i!=BOTTLE || d.make.gas) && i!=MOTOR) }
+    }
+}
+
+/// How it stands on the wheels it still has.
+fn Wreck.stand(mut d: Wreck,at: math.Vec3,q: math.Quat,dt: f32) -> (math.Vec3,math.Quat) {
+    for i in 0..4u64 {
+        let to: f32=if d.pieces[FLAPS+i].at==.On { 0.0 } else { SAG*d.make.size.y }
+        d.low[i]+=(to-d.low[i])*std.f32.min(dt*9.0,1.0)
+    }
+    // Wheels are left and right in front, then left and right behind.
+    let nose=(d.low[0]+d.low[1]-d.low[2]-d.low[3])*0.5
+    let roll=(d.low[0]+d.low[2]-d.low[1]-d.low[3])*0.5
+    let mean=(d.low[0]+d.low[1]+d.low[2]+d.low[3])*0.25
+    let lean=rx(nose/(2.82*d.make.size.z)).mul(rz(roll/(1.63*d.make.size.x)))
+    (at.add(q.mul_vec3(v(0.0,-mean,0.0))),q.mul(lean))
+}
+
+fn Wreck.show(mut d: Wreck,mut w: bxr.World,phys: bxr.phys.Physics,at: math.Vec3,q: math.Quat,crush: math.Vec3,shake: f32,dt: f32) {
+    let scale=d.make.size.mul(crush)
+    place_at(mut w,d.shell.entity,at,q,scale)
+    for part in d.trim { place_at(mut w,part.entity,at,q,scale) }
+    for e in d.panes { place_at(mut w,e,at,q,scale) }
+    for i in 0..PIECES {
+        match d.pieces[i].at {
+            .On => {
+                let (p,r)=d.pieces[i].pose(at,q,scale,shake)
+                d.place_piece(mut w,i,p,r,scale)
+                if i==MOTOR { d.show_piece(mut w,i,d.pieces[LID].at!=.On && w.shown(d.shell.entity)) }
+            }
+            .Held | .Loose => {
+                let (p,r)=phys.pose(d.pieces[i].body)
+                d.place_piece(mut w,i,p,r,d.make.size)
+            }
+            _ => {}
+        }
+    }
+    if d.glass.broken {
+        for i in 0..d.shards.len() {
+            let (pos,rot)=phys.pose(d.glass.pieces[i])
+            w.set_pos(d.shards[i],pos)
+            w.set_rot(d.shards[i],rot)
+        }
+    }
+    d.sparks.step(mut w,dt)
+}
+
+fn place_at(mut w: bxr.World,e: bxr.Entity,at: math.Vec3,q: math.Quat,scale: math.Vec3) {
+    w.set_pos(e,at)
+    w.set_rot(e,q)
+    w.set_scale(e,scale)
+}

@@ -1,0 +1,172 @@
+/// What of an edit's things can be bumped into, and that it follows undo, saving and new shapes.
+namespace bxr.live
+
+fn firm_of(w: bxr.World, name: str) -> Option<bxr.Guest> {
+    for g in w.guests { if w.name(g.e) == name { return .Some(g) } }
+    .None
+}
+
+/// As a frame does between two edits.
+fn frame(mut l: Live, mut w: bxr.World) { l.before(mut w); l.after(mut w) }
+
+fn whole_model(mut l: Live, mut w: bxr.World, request: str) {
+    assert ok(ask(mut l, mut w, request))
+    while !l.build_on(mut w) {}
+    frame(mut l, mut w)
+}
+
+test "a figure is solid once its shape has come, and has another number with the next one" {
+    let w = room()
+    let l = Live.new("[]")
+    assert ok(ask(mut l, mut w, SPAWN))
+    frame(mut l, mut w)
+    assert w.guests.is_empty()
+    let mesh = w.mesh_of(entity(w, "pear")).raw
+    assert ok(fills(mut l, mut w, filling(mesh, "look-1.jpg")))
+    frame(mut l, mut w)
+    let .Some(g) = firm_of(w, "pear") else { assert false; return }
+    assert g.firm == .Loose && !g.rests
+    assert ok(fills(mut l, mut w, filling(mesh, "look-2.jpg")))
+    frame(mut l, mut w)
+    let .Some(h) = firm_of(w, "pear") else { assert false; return }
+    assert h.rev != g.rev
+}
+
+test "how firm it is goes by its size unless somebody says, and undo knows that" {
+    let w = room()
+    let l = Live.new("[]")
+    assert ok(ask(mut l, mut w, SPAWN))
+    assert ok(fills(mut l, mut w, filling(w.mesh_of(entity(w, "pear")).raw, "look-1.jpg")))
+    for (scale, firm) in [("0.5", 2u32), ("3", 1), ("20", 0), ("0.01", 0)] {
+        assert ok(ask(mut l, mut w, "{\"op\":\"set\",\"entity\":\"pear\",\"scale\":$scale}"))
+        frame(mut l, mut w)
+        let now: u32 = match firm_of(w, "pear") { .None => 0, .Some(g) => if g.firm == .Loose { 2 } else { 1 } }
+        assert now == firm
+    }
+    assert ok(ask(mut l, mut w, "{\"op\":\"set\",\"entity\":\"pear\",\"solid\":\"fixed\"}"))
+    frame(mut l, mut w)
+    let .Some(g) = firm_of(w, "pear") else { assert false; return }
+    assert g.firm == .Fixed
+    assert ok(ask(mut l, mut w, "{\"op\":\"undo\"}"))
+    frame(mut l, mut w)
+    assert firm_of(w, "pear") is .None
+    assert !ok(ask(mut l, mut w, "{\"op\":\"set\",\"entity\":\"pear\",\"solid\":\"soft\"}"))
+}
+
+test "a plain shape is solid only if asked for, and what hangs on something or is hidden never" {
+    let w = room()
+    let l = Live.new("[]")
+    assert ok(ask(mut l, mut w, "{\"op\":\"spawn\",\"shape\":\"box\",\"position\":[0,1,-2],\"size\":0.3,\"name\":\"one\"}"))
+    assert ok(ask(mut l, mut w, "{\"op\":\"spawn\",\"shape\":\"box\",\"position\":[0,2,-2],\"size\":0.3,\"name\":\"two\",\"solid\":\"loose\"}"))
+    frame(mut l, mut w)
+    assert firm_of(w, "one") is .None && firm_of(w, "two") is .Some(_)
+    assert ok(ask(mut l, mut w, "{\"op\":\"set\",\"entity\":\"two\",\"parent\":\"one\"}"))
+    frame(mut l, mut w)
+    assert w.guests.is_empty()
+    assert ok(ask(mut l, mut w, "{\"op\":\"undo\"}"))
+    assert ok(ask(mut l, mut w, "{\"op\":\"set\",\"entity\":\"two\",\"shown\":false}"))
+    frame(mut l, mut w)
+    assert w.guests.is_empty()
+    assert ok(ask(mut l, mut w, "{\"op\":\"despawn\",\"entity\":\"two\"}"))
+    assert ok(ask(mut l, mut w, "{\"op\":\"undo\"}"))
+    assert ok(ask(mut l, mut w, "{\"op\":\"undo\"}"))
+    frame(mut l, mut w)
+    let .Some(g) = firm_of(w, "two") else { assert false; return }
+    assert g.firm == .Loose && g.rests
+}
+
+test "a model is solid when it is finished, and stays where it was put" {
+    let w = room()
+    let l = Live.new("[]")
+    whole_model(mut l, mut w, "{\"op\":\"model\",\"name\":\"stool\",\"position\":[0,0,-2],\"parts\":{\"seat\":{\"box\":[0.4,0.05,0.4],\"at\":[0,0.45,0]},\"leg\":{\"rod\":[0.03,0.45],\"at\":[0,0.22,0]}}}")
+    let .Some(g) = firm_of(w, "stool") else { assert false; return }
+    assert g.firm == .Loose && g.rests
+    whole_model(mut l, mut w, "{\"op\":\"model\",\"name\":\"stool\",\"change\":{\"seat\":{\"scale\":1.2}},\"solid\":\"fixed\"}")
+    let .Some(h) = firm_of(w, "stool") else { assert false; return }
+    assert h.firm == .Fixed && h.rev != g.rev
+}
+
+test "it is as firm on the next visit" {
+    let w = room()
+    let l = Live.new("[]")
+    l.begin(w)
+    assert ok(ask(mut l, mut w, "{\"op\":\"spawn\",\"shape\":\"box\",\"position\":[0,1,-2],\"size\":0.3,\"name\":\"crate\",\"solid\":\"fixed\"}"))
+    let kept = l.saved(w)
+    let w2 = room()
+    let l2 = Live.new("[]")
+    l2.begin(w2)
+    let _ = l2.apply(mut w2, std.json.Value.parse(kept) ?? null(), true)
+    frame(mut l2, mut w2)
+    let .Some(g) = firm_of(w2, "crate") else { assert false; return }
+    assert g.firm == .Fixed
+}
+
+test "where shapes are solid, a new one goes by its size unless somebody says, and one of an older save stays as it was" {
+    let ball = "{\"op\":\"spawn\",\"shape\":\"sphere\",\"position\":[0,1,-2],\"size\":0.3,\"name\":"
+    // Made before there was any of this.
+    let w = room()
+    let l = Live.new("[]")
+    l.begin(w)
+    assert ok(ask(mut l, mut w, "$ball\"old\"}"))
+    let kept = l.saved(w)
+
+    let v = room()
+    v.shapes_solid = true
+    let m = Live.new("[]")
+    m.begin(v)
+    assert ok(ask(mut m, mut v, "{\"op\":\"apply\",\"changes\":$kept,\"same_code\":true}"))
+    assert ok(ask(mut m, mut v, "$ball\"new\"}"))
+    assert ok(ask(mut m, mut v, "$ball\"moon\",\"solid\":\"no\"}"))
+    assert ok(ask(mut m, mut v, "{\"op\":\"spawn\",\"shape\":\"box\",\"position\":[0,1,-4],\"size\":[3,2,0.2],\"name\":\"wall\"}"))
+    frame(mut m, mut v)
+    assert v.guests.len() == 2 && firm_of(v, "old") is .None && firm_of(v, "moon") is .None
+    let .Some(new) = firm_of(v, "new") else { assert false; return }
+    let .Some(wall) = firm_of(v, "wall") else { assert false; return }
+    assert new.firm == .Loose && new.rests && wall.firm == .Fixed
+    // As large as a wall it stands like one, and undo knows that.
+    assert ok(ask(mut m, mut v, "{\"op\":\"set\",\"entity\":\"new\",\"size\":2}"))
+    frame(mut m, mut v)
+    assert (firm_of(v, "new") ?? new).firm == .Fixed
+    assert ok(ask(mut m, mut v, "{\"op\":\"undo\"}"))
+    frame(mut m, mut v)
+    assert (firm_of(v, "new") ?? wall).firm == .Loose
+
+    // The next visit, also in a world where shapes aren't solid by themselves.
+    let again = m.saved(v)
+    let u = room()
+    let n = Live.new("[]")
+    n.begin(u)
+    assert ok(ask(mut n, mut u, "{\"op\":\"apply\",\"changes\":$again,\"same_code\":true}"))
+    frame(mut n, mut u)
+    assert u.guests.len() == 2 && (firm_of(u, "new") ?? wall).firm == .Loose
+}
+
+test "where guests came to rest is kept, and opening the world again leaves them there" {
+    let w = room()
+    let l = Live.new("[]")
+    whole_model(mut l, mut w, "{\"op\":\"model\",\"name\":\"crate\",\"position\":[0,0,-2],\"parts\":{\"b\":{\"box\":[0.4,0.4,0.4],\"at\":[0,0.2,0]}}}")
+    let e = entity(w, "crate")
+    let before = l.rev
+    frame(mut l, mut w)
+    assert l.rev == before
+    // As physics would, with nobody editing.
+    w.set_pos(e, math.Vec3.new(1.0, 0.2, -3.0))
+    w.set_rot(e, math.Quat.from_rotation_z(std.f32.HALF_PI))
+    w.guests_lie()
+    frame(mut l, mut w)
+    assert l.rev != before && w.guests.len() == 1
+    let kept = l.saved(w)
+
+    let v = room()
+    let m = Live.new("[]")
+    m.begin(v)
+    assert ok(ask(mut m, mut v, "{\"op\":\"apply\",\"changes\":$kept,\"same_code\":true}"))
+    while !m.build_on(mut v) {}
+    frame(mut m, mut v)
+    let again = entity(v, "crate")
+    assert v.pos(again).distance(math.Vec3.new(1.0, 0.2, -3.0)) < 0.0001 && v.rot(again).dot(w.rot(e)).abs() > 0.99999
+    let .Some(g) = firm_of(v, "crate") else { assert false; return }
+    assert g.rests
+    // Taken back, it stands where it was made.
+    assert ok(ask(mut l, mut w, "{\"op\":\"undo\"}"))
+}

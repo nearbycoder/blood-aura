@@ -1,0 +1,28 @@
+# Build outputs
+dist/
+build/
+.gradle/
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/app/libs/*.aar
+android/app/src/main/assets/neutts/*.gguf
+android/app/src/main/assets/neutts/*.mtv
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+
+# Node & OS
+node_modules/
+.DS_Store
+*.log
+.idea/
+*.iml
+
+# Blood build cache
+.blood/
+*.wasm.map
+target/

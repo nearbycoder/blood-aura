@@ -1,0 +1,249 @@
+namespace bxr.model
+
+fn said(text: str) -> std.json.Value { std.json.Value.parse(text) catch { std.json.Bad { .. } => { assert false; std.json.Value.Null } } }
+
+fn built(parts: str) -> Job {
+    let j = Job.new(said("{\"parts\":$parts}"), [])
+    j.run()
+    j
+}
+
+/// Sides that aren't met by another going the other way. Two walls may meet in one line, which is
+/// closed but more than `is_watertight` allows.
+fn open_edges(m: bxr.geo.Mesh) -> u64 {
+    let e = Edges.new(m.indices.len())
+    for t in 0..m.triangle_count() { for k in 0..3u64 { let key = directed(m.indices[t * 3 + k], m.indices[t * 3 + (k + 1) % 3]); e.put(key, (e.get(key) ?? 0) + 1) } }
+    let told: u64 = 0
+    for t in 0..m.triangle_count() { for k in 0..3u64 {
+        let a = m.indices[t * 3 + k]
+        let b = m.indices[t * 3 + (k + 1) % 3]
+        if (e.get(directed(b, a)) ?? 0) != (e.get(directed(a, b)) ?? 0) {
+            let p = m.position(a.to_u64())
+            let q = m.position(b.to_u64())
+            if told < 8 { dbg("open ${e.get(directed(a, b)) ?? 0} ${e.get(directed(b, a)) ?? 0}: ${p.x} ${p.y} ${p.z} to ${q.x} ${q.y} ${q.z}") }
+            told += 1
+        }
+    } }
+    told
+}
+
+/// Closed, the right way out, and its normals agree with its triangles.
+fn sound(j: Job) -> bool {
+    let all = bxr.geo.Mesh.new()
+    for s in j.built.sheets { if s.look != NONE { all.append(s.mesh) } }
+    if all.triangle_count() == 0 { dbg("empty"); return false }
+    let bad: u64 = 0
+    for t in 0..all.triangle_count() {
+        let (a, b, c) = (all.indices[t * 3].to_u64(), all.indices[t * 3 + 1].to_u64(), all.indices[t * 3 + 2].to_u64())
+        let f = all.position(b).sub(all.position(a)).cross(all.position(c).sub(all.position(a)))
+        if f.length() < 1.0e-9 { continue }
+        let n = all.normal(a).add(all.normal(b)).add(all.normal(c))
+        if f.dot(n) < 0.0 { bad += 1 }
+    }
+    if bad * 200 > all.triangle_count() { dbg("$bad of ${all.triangle_count()} triangles look the wrong way") ; return false }
+    // A leaf has two sides and nothing between them.
+    if all.volume() < -0.000001 { dbg("inside out"); return false }
+    all.weld_positions(0.00002)
+    if open_edges(all) > 0 { return false }
+    true
+}
+
+test "every shape is closed and looks outwards" {
+    let shapes = [
+        "{\"a\":{\"box\":[1,0.5,2]}}", "{\"a\":{\"box\":[1,0.5,2],\"round\":0}}", "{\"a\":{\"ball\":[1,2,1]}}", "{\"a\":{\"rod\":[0.2,1]}}",
+        "{\"a\":{\"rod\":[0.2,0,1]}}", "{\"a\":{\"ring\":[1,0.1]}}", "{\"a\":{\"coil\":[0.3,0.02,0.5,5]}}",
+        "{\"a\":{\"lathe\":[[0.3,0],[0.4,0.1],[0.1,0.5],[0.12,0.8]],\"smooth\":true}}",
+        "{\"a\":{\"lathe\":[[0.3,0],[0.4,0.1],[0.1,0.5],[0.12,0.8]],\"thick\":0.01}}",
+        "{\"a\":{\"tube\":[[0,0,0,0.1],[0,1,0,0.2],[1,1,0,0.05]]}}", "{\"a\":{\"tube\":[[0,0,0,0.1],[0,1,0,0.2],[1,1,0.5,0.05]],\"flat\":true,\"section\":0.2,\"twist\":90}}",
+        "{\"a\":{\"tube\":[[0,0,0,0.1],[0,1,0],[1,1,0],[1,0,0.2]],\"loop\":true}}",
+        "{\"a\":{\"plate\":[[0,0],[1,0],[1,1],[0,1]],\"deep\":0.1}}", "{\"a\":{\"plate\":[[0,0],[1,0],[1,1],[0,1]],\"deep\":0.1,\"view\":\"side\",\"holes\":[[0.3,0.3,0.1],[0.7,0.6,0.15]]}}",
+        "{\"a\":{\"plate\":[[0,0],[1,0],[1.4,0.5],[1,1],[0,1]],\"deep\":0.1,\"smooth\":true,\"view\":\"top\"}}",
+        "{\"a\":{\"body\":{\"top\":[[-2,0.6],[0,0.9],[2,0.7]],\"low\":[[-2,0.3],[2,0.3]],\"half\":[[-2,0.6],[0,0.9],[2,0.7]]}}}",
+        "{\"a\":{\"body\":{\"top\":[[-2,0.6],[0,0.9],[2,0.7]],\"low\":0.2,\"half\":[[-2,0],[0,0.9],[2,0.7]],\"section\":[[0,0],[0.8,0.05],[1,0.5],[0.7,1],[0,1]],\"ends\":[0,0.2]}}}",
+        "{\"a\":{\"skin\":[[[0,0,0,0.3],[0,1,0,0.2]],[[0,0.5,0,0.1],[0.8,0.6,0,0.05]]]}}",
+        "{\"a\":{\"box\":[1,2,1],\"taper\":0.5}}", "{\"a\":{\"ball\":[1,0.8,1],\"bumps\":[0.1,0.4]}}",
+        "{\"a\":{\"skin\":[[[0,0,0,0.3],[0,1,0,0.2]]],\"both\":[[[0.2,0.5,0,0.1],[0.8,0.6,0,0.05]]]}}",
+        "{\"a\":{\"sheet\":[[[0,0,0],[1,0,0.2]],[[0,1,0.3],[0.5,1.2,0.3],[1,1,0]],[[0,2,0],[1,2,0]]]}}",
+        "{\"a\":{\"leaf\":[0.4,0.1,0.3],\"scatter\":[20,1,1,1,0.5]}}",
+    ]
+    for s in shapes {
+        let j = built(s)
+        for p in j.plan.problems { dbg(p.clone()) }
+        assert j.plan.problems.len() == 0
+        if !sound(j) { dbg(s.clone()); assert false }
+    }
+}
+
+test "cuts leave the surface closed" {
+    let hull = "\"body\":{\"top\":[[-2,0.7],[0,0.9],[2,0.7]],\"low\":0.2,\"half\":[[-2,0.7],[0,0.9],[2,0.7]]}"
+    let cuts = [
+        "{\"circle\":[1.2,0.35,0.35],\"deep\":0.2}", "{\"box\":[0,0.6,0.5,0.2,0.05],\"deep\":0.02}", "{\"line\":[[-1,0.5],[0,0.6],[1,0.5]],\"wide\":0.01}",
+        "{\"path\":[[-0.5,0.4],[0.5,0.4],[0.3,0.7]],\"deep\":-0.02}", "{\"from\":\"top\",\"box\":[0,0,0.6,0.8,0.1],\"deep\":0.3,\"trim\":[0.02,\"chrome\"]}",
+        "{\"circle\":[1.2,0.45,0.3],\"wide\":0.02,\"deep\":0.01}",
+    ]
+    for c in cuts {
+        let j = built("{\"a\":{$hull,\"cut\":$c}}")
+        for p in j.plan.problems { dbg(p.clone()) }
+        assert j.plan.problems.len() == 0
+        if !sound(j) { dbg(c.clone()); assert false }
+    }
+}
+
+test "copies, mirrors and movers" {
+    let j = built("{\"w\":{\"rod\":[0.3,0.2],\"axis\":\"x\",\"at\":[0.8,0.3,1.2],\"mirror\":true,\"copies\":[2,0,0,-2.4],\"moves\":\"spin\"},\"b\":{\"box\":[1,0.4,3],\"at\":[0,0.5,0]}}")
+    assert j.built.stands.len() == 4
+    for s in j.built.stands { dbg(s.name.clone()); dbg(s.pos.x); assert !s.mirrored }
+    assert j.plan.problems.len() == 0
+}
+
+test "a wrong part is left out and told" {
+    let j = built("{\"good\":{\"box\":1},\"bad\":{\"boxx\":1},\"odd\":{\"rod\":[1,1],\"colour\":\"red\"},\"far\":{\"ball\":0.1,\"on\":\"nothing\"}}")
+    for p in j.plan.problems { dbg(p.clone()) }
+    assert j.plan.problems.len() == 3
+    assert j.built.triangles > 12
+}
+
+test "looks are read from words" {
+    for s in ["red car paint", "tinted glass", "dark brown leather", "#aabbcc", "worn green paint", "brushed steel", "warm lamp"] {
+        let ok = try { let _ = look_in_words(s)?; true } catch { Wrong { text } => { dbg(text); false } }
+        assert ok
+    }
+    let bad = try { let _ = look_in_words("frobnium")?; "" } catch { Wrong { text } => text }
+    assert bad.contains("not understood")
+}
+
+test "a colour given apart wins over the words" {
+    let given = std.json.Value.parse("{\"stuff\": \"dark red car paint\", \"color\": \"blue\"}") catch { std.json.Bad { .. } => std.json.Value.Null }
+    let far = try {
+        let made = look_from(given)?
+        assert made.params.x == 1.0
+        made.color.distance(look_in_words("blue")?.color)
+    } catch { Wrong { .. } => 9.0f32 }
+    assert far < 0.0001
+}
+
+test "a part lies on one of its own group first" {
+    let cap = "\"cap\":{\"lathe\":[[0.06,0.6],[0.4,0.62],[0.2,0.9],[0,1]],\"smooth\":true}"
+    let j = built("{\"cap\":{\"box\":0.1,\"at\":[9,0,0]},\"g\":{\"at\":[3,0,0],\"parts\":{$cap,\"spot\":{\"ball\":0.1,\"on\":\"cap\",\"at\":[0.2,0],\"around\":5}}}}")
+    for p in j.plan.problems { dbg(p.clone()) }
+    for i in j.plan.items { dbg(i.label.clone()); if i.laid is .Some(l) { dbg(l.near.clone()) } }
+    assert j.plan.problems.len() == 0
+}
+
+fn stand_of(j: Job, name: str) -> Option<Stand> { for s in j.built.stands { if s.name == name { return .Some(s.clone()) } }; .None }
+
+test "a panel is cut out of a hull, turns at its hinge, and leaves a hole" {
+    let hull = "\"hull\":{\"look\":\"red car paint\",\"body\":{\"top\":[[-2,0.7],[0,0.9],[2,0.7]],\"low\":0.2,\"half\":[[-2,0.7],[0,0.9],[2,0.7]]},\"cut\":[{\"path\":[[-0.5,0.35],[0.5,0.35],[0.5,0.7],[-0.5,0.7]],\"part\":\"door\"},{\"from\":\"top\",\"box\":[0,1.2,0.6,0.6],\"part\":\"lid\"}]}"
+    let j = built("{$hull,\"door\":{\"parts\":{\"handle\":{\"box\":0.05,\"at\":[0.9,0.6,-0.3]}}}}")
+    for p in j.plan.problems { dbg(p.clone()) }
+    assert j.plan.problems.len() == 0
+    let .Some(door) = stand_of(j, "door left") else { assert false; return }
+    let .Some(other) = stand_of(j, "door right") else { assert false; return }
+    assert (door.pos.z - 0.5).abs() < 0.001 && door.pos.x < -0.7
+    assert (door.pos.x + other.pos.x).abs() < 0.001
+    let .Some(lid) = stand_of(j, "lid") else { assert false; return }
+    // The edge nearest the middle of the thing.
+    assert (lid.pos.z - 0.9).abs() < 0.001 && lid.pos.y > 0.6
+}
+
+test "taking a panel off leaves its opening" {
+    let parts = said("{\"hull\":{\"box\":1,\"cut\":{\"box\":[0,0,0.2,0.2],\"part\":\"hatch\"}},\"hatch\":{\"look\":\"steel\"}}")
+    assert panel_names(parts).len() == 1
+    let bare = without_panel(parts, "hatch")
+    assert panel_names(bare).len() == 0
+    assert bare.get_view("hatch") is .None
+    assert part_of(bare, "hull").get_view("box") is .Some(_)
+    assert part_of(bare, "hull").encode().contains("\"hole\":true")
+}
+
+test "a spot is a named place with nothing to see" {
+    let j = built("{\"a\":{\"box\":1},\"seat\":{\"spot\":[0.3,0.4,-0.5]}}")
+    assert j.plan.problems.len() == 0
+    let .Some(s) = stand_of(j, "seat") else { assert false; return }
+    assert s.pos.distance(math.Vec3.new(0.3, 0.4, -0.5)) < 0.0001
+}
+
+test "whole things are right and within the budget" {
+    for name in whole_names() {
+        let .Some(v) = whole_thing(name) else { assert false; return }
+        let j = Job.new(v, [])
+        j.run()
+        for p in j.plan.problems { dbg("$name: $p") }
+        assert j.plan.problems.len() == 0
+        dbg("$name ${j.built.triangles}")
+        assert j.built.triangles <= 80_000
+    }
+}
+
+/// What the Playground looks for when it lets somebody drive one.
+test "the car and the motorcycle can be driven" {
+    let car = Job.new(whole_thing("sports car") ?? std.json.Value.Null, [])
+    car.run()
+    for side in ["left", "right"] { for end in ["front", "back"] {
+        let .Some(s) = stand_of(car, "wheel $end $side") else { assert false; return }
+        assert (s.pos.x < 0.0) == (side == "left") && (s.pos.z > 0.0) == (end == "front")
+    } }
+    for name in ["door left", "door right", "bonnet", "passenger seat"] { assert stand_of(car, name) is .Some(_) }
+    let .Some(seat) = stand_of(car, "seat") else { assert false; return }
+    let .Some(wheel) = stand_of(car, "steering wheel") else { assert false; return }
+    // In front of the driver, its own y along the column.
+    assert (seat.pos.x - wheel.pos.x).abs() < 0.05 && wheel.pos.z > seat.pos.z
+    let y = wheel.rot.mul_vec3(math.Vec3.new(0.0, 1.0, 0.0))
+    assert y.z.abs() > 0.8 && y.x.abs() < 0.01
+    let bike = Job.new(whole_thing("motorcycle") ?? std.json.Value.Null, [])
+    bike.run()
+    for name in ["wheel front", "wheel back", "handlebars", "seat"] { assert stand_of(bike, name) is .Some(_) }
+}
+
+test "a clean finish keeps the rain and loses the wear" {
+    for word in ["polished","new","pristine","clean"] {
+        let v = said("{\"stuff\":\"$word brass\",\"wear\":{\"rust\":1,\"wet\":0.8,\"plates\":1.5}}")
+        let m = look_from(v) catch { Wrong { .. } => { assert false; return } }
+        assert m.params == math.Vec4.new(0.0,0.0,0.0,0.8)
+        assert m.emissive == math.Vec3.new(0.0,1.5,0.0)
+    }
+}
+
+test "a model centred above the floor casts its shadow at floor height" {
+    let j = Job.new(said("{\"parts\":{\"crate\":{\"box\":[1,1,1]}}}"), [])
+    j.ground_y = .Some(-0.5)
+    j.run()
+    for s in j.built.sheets {
+        if s.look == NONE {
+            assert (s.mesh.position(0).y + 0.496).abs() < 0.0001
+            assert s.mesh.uv(420).x < 0.65
+            return
+        }
+    }
+    assert false
+}
+
+test "loose discs land on the slab at the requested offset" {
+    let j=built(r#"{"base":{"box":[3,0.4,3],"at":[3,0.2,0]},"discs":{"rod":[0.025,0.01],"scatter":[40,1,0,1],"at":[3,0.8,0]}}"#)
+    assert j.places[1].len()==40
+    for p in j.places[1] {
+        assert p.t.x>1.9 && p.t.x<4.1
+        assert p.t.y>0.4 && p.t.y<0.409
+    }
+}
+
+test "a creature that walks has limbs by name, each with a mesh of its own" {
+    let w = bxr.World.new()
+    let s = place(mut w, "{\"name\":\"tom\",\"parts\":{\"it\":{\"use\":\"cat\",\"walks\":true}}}", math.Vec3.ZERO)
+    for part in ["leg front left", "leg back right", "shin front right", "shin back left", "tail"] {
+        let .Some(e) = w.find("tom/it/$part") else { dbg(part.clone()); assert false; return }
+        // It hangs where it is described, and has something to show.
+        assert w.pos(e).y > 0.1 && (part == "tail" || (w.pos(e).x < 0.0) == part.ends_with("left"))
+        let shows = false
+        for m in s.made { for x in m.entities { if w.parent_of(x) == .Some(e) { shows = true } } }
+        assert shows
+    }
+    for kind in ["person", "horse", "cat"] {
+        let still = place(mut w, "{\"parts\":{\"it\":{\"use\":\"$kind\"}}}", math.Vec3.ZERO)
+        let goes = place(mut w, "{\"parts\":{\"it\":{\"use\":\"$kind\",\"walks\":true}}}", math.Vec3.ZERO)
+        dbg("$kind ${still.draws} ${still.triangles} ${goes.draws} ${goes.triangles}")
+        assert still.moving.len() == 0 && goes.moving.len() >= 6
+        assert (still.low.y).abs() < 0.03 && still.high.distance(goes.high) < 0.02
+        assert goes.triangles < 52000 && goes.draws < 32
+    }
+}

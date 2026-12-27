@@ -6,8 +6,8 @@ Orchestrated by **Gemini Neon**, built in **10 Waves × 20 parallel OpenCode Go 
 | :--- | :--- | :--- | :--- |
 | **Wave 3** | 001–020 | Core Android XR Performance, Zero-Alloc Hot Paths & Spatial Windowing Pro | Done ✓ (20/20) |
 | **Wave 4** | 021–040 | Next-Gen Cinema, Watch Party Sync, 3D LUTs & Spatial Audio Expansion | Done ✓ (20/20) |
-| **Wave 5** | 041–060 | Ultimate 120Hz Gaming, Cloud Play, Retro CRT & 6DoF Head-Track Sim Suite | In Progress |
-| **Wave 6** | 061–080 | On-Device Whisper STT, Wake-Word, NeuTTS Pro & Agentic OpenAI Workflows | Queued |
+| **Wave 5** | 041–060 | Ultimate 120Hz Gaming, Cloud Play, Retro CRT & 6DoF Head-Track Sim Suite | Done ✓ (20/20) |
+| **Wave 6** | 061–080 | On-Device Whisper STT, Wake-Word, NeuTTS Pro & Agentic OpenAI Workflows | In Progress |
 | **Wave 7** | 081–100 | 6 New Playable Blood 0.0.22 XR Worlds & Engine Optimizers | Queued |
 | **Wave 8** | 101–120 | Pro Productivity, Multi-Monitor Remote Desktop, GitHub & Spatial DevTools | Queued |
 | **Wave 9** | 121–140 | Travel/Airplane Stabilization, Smart Home 6DoF, Multi-Device & Biometrics | Queued |

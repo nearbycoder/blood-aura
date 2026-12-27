@@ -473,7 +473,7 @@ class AcousticRoomSimulatorTest {
         // 1 ms at 44.1 kHz = 44.1 samples => 90% at n=44, 10% at n=45.
         assertClose(0.9f, output[44], 2e-3f)
         assertClose(0.1f, output[45], 2e-3f)
-        assertClose(0.9f, output[44] + output[45], 1e-4f)
+        assertClose(1.0f, output[44] + output[45], 1e-4f)
     }
 
     @Test

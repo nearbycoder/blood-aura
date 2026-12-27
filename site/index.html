@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="./styles/architecture-explorer.css" />
   <link rel="stylesheet" href="./styles/showcase-extras.css" />
   <link rel="stylesheet" href="./styles/labs-hub.css" />
+  <link rel="stylesheet" href="./styles/redesign.css" />
 
   <style>
     /* v1.0.0 flagship showcase + compact nav utility pills */
@@ -144,25 +145,20 @@
         <span class="brand-tag">ANDROID XR</span>
       </a>
       <nav class="nav-links" id="nav-links" aria-label="Primary navigation">
+        <a href="#feature-atlas">Features</a>
         <a href="#playground">Playground</a>
-        <a href="#aura">XREAL Aura</a>
         <a href="#voice">Voice AI</a>
-        <a href="#blood-xr">Blood XR</a>
-        <a href="#open-source">Open Source</a>
         <a href="./arcade.html">9-World Arcade</a>
         <a href="./docs.html">Docs</a>
-        <a href="./remote.html">LAN Remote</a>
       </nav>
       <div class="nav-actions">
         <button type="button" id="cmd-palette-trigger" class="nav-pill" aria-label="Open Command Palette (Cmd+K)">⌘K</button>
-        <button type="button" id="tour-trigger" class="nav-pill">60s Tour</button>
-        <button type="button" id="shortcuts-trigger" class="nav-pill" aria-label="Keyboard &amp; Gesture Shortcuts">?</button>
         <a class="btn btn-ghost btn-sm nav-github" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer" aria-label="Blood Aura on GitHub — MIT licensed">
           <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
           <span>GitHub</span>
           <span class="star-pill">MIT</span>
         </a>
-        <button type="button" class="btn btn-primary btn-sm" data-launch-live>Launch Live Space</button>
+        <button type="button" class="btn btn-primary btn-sm" data-launch-live>Try Live</button>
         <button type="button" class="nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">
           <span></span><span></span>
         </button>
@@ -173,58 +169,80 @@
   <main id="main">
     <!-- ══════════════════════════════ HERO ══════════════════════════════ -->
     <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero-grid container">
+      <div class="hero-showcase container">
         <div class="hero-copy">
-          <p class="hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span> OPEN SOURCE SPATIAL OS <span class="sep">/</span> ANDROID XR <span class="sep">/</span> 100% MIT</p>
-          <h1 id="hero-title">Unlimited Spatial Apps.<br /><span class="grad-text">One Optical Canvas.</span></h1>
-          <p class="hero-sub">The Open-Source Spatial OS for <strong>XREAL Aura.</strong></p>
-          <p class="hero-pitch">Float every Android app around you, drive it all with bare hands, drop into an <strong>IMAX Cinema</strong> or a <strong>120Hz Hyper Gaming</strong> cockpit, and talk to a local <strong>NeuTTS Mini 1</strong> voice-to-voice assistant running on your own <strong>OpenAI Subscription</strong> — powered by <strong>Blood XR</strong> under the glass.</p>
+          <p class="hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span> BLOOD AURA v1.0.0 <span class="sep">·</span> OPEN SOURCE SPATIAL OS <span class="sep">·</span> MIT</p>
+          <h1 id="hero-title">Your entire digital world,<br /><span class="grad-text">floating in thin air.</span></h1>
+          <p class="hero-sub">The free, open-source Spatial OS for <strong>XREAL Aura</strong>.</p>
+          <p class="hero-pitch">Turn any room or flight seat into a <strong>200-inch IMAX Cinema</strong>, a <strong>120Hz Hyper Gaming</strong> cockpit, or a <strong>5-monitor floating desk</strong> — controlled with bare hands and a 47 ms local <strong>NeuTTS Mini 1</strong> voice assistant powered by your own <strong>OpenAI Subscription</strong> and <strong>Blood XR</strong>.</p>
           <div class="hero-ctas">
-            <button type="button" class="btn btn-primary btn-lg" data-launch-live>Launch Live Space <span class="btn-arrow" aria-hidden="true">→</span></button>
-            <a class="btn btn-glass btn-lg" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">
-              <svg class="icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-              Star on GitHub
-            </a>
-            <a class="btn btn-text btn-lg" href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">bloodxr.com <span aria-hidden="true">↗</span></a>
+            <button type="button" class="btn btn-primary btn-lg" data-launch-live>Try Live Simulator <span class="btn-arrow" aria-hidden="true">→</span></button>
+            <a class="btn btn-glass btn-lg" href="#feature-atlas">Explore All 40 Demos</a>
+            <a class="btn btn-text btn-lg" href="./arcade.html">Play 9 XR Worlds <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="hero-utility-row" aria-label="Quick tools">
+            <a class="hero-quick-link" href="./remote.html">📱 Phone LAN Remote</a>
+            <button type="button" id="tour-trigger" class="hero-quick-link">▶ 60s Guided Tour</button>
+            <button type="button" id="shortcuts-trigger" class="hero-quick-link">? Shortcuts &amp; Gestures</button>
+            <a class="hero-quick-link" href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">bloodxr.com ↗</a>
           </div>
           <ul class="spec-badges" aria-label="Hardware-verified telemetry">
             <li><b>70° FOV</b><span>1920×1200 ×2</span></li>
             <li><b>120 Hz</b><span>Micro-OLED</span></li>
             <li><b>47 ms</b><span>Local NeuTTS</span></li>
-            <li><b>24</b><span>Voice Tools</span></li>
+            <li><b>40</b><span>Live Video Demos</span></li>
             <li><b>100%</b><span>Open Source MIT</span></li>
           </ul>
         </div>
 
         <div class="hero-visual">
-          <div class="hero-frame">
-            <div class="hero-frame-bar">
-              <span class="live-label"><i class="live-dot" aria-hidden="true"></i> LIVE SPATIAL MIRROR</span>
-              <span class="hero-frame-meta">70° FOV · X1S REPROJECTION</span>
-            </div>
-            <div class="hero-canvas-wrap" data-stage-root>
-              <canvas id="hero-canvas" aria-label="Live miniature mirror of the Blood Aura spatial simulator">Live 3D mirror of the Blood Aura spatial stage.</canvas>
-              <div class="hero-scan" aria-hidden="true"></div>
-              <span class="hero-corner hero-corner-tl" aria-hidden="true"></span>
-              <span class="hero-corner hero-corner-tr" aria-hidden="true"></span>
-              <span class="hero-corner hero-corner-bl" aria-hidden="true"></span>
-              <span class="hero-corner hero-corner-br" aria-hidden="true"></span>
-            </div>
-            <div class="hero-frame-foot">
-              <span id="hero-status">Mirroring live stage · 3 panels · 90 Hz · dim 2/5</span>
-              <a href="#playground">Open full simulator <span aria-hidden="true">↓</span></a>
+          <div id="demo-reel-mount" aria-label="Blood Aura v1.0.0 16-chapter demo reel">
+            <div class="reel-cinema">
+              <div class="reel-viewport">
+                <video class="reel-video" src="./media/blood-aura-demo-reel.mp4" poster="./media/blood-aura-demo-reel-poster.webp" muted autoplay loop playsinline preload="metadata" aria-label="Blood Aura v1.0.0 flagship interactive demo reel"></video>
+              </div>
             </div>
           </div>
-          <div class="hero-float hero-float-a" aria-hidden="true"><span class="float-dot"></span><b>LIVE</b><span>drag the stage below</span></div>
-          <div class="hero-float hero-float-b" aria-hidden="true"><b>0.0 ms</b><span>everything runs in your browser</span></div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="hero-mirror-strip">
+          <div class="hero-canvas-wrap" data-stage-root>
+            <canvas id="hero-canvas" aria-label="Live miniature mirror of the Blood Aura spatial simulator">Live 3D mirror of the Blood Aura spatial stage.</canvas>
+          </div>
+          <div class="hero-mirror-copy">
+            <div class="hero-mirror-meta">
+              <strong>Live Spatial Stage Mirror — Interactive Right in Your Browser</strong>
+              <span id="hero-status">Mirroring live stage · 3 panels · 90 Hz · dim 2/5</span>
+            </div>
+            <div class="showcase-cta-row">
+              <a class="btn btn-glass btn-sm" href="#playground">Jump to Simulator ↓</a>
+              <a class="btn btn-ghost btn-sm" href="#aura">Hardware Specs</a>
+              <a class="btn btn-ghost btn-sm" href="#blood-xr">Blood XR</a>
+              <a class="btn btn-ghost btn-sm" href="#open-source">Open Source</a>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="signal-strip" aria-hidden="true">
         <div class="signal-track">
-          <span>ANDROID XR</span><i>✦</i><span>XREAL AURA</span><i>✦</i><span>DUAL SONY MICRO-OLED · 1920×1200 ×2</span><i>✦</i><span>70° X PRISM ADDITIVE OPTICS</span><i>✦</i><span>5-LEVEL ELECTROCHROMIC DIMMING</span><i>✦</i><span>X1S CO-PROCESSOR · 3 ms</span><i>✦</i><span>SNAPDRAGON REALITY ELITE · 48 TOPS</span><i>✦</i><span>NEUTTS MINI 1 · 47 ms TTFA</span><i>✦</i><span>OPENAI SUBSCRIPTION · OAUTH PKCE</span><i>✦</i><span>BLOOD XR · &lt;250 KB WASM</span><i>✦</i><span>USB-C DP-IN · 120 Hz</span><i>✦</i><span>BOSE SPATIAL AUDIO</span><i>✦</i><span>100% OPEN SOURCE · MIT</span><i>✦</i>
-          <span>ANDROID XR</span><i>✦</i><span>XREAL AURA</span><i>✦</i><span>DUAL SONY MICRO-OLED · 1920×1200 ×2</span><i>✦</i><span>70° X PRISM ADDITIVE OPTICS</span><i>✦</i><span>5-LEVEL ELECTROCHROMIC DIMMING</span><i>✦</i><span>X1S CO-PROCESSOR · 3 ms</span><i>✦</i><span>SNAPDRAGON REALITY ELITE · 48 TOPS</span><i>✦</i><span>NEUTTS MINI 1 · 47 ms TTFA</span><i>✦</i><span>OPENAI SUBSCRIPTION · OAUTH PKCE</span><i>✦</i><span>BLOOD XR · &lt;250 KB WASM</span><i>✦</i><span>USB-C DP-IN · 120 Hz</span><i>✦</i><span>BOSE SPATIAL AUDIO</span><i>✦</i><span>100% OPEN SOURCE · MIT</span><i>✦</i>
+          <span>ANDROID XR</span><i>✦</i><span>XREAL AURA</span><i>✦</i><span>DUAL SONY MICRO-OLED · 1920×1200 ×2</span><i>✦</i><span>70° X PRISM ADDITIVE OPTICS</span><i>✦</i><span>5-LEVEL ELECTROCHROMIC DIMMING</span><i>✦</i><span>X1S CO-PROCESSOR · 3 ms</span><i>✦</i><span>SNAPDRAGON REALITY ELITE · 48 TOPS</span><i>✦</i><span>NEUTTS MINI 1 · 47 ms TTFA</span><i>✦</i><span>OPENAI SUBSCRIPTION · OAUTH PKCE</span><i>✦</i><span>9 COMPILED BLOOD 0.0.22 WASM WORLDS</span><i>✦</i><span>USB-C DP-IN · 120 Hz</span><i>✦</i><span>BOSE SPATIAL AUDIO</span><i>✦</i><span>100% OPEN SOURCE · MIT</span><i>✦</i>
+          <span>ANDROID XR</span><i>✦</i><span>XREAL AURA</span><i>✦</i><span>DUAL SONY MICRO-OLED · 1920×1200 ×2</span><i>✦</i><span>70° X PRISM ADDITIVE OPTICS</span><i>✦</i><span>5-LEVEL ELECTROCHROMIC DIMMING</span><i>✦</i><span>X1S CO-PROCESSOR · 3 ms</span><i>✦</i><span>SNAPDRAGON REALITY ELITE · 48 TOPS</span><i>✦</i><span>NEUTTS MINI 1 · 47 ms TTFA</span><i>✦</i><span>OPENAI SUBSCRIPTION · OAUTH PKCE</span><i>✦</i><span>9 COMPILED BLOOD 0.0.22 WASM WORLDS</span><i>✦</i><span>USB-C DP-IN · 120 Hz</span><i>✦</i><span>BOSE SPATIAL AUDIO</span><i>✦</i><span>100% OPEN SOURCE · MIT</span><i>✦</i>
         </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════ COMPLETE FEATURE ATLAS & 40-VIDEO SHOWCASE ══════════════════════════════ -->
+    <section class="section feature-atlas-section" id="feature-atlas" aria-labelledby="feature-atlas-title">
+      <div class="container">
+        <header class="section-head" data-reveal>
+          <span class="kicker"><i></i> Everything Inside Blood Aura v1.0.0</span>
+          <h2 id="feature-atlas-title">Built for movies, gaming, deep work — <span class="grad-text">and everyday life.</span></h2>
+          <p class="lede">No hidden roadmap slides. Every single feature below is already built, tested across 9,500+ automated checks, and captured live in 40 interactive video demos you can hover to preview or watch in full HD.</p>
+        </header>
+        <div id="feature-atlas-mount" aria-live="polite"></div>
       </div>
     </section>
 

@@ -107,17 +107,17 @@ test('index.html declares a complete, crawlable document head', () => {
   }
 });
 
-test('navigation has sticky brand, five section anchors, live GitHub CTA and Launch Live Space button', () => {
+test('navigation has sticky brand, five primary links, live GitHub CTA and Try Live button', () => {
   assert.match(html, /<header class="site-nav" id="site-nav">/);
   assert.match(html, /id="nav-toggle"[^>]*aria-controls="nav-links"/);
   assert.match(html, /<nav class="nav-links" id="nav-links"/);
   const navLinks = /<nav class="nav-links" id="nav-links"[\s\S]*?<\/nav>/.exec(html)[0];
   for (const [label, href] of [
+    ['Features', '#feature-atlas'],
     ['Playground', '#playground'],
-    ['XREAL Aura', '#aura'],
     ['Voice AI', '#voice'],
-    ['Blood XR', '#blood-xr'],
-    ['Open Source', '#open-source'],
+    ['9-World Arcade', './arcade.html'],
+    ['Docs', './docs.html'],
   ]) {
     assert.ok(navLinks.includes(`href="${href}"`), `nav link ${label}`);
   }
@@ -128,15 +128,15 @@ test('navigation has sticky brand, five section anchors, live GitHub CTA and Lau
   assert.ok(navBlock.includes('aria-label="Toggle navigation menu"'));
 });
 
-test('hero delivers headline, positioning, pitch and all five telemetry badges', () => {
+test('hero delivers flagship headline, positioning, pitch, demo reel and all five telemetry badges', () => {
   const hero = /<section class="hero" id="top"[\s\S]*?<\/section>/.exec(html)[0];
-  assert.ok(hero.includes('Unlimited Spatial Apps.'));
-  assert.ok(hero.includes('One Optical Canvas.'));
-  assert.ok(hero.includes('The Open-Source Spatial OS for <strong>XREAL Aura.</strong>'));
+  assert.ok(hero.includes('Your entire digital world,'));
+  assert.ok(hero.includes('floating in thin air.'));
+  assert.ok(hero.includes('Spatial OS for <strong>XREAL Aura</strong>'));
   for (const phrase of [
-    'Float every Android app around you',
-    'IMAX Cinema',
+    '200-inch IMAX Cinema',
     '120Hz Hyper Gaming',
+    '5-monitor floating desk',
     'NeuTTS Mini 1',
     'OpenAI Subscription',
     'Blood XR',
@@ -144,9 +144,11 @@ test('hero delivers headline, positioning, pitch and all five telemetry badges',
     assert.ok(hero.includes(phrase), `hero pitch mentions ${phrase}`);
   }
   const badges = /<ul class="spec-badges"[\s\S]*?<\/ul>/.exec(hero)[0];
-  for (const badge of ['70° FOV', '1920×1200 ×2', '120 Hz', 'Micro-OLED', '47 ms', 'Local NeuTTS', '24', 'Voice Tools', '100%', 'Open Source MIT']) {
+  for (const badge of ['70° FOV', '1920×1200 ×2', '120 Hz', 'Micro-OLED', '47 ms', 'Local NeuTTS', '40', 'Live Video Demos', '100%', 'Open Source MIT']) {
     assert.ok(badges.includes(badge), `hero badge: ${badge}`);
   }
+  assert.ok(hero.includes('id="demo-reel-mount"'), 'hero mounts the 16-chapter demo reel cinema');
+  assert.ok(hero.includes('./media/blood-aura-demo-reel.mp4'), 'hero embeds the master demo reel MP4');
   assert.ok(hero.includes('id="hero-canvas"'), 'hero contains live spatial canvas mirror');
   assert.ok(hero.includes('id="hero-status"'));
   assert.ok(hero.includes('href="./assets/icon.svg"') === false, 'icon referenced in nav/footer, not duplicated in hero');

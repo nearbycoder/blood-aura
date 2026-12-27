@@ -6,22 +6,23 @@
 :root {
   color-scheme: dark;
 
-  --font-display: "Syne", "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-grotesk: "Space Grotesk", "Syne", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display-alt: "Syne", "Space Grotesk", system-ui, sans-serif;
+  --font-grotesk: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Optical void surfaces */
   --void: #05050a;
-  --void-2: #080811;
-  --void-3: #0d0e19;
-  --panel: #0a0b14;
-  --ink: #f8f6fb;
-  --ink-2: #dcd8e6;
-  --muted: #a39fb0;
-  --dim: #757182;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.17);
+  --void-2: #080a12;
+  --void-3: #0e111d;
+  --panel: #0b0e18;
+  --ink: #f8fafc;
+  --ink-2: #cbd5e1;
+  --muted: #94a3b8;
+  --dim: #64748b;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
 
   /* Hardware palette */
   --crimson: #ff2e58;

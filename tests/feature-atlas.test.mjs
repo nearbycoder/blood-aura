@@ -1,0 +1,80 @@
+// Blood Aura v1.0.0 — 40-Clip Demo Reel & Feature Atlas verification suite.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  AUDIENCE_STORIES,
+  FEATURE_PILLARS,
+  filterDemoClips,
+  mountDemoReelCinema,
+  mountFeatureAtlas,
+} from '../site/js/feature-atlas.js';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const MEDIA_DIR = join(ROOT, 'site/media');
+const MANIFEST_PATH = join(MEDIA_DIR, 'demo-manifest.json');
+
+test('demo-manifest.json declares all 40 captured demo clips and 16-chapter master reel', () => {
+  assert.ok(existsSync(MANIFEST_PATH), 'site/media/demo-manifest.json exists');
+  const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
+  assert.equal(manifest.clipCount, 40, 'manifest includes all 40 captured clips');
+  assert.equal(manifest.clips.length, 40);
+  assert.equal(manifest.masterReel.chapters.length, 16, 'master reel includes 16 chapters');
+  assert.ok(manifest.masterReel.durationSec >= 30, 'master reel is at least 30s');
+
+  const reelMp4 = join(ROOT, 'site', manifest.masterReel.videoUrl.replace(/^\.\//, ''));
+  const reelPoster = join(ROOT, 'site', manifest.masterReel.posterUrl.replace(/^\.\//, ''));
+  assert.ok(existsSync(reelMp4) && statSync(reelMp4).size > 500_000, 'master reel MP4 exists and is populated');
+  assert.ok(existsSync(reelPoster) && statSync(reelPoster).size > 5_000, 'master reel WebP poster exists');
+
+  for (const clip of manifest.clips) {
+    const mp4 = join(ROOT, 'site', clip.clipUrl.replace(/^\.\//, ''));
+    const poster = join(ROOT, 'site', clip.posterUrl.replace(/^\.\//, ''));
+    assert.ok(existsSync(mp4) && statSync(mp4).size > 10_000, `clip MP4 exists: ${clip.id}`);
+    assert.ok(existsSync(poster) && statSync(poster).size > 2_000, `clip WebP poster exists: ${clip.id}`);
+  }
+});
+
+test('AUDIENCE_STORIES and FEATURE_PILLARS cover all pillars cleanly', () => {
+  assert.equal(AUDIENCE_STORIES.length, 4);
+  assert.equal(FEATURE_PILLARS.length, 8);
+  const totalFeatureChips = FEATURE_PILLARS.reduce((sum, p) => sum + p.features.length, 0);
+  assert.ok(totalFeatureChips >= 64, '8 pillars list at least 64 concrete features');
+});
+
+test('filterDemoClips filters by category and search query', () => {
+  const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
+  assert.equal(filterDemoClips(manifest.clips, { category: 'All', query: '' }).length, 40);
+  const wasmClips = filterDemoClips(manifest.clips, { category: 'Blood XR Worlds' });
+  assert.ok(wasmClips.length >= 9, 'at least 9 Blood XR Worlds clips');
+  const solar = filterDemoClips(manifest.clips, { query: 'solar' });
+  assert.ok(solar.some((c) => c.id === '16-wasm-aura-solar'));
+  assert.equal(filterDemoClips(manifest.clips, { query: 'zz-nonexistent-xyz' }).length, 0);
+});
+
+test('mountDemoReelCinema and mountFeatureAtlas render and tear down cleanly', () => {
+  const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
+  const makeHost = () => ({
+    innerHTML: '',
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
+  const reelHost = makeHost();
+  const reelCtrl = mountDemoReelCinema(reelHost, { manifest });
+  assert.ok(reelHost.innerHTML.includes('blood-aura-demo-reel.mp4'));
+  assert.equal(reelCtrl.getChapters().length, 16);
+  reelCtrl.destroy();
+  assert.equal(reelHost.innerHTML, '');
+
+  const atlasHost = makeHost();
+  const atlasCtrl = mountFeatureAtlas(atlasHost, { clips: manifest.clips });
+  assert.ok(atlasHost.innerHTML.includes('Movie &amp; Sports Lovers'));
+  assert.ok(atlasHost.innerHTML.includes('9 Real Compiled Blood 0.0.22 WASM Worlds'));
+  assert.equal(atlasCtrl.getClips().length, 40);
+  atlasCtrl.destroy();
+  assert.equal(atlasHost.innerHTML, '');
+});

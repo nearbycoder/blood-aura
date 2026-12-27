@@ -762,7 +762,33 @@ function boot() {
     });
   });
 
-  // 6. Offline-first PWA Service Worker (HTTPS / localhost only).
+  // 6. Flagship Demo Reel Cinema & Complete 40-Video Feature Atlas.
+  const reelMount = document.querySelector('#demo-reel-mount');
+  const atlasMount = document.querySelector('#feature-atlas-mount');
+  if (reelMount || atlasMount) {
+    import('./feature-atlas.js')
+      .then(({ mountDemoReelCinema, mountFeatureAtlas }) => {
+        if (reelMount && typeof mountDemoReelCinema === 'function') {
+          try {
+            mountedLabs.demoReel = mountDemoReelCinema(reelMount);
+          } catch (err) {
+            console.warn('[Blood Aura] failed to mount demoReel', err);
+          }
+        }
+        if (atlasMount && typeof mountFeatureAtlas === 'function') {
+          try {
+            mountedLabs.featureAtlas = mountFeatureAtlas(atlasMount);
+          } catch (err) {
+            console.warn('[Blood Aura] failed to mount featureAtlas', err);
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('[Blood Aura] failed to load feature-atlas.js', err);
+      });
+  }
+
+  // 7. Offline-first PWA Service Worker (HTTPS / localhost only).
   try {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

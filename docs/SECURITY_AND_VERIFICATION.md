@@ -466,7 +466,7 @@ Blood XR worlds are compiled Blood 0.0.22 modules speaking **`bxr.abi` v1**. The
 
 ## 4. R8 / ProGuard Release Hardening
 
-All seven Android modules ship an R8/ProGuard rule file: the app rule file (`android/app/proguard-rules.pro`) plus one `consumer-rules.pro` in each of the six library modules. Total = **7 files**:
+All eight Android modules ship an R8/ProGuard rule file: the app rule file (`android/app/proguard-rules.pro`) plus one `consumer-rules.pro` in each of the seven library modules. Total = **7 files**:
 
 1. `android/app/proguard-rules.pro`
 2. `android/core-xr/consumer-rules.pro`
@@ -475,12 +475,14 @@ All seven Android modules ship an R8/ProGuard rule file: the app rule file (`and
 5. `android/feature-workspace/consumer-rules.pro`
 6. `android/native-bloodxr/consumer-rules.pro`
 7. `android/native-neutts/consumer-rules.pro`
+8. `android/core-ui/consumer-rules.pro`
 
 ### 4.1 Per-File Rule Summary
 
 | File | Key rules / preserved surfaces |
 | :--- | :--- |
 | `android/app/proguard-rules.pro` | Crash/readability attributes (`SourceFile`, `LineNumberTable`), `-renamesourcefileattribute SourceFile`; annotation/InnerClasses/EnclosingMethod/Signature; keeps `MainActivity`, `BloodAuraApplication`, and `com.bloodaura.app.**` extending `android.app.Activity`, `android.app.Service`, `android.content.BroadcastReceiver`, `android.content.ContentProvider`, `android.app.Application`, `android.app.backup.BackupAgent`; keeps kotlinx.serialization annotations/`Serializable`/`Serializer`/`KSerializer`, `kotlinx.serialization.json.**` Companion/serializer, `com.bloodaura.**` Companion/`KSerializer`, `com.bloodaura.**$$serializer`; keeps Charge/XR entrypoints `androidx.xr.**`, `com.google.android.xr.**`, `com.android.extensions.xr.**`, `org.khronos.openxr.**` + `native <methods>`; `-keepclasseswithmembernames class com.bloodaura.** { native <methods>; }`; strips verbose release logs with `-assumenosideeffects class android.util.Log { public static int v(...); public static int d(...); }`; `-dontwarn` Conscrypt/BouncyCastle/OpenJSSE |
+| `android/core-ui/consumer-rules.pro` | Annotation attributes only; the design system is reached through ordinary calls and needs no keeps. |
 | `android/core-xr/consumer-rules.pro` | Attributes (`*Annotation*`, `Signature`, `InnerClasses`, `EnclosingMethod`); kotlinx.serialization Json Companion/serializer; `-keep @kotlinx.serialization.Serializable class com.bloodaura.core.** { *; }`; `com.bloodaura.core.**$$serializer`; Companion/serializer members; enum `values()`/`valueOf(String)`/`getEntries()`; `@SerialName` annotations/fields; `-keep class com.bloodaura.core.protocol.** { *; }` (sealed `AuraCommand` hierarchy, modes, workspace state, codec) |
 | `android/feature-openai/consumer-rules.pro` | Attributes incl. `Exceptions`; kotlinx.serialization runtime keep + Json factories; `-keep @kotlinx.serialization.Serializable class com.bloodaura.openai.** { *; }`; generated `$$serializer`; Companion/`INSTANCE`/serializer + custom serializers; enum names; `-dontwarn` okhttp3/okio/javax.annotation/Conscrypt/BouncyCastle/OpenJSSE |
 | `android/feature-voice/consumer-rules.pro` | Keeps `com.bloodaura.voice.VoiceToVoiceOrchestrator { public *; }`; attributes incl. `Exceptions`; kotlinx.serialization runtime + Json factories; `-keep @kotlinx.serialization.Serializable class com.bloodaura.voice.** { *; }`; generated `$$serializer`; Companion/`INSTANCE`/serializer; enum names; `-dontwarn` okhttp3/okio/javax.annotation/Conscrypt/BouncyCastle/OpenJSSE |
@@ -491,8 +493,8 @@ All seven Android modules ship an R8/ProGuard rule file: the app rule file (`and
 ### 4.2 Build Wiring and Current Activation State
 
 - `android/app/build.gradle.kts` release build type declares `proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")`.
-- All six library modules declare `consumerProguardFiles("consumer-rules.pro")` in `android { defaultConfig { ... } }`:
-  `core-xr`, `feature-workspace`, `feature-openai`, `feature-voice`, `native-neutts`, `native-bloodxr`.
+- All seven library modules declare `consumerProguardFiles("consumer-rules.pro")` in `android { defaultConfig { ... } }`:
+  `core-ui`, `core-xr`, `feature-workspace`, `feature-openai`, `feature-voice`, `native-neutts`, `native-bloodxr`.
 - **Current flag note:** in `android/app/build.gradle.kts`, both `debug` and `release` currently set `isMinifyEnabled = false` (release still wires the optimizer defaults + `proguard-rules.pro`). Flipping release `isMinifyEnabled` to `true` activates the audited R8 rule set without further rule changes; the rule files and wiring are already enforced by the gate below.
 
 ### 4.3 Static Verification Gate
@@ -506,7 +508,7 @@ All seven Android modules ship an R8/ProGuard rule file: the app rule file (`and
 5. `app/proguard-rules.pro` keeps manifest components (`MainActivity`, `BloodAuraApplication`, `Activity`/`Service`/`BroadcastReceiver`/`ContentProvider` subclasses).
 6. `app/proguard-rules.pro` contains an `-assumenosideeffects class android.util.Log { ... }` block stripping `Log.v` and `Log.d` and has no `-dontoptimize`.
 7. `app/proguard-rules.pro` keeps crash attributes (`SourceFile`, `LineNumberTable`), serialization (`Serializable`/`Serializer`/`KSerializer`, `$$serializer`, `KSerializer serializer(...)`), XR (`androidx.xr.**`, `org.khronos.openxr.**`, `com.android.extensions.xr.**`) and JNI (`-keepclasseswithmembernames class com.bloodaura.** { native <methods>; }`).
-8. All six library modules declare `consumerProguardFiles("consumer-rules.pro")` in their `build.gradle.kts`.
+8. All seven library modules declare `consumerProguardFiles("consumer-rules.pro")` in their `build.gradle.kts`.
 
 Run: `node --test tests/proguard-rules.test.mjs` (also included in `npm test`).
 
@@ -514,7 +516,7 @@ Run: `node --test tests/proguard-rules.test.mjs` (also included in `npm test`).
 
 ## 5. Continuous Verification Matrix & Quality Gates
 
-### 5.1 Kotlin JUnit 4 Suites Across 7 Modules
+### 5.1 Kotlin JUnit 4 Suites Across 8 Modules
 
 Run all Android unit tests + build debug APK (matches CI):
 
@@ -538,14 +540,15 @@ gradle :native-neutts:testDebugUnitTest
 
 | Module | Test `.kt` files | `@Test` cases | Wave 11 hardening/fuzz/stress files (cases) |
 | :--- | ---: | ---: | :--- |
-| `:app` | 1 | 5 | — |
-| `:core-xr` | 35 | 2,000 | 3 files / 28 cases: `CoreXrAudioDspStressTest.kt` (10), `CoreXrCryptoSecurityAuditTest.kt` (13), `CoreXrProtocolFuzzTest.kt` (5) |
-| `:feature-openai` | 12 | 418 | 1 file / 22 cases: `OpenAiSecurityResilienceAuditTest.kt` (22) |
-| `:feature-voice` | 16 | 741 | 2 files / 19 cases: `VoiceInterpreterLatencyStressTest.kt` (9), `VoicePipelineFuzzTest.kt` (10) |
-| `:feature-workspace` | 65 | 3,363 | 3 files / 26 cases: `WorkspaceGamingMediaStressTest.kt` (6), `WorkspaceParsersFuzzTest.kt` (7), `WorkspaceConcurrencyStressTest.kt` (13) |
-| `:native-bloodxr` | 13 | 717 | 1 file / 14 cases: `BloodXrRuntimeHardeningTest.kt` (14) |
-| `:native-neutts` | 6 | 332 | 1 file / 13 cases: `NeuTtsPipelineHardeningTest.kt` (13) |
-| **Total** | **148** | **7,576** | **11 files / 122 hardening cases** |
+| `:app` | 8 | 66 | — |
+| `:core-ui` | 1 | 8 | — |
+| `:core-xr` | 55 | 2,648 | 3 files / 28 cases: `CoreXrAudioDspStressTest.kt` (10), `CoreXrCryptoSecurityAuditTest.kt` (13), `CoreXrProtocolFuzzTest.kt` (5) |
+| `:feature-openai` | 15 | 484 | 1 file / 22 cases: `OpenAiSecurityResilienceAuditTest.kt` (22) |
+| `:feature-voice` | 21 | 887 | 2 files / 19 cases: `VoiceInterpreterLatencyStressTest.kt` (9), `VoicePipelineFuzzTest.kt` (10) |
+| `:feature-workspace` | 93 | 4,472 | 3 files / 26 cases: `WorkspaceGamingMediaStressTest.kt` (6), `WorkspaceParsersFuzzTest.kt` (7), `WorkspaceConcurrencyStressTest.kt` (13) |
+| `:native-bloodxr` | 15 | 757 | 1 file / 14 cases: `BloodXrRuntimeHardeningTest.kt` (14) |
+| `:native-neutts` | 8 | 385 | 1 file / 13 cases: `NeuTtsPipelineHardeningTest.kt` (13) |
+| **Total** | **216** | **9,707** | **11 files / 122 hardening cases** |
 
 **Hardening/fuzz/stress suites — exact test coverage**
 
@@ -727,11 +730,11 @@ cd android && gradle testDebugUnitTest assembleDebug --no-daemon
 
 - [ ] `node tools/security-audit-cli.mjs` reports `100/100 · Grade A+ · PASS · 16/16 checks passed` and all 9 `site/xr/*.wasm` headers + SHA-256 checksums match `site/assets/site-stats.json`.
 - [ ] `node --test tests/security-static-audit.test.mjs` (6 cases) and `node --test tests/security-audit-cli.test.mjs` (4 cases) pass; zero secrets, zero dynamic code execution in `site/js`, zero stray `.class`/`.jar`, zero npm runtime deps, MIT license, byte-identical protocol mirror, AndroidManifest has no `usesCleartextTraffic="true"`.
-- [ ] `node --test tests/proguard-rules.test.mjs` (8 cases) passes; all 7 `.pro` files exist with valid directives, JNI native methods and kotlinx.serialization preserved, `Log.v`/`Log.d` stripped in app release rules, and all six library modules declare `consumerProguardFiles("consumer-rules.pro")`.
+- [ ] `node --test tests/proguard-rules.test.mjs` (8 cases) passes; all 8 `.pro` files exist with valid directives, JNI native methods and kotlinx.serialization preserved, `Log.v`/`Log.d` stripped in app release rules, and all six library modules declare `consumerProguardFiles("consumer-rules.pro")`.
 - [ ] `node --test tests/cpp-headers-audit.test.mjs` passes with `g++` on `PATH` and prints `ALL_6_CPP20_HEADERS_PASS` (6 headers, `-std=c++20 -Wall -Wextra -Werror -Wpedantic -O2`).
 - [ ] `node tools/bench-all-xr.mjs` passes all 9 WASM binaries: p99 ≤ 50% of refresh budget, mean ≤ budget, zero page growth.
 - [ ] `node --test tests/wasm-soak-stress.test.mjs` passes all 3 cases (9-world simultaneous interleaved frames, chaos resilience, 3-cycle cold reload/dispose) with zero traps, finite transforms, zero growth, suite < 5000 ms.
 - [ ] `node tools/verify-site.mjs` reports 62 checks passed; `node tools/lighthouse-budget.mjs --strict` reports 100/100 across 18 checks (6 performance / 8 accessibility / 4 best practices, budgets within 45 KB HTML, 25 KB CSS, 45 KB JS, 800 KB total WASM / 9 binaries, 0 render-blocking external scripts).
-- [ ] `cd android && gradle testDebugUnitTest assembleDebug --no-daemon` passes all 7 modules (148 test files / 7,576 JUnit 4 cases including 11 hardening/fuzz/stress files / 122 cases) and produces `app/build/outputs/apk/debug/app-debug.apk`.
+- [ ] `cd android && gradle testDebugUnitTest assembleDebug --no-daemon` passes all 8 modules (216 test files / 9,707 JUnit 4 cases including 11 hardening/fuzz/stress files / 122 cases) and produces `app/build/outputs/apk/debug/app-debug.apk`.
 - [ ] CI workflows (`.github/workflows/android-ci.yml`, `.github/workflows/pages.yml`) are green with `npm run test:ci && node tools/verify-site.mjs`; Pages deployment publishes `site/` to GitHub Pages.
 - [ ] Release note: R8/ProGuard rule files are audited and wired; release minification activates by setting `isMinifyEnabled = true` in `android/app/build.gradle.kts` when release signing/pipeline is ready.

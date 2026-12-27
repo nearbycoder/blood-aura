@@ -84,7 +84,7 @@ Existing cinema/audio foundations remain in force: `SpatialCinemaEngine`, `Curve
 | `CurvedScreenCalculator` | `.../cinema/CurvedScreenCalculator.kt` | Virtual diagonal ↔ physical meters, cylindrical mesh, FOV fit, stereo convergence offset, subtitle placement. |
 | `CinemaModels` | `.../cinema/CinemaModels.kt` | Serializable `CinemaSessionState`, `CinemaScreenGeometry`, `Stereo3DLayout` (`NONE`, `SIDE_BY_SIDE`, `OVER_UNDER`), `CinemaAspectRatio` (`16:9`, `21:9`, `2.39:1`, `1.43:1`, `STEREO_3D_SBS` 32:9, `STEREO_3D_OU` 8:9), `TheaterEnvironment`, `CinemaSourcePreset`, `SpatialSpeakerChannel`. |
 | `SpatialLayoutEngine` | `.../SpatialLayoutEngine.kt` | `cinema_hero` (hero at azimuth 0°, elevation −2°, radius ≥ 2.6 m; aux panels at −13.5°, yaw ±38°, width ≤ 45% hero, curvature ≤ 20°), `gaming_cockpit`. |
-| `CinemaTheaterOverlay` | `.../ui/CinemaTheaterOverlay.kt` | Floating deck: curvature slider, dimming 0–5 + AUTO, ambient glow, subtitles, transport, Bose EQ pills. |
+| Watch mode bar | `.../ui/ModeBars.kt` | Playback, screen curve, subtitles and room glow. Volume, sound profile and lens tint are in `SettingsSheet.kt`. |
 | `SpatialAudioRouter` / `MultiWindowAudioMixer` | `android/core-xr/.../hardware/SpatialAudioRouter.kt`, `.../audio/MultiWindowAudioMixer.kt` | Global volume/EQ/spatial anchors; per-window gain, distance law, gaze bias (+3 dB focused / −4 dB peripheral), voice ducking (−14 dB, 60/320 ms), constant-power pan. |
 | Blood XR Cinema stage | `xr-engine/cinema/` | Standalone Blood 0.0.22 stage (`90 Hz`, 9-panel curved screen, 4 environments, hand sliders, `cinema_command`/`cinema_state`). Build: `node tools/build-cinema.mjs`; tested by `tests/aura-cinema.test.mjs`. |
 

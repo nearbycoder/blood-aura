@@ -619,8 +619,8 @@ private fun findWorld(text: String): WorldAlias? {
 
 private val VOICE_ALIASES: List<Pair<String, String>> = buildList {
     for (voice in NeuVoiceCatalog.BUILT_IN) add(voice.id to voice.id)
-    add("tomás" to "tomas")
-    add("tomas" to "tomas")
+    add("lucía" to "lucia")
+    add("chloé" to "chloe")
 }.distinct().sortedByDescending { it.first.length }
 
 private fun findVoiceId(text: String): String? {

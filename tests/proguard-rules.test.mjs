@@ -9,6 +9,7 @@ const repoRoot = path.resolve(__dirname, '..');
 const androidRoot = path.join(repoRoot, 'android');
 
 const LIBRARY_MODULES = [
+  'core-ui',
   'core-xr',
   'feature-workspace',
   'feature-openai',
@@ -119,9 +120,9 @@ const relProFiles = allProFiles
   .map((full) => path.relative(androidRoot, full))
   .sort();
 
-test('all 7 ProGuard/R8 files exist and are non-empty', () => {
+test('all 8 ProGuard/R8 files exist and are non-empty', () => {
   assert.deepEqual(relProFiles, EXPECTED_PRO_FILES);
-  assert.equal(relProFiles.length, 7);
+  assert.equal(relProFiles.length, 8);
   for (const rel of relProFiles) {
     readPro(rel);
   }

@@ -29,6 +29,10 @@ interface AuraCommandBus {
      * Must be safe to call from any coroutine dispatcher.
      */
     suspend fun dispatch(command: AuraCommand): AuraCommandResult
+
+    /** Parks a window out of view without closing it. Not part of the voice protocol. */
+    suspend fun minimizeWindow(windowId: String): AuraCommandResult =
+        AuraCommandResult(false, "Parking windows is not supported here")
 }
 
 /** In-memory [AuraCommandBus] useful for previews and JVM tests. */

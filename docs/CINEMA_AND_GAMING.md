@@ -65,19 +65,16 @@ pin_window windowId="win-…" anchorMode="world_6dof"
 
 > **Tip:** When the hero is focused, `arrange_workspace(cinema_hero)` re-centers it in the same step, so you can use a single voice sentence: “Arrange Cinema Hero at 42 degrees.”
 
-## 2. Theater Controls (`CinemaTheaterOverlay`)
+## 2. Theater Controls
 
-The floating cinema control deck overlays the bottom of the theater and exposes:
+In Watch mode a control bar sits under the screen, and it scrolls sideways when the view is narrow. Volume, the sound profile and lens tint are in **Settings**, and also on the quick wheel.
 
 | Control | Effect | Command |
 | :--- | :--- | :--- |
-| **Curvature slider** (`0°–60°`) | Re-solves the hero arc live; the screen bends around your eyes | `arrange_workspace(layout="cinema_hero", curvatureDeg=…)` |
-| **Electrochromic dots 0–5** | Manual lens tint; exits auto mode | `set_electrochromic_dimming(level=0..5)` |
-| **AUTO** | Ambient-lux-driven auto tint | `set_electrochromic_dimming(auto=true)` |
-| **AMBIENT GLOW** | Reactive ambient light washing behind the hero screen | `media_control(action="toggle_ambient_glow")` |
-| **SUBTITLES** | Spatial subtitles on/off (default **on**) | `media_control(action="toggle_subtitles")` |
-| **Transport** | Previous · −10 s · Play/Pause · +10 s · Next; live clock and queue item | `media_control(action="previous" \| "seek_back" \| "toggle" \| "seek_forward" \| "next", seconds=10)` |
-| **BOSE EQ pills** | Switch between the four spatial presets | `audio_control(eqPreset="bose_spatial" \| "cinema_bass" \| "gaming_footsteps" \| "voice_clarity")` |
+| **Previous, back 10 s, play/pause, forward 10 s, next** | Playback, with a running clock | `media_control(action="previous" \| "seek_back" \| "toggle" \| "seek_forward" \| "next", seconds=10)` |
+| **Screen curve** (`0°–60°`) | Bends the screen around you | `arrange_workspace(layout="cinema_hero", curvatureDeg=…)` |
+| **Subtitles** | On by default | `media_control(action="toggle_subtitles")` |
+| **Room glow** | Spreads the picture's light around the screen | `media_control(action="toggle_ambient_glow")` |
 
 `media_control` details from the dispatcher:
 
@@ -267,13 +264,7 @@ Jellyfin is self-hosted and works best as a web panel or the official Android ap
 4. Bose EQ **`gaming_footsteps`**.
 5. `gaming.lowLatencyMode = true` (X1S low-latency path armed) and keeps `dpInEnabled` as configured.
 
-The **Gaming Cockpit HUD** (`GamingCockpitHud.kt`) is a compact floating panel showing:
-
-- **120Hz LOCK** pill (tap to pin 120 Hz if the mode was changed manually).
-- Telemetry: `FPS` (live), `X1S 3ms` motion-to-photon pill, `DIM 4/5`.
-- **USB-C DP-IN** toggle with `LIVE <latency>ms` / `NO SIGNAL` pill and detected source name.
-- Toggles: **LOW-LATENCY X1S**, **FPS OVERLAY** (`fpsOverlay`, default `true`), **CROSSHAIR** (`crosshairHud`, default `false`).
-- Gamepad status pill (`BT 5.3`, shows connected controller name) and current EQ preset pill.
+In Play mode a bar under the game has four switches, **Low latency**, **USB-C input**, **Crosshair** and **Frame rate**, plus the name of the connected controller. The crosshair is drawn over the game window. Frame rate is measured from real frames and reads “Measuring” until there is something to report.
 
 ### Gaming profile command
 

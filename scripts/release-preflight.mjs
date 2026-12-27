@@ -39,7 +39,7 @@ const BENCH_FRAMES = 30;
 const MIN_WASM_WORLDS = 12;
 const EXPECTED_COMMANDS = 24;
 const EXPECTED_MODES = 5;
-const EXPECTED_ANDROID_MODULES = 7;
+const EXPECTED_ANDROID_MODULES = 8;
 const RELEASE_VERSION = '1.1.0';
 
 const formatMs = (ms) => `${ms.toFixed(0)}ms`;
@@ -274,7 +274,7 @@ Gates:
   Site Verification            tools/verify-site.mjs
   Lighthouse Budget Gate       tools/lighthouse-budget.mjs (score >= 95)
   Security & Supply-Chain      tools/security-audit-cli.mjs (Grade A+ / ok)
-  Repo Manifest Freshness      >= 12 WASM worlds · 24 commands · 5 modes · 7 Android modules
+  Repo Manifest Freshness      >= 12 WASM worlds · 24 commands · 5 modes · 8 Android modules
   Bundle Size Budget Gate      tools/bundle-size-analyzer.mjs (gzip budgets)
   Performance Regression Gate  tools/perf-regression-gate.mjs (p99 SLA + zero page growth, skipped with --fast)
   All-12-WASM Benchmark Gate   tools/bench-all-xr.mjs (frames=30, skipped with --fast)

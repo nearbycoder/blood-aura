@@ -507,6 +507,7 @@ class AuraCommandDispatcher(
         }
         if (existing != null) {
             val focused = windowManager.focusWindow(existing.id, now) ?: existing
+            windowManager.setImmersive(existing.id, immersive)
             windowManager.setActiveWorldId(worldId)
             platform.launchBloodXrWorld(worldId, immersive, focused.id)
             val draft = _state.value.copy(activeWorldId = worldId)
@@ -625,7 +626,11 @@ class AuraCommandDispatcher(
         ) {
             return fail("set_voice_persona requires at least one field")
         }
-        val current = _state.value.voice
+        // The engine knows best which voice is active: cloning switches it without a command.
+        val current = _state.value.voice.let { saved ->
+            val live = voiceBridge?.telemetry?.value ?: return@let saved
+            saved.copy(voiceId = live.activeVoiceId, language = live.language)
+        }
         val voiceId = command.voiceId?.trim()?.takeIf { it.isNotEmpty() } ?: current.voiceId
         val language = command.language?.let { raw ->
             AuraLanguages.normalize(raw) ?: return fail(
@@ -877,7 +882,7 @@ class AuraCommandDispatcher(
     // ── Hand-gesture / UI convenience operations (outside the 24-command wire protocol) ──
 
     /** Parks (minimizes) a window into the orbital dock — e.g. from a left wrist flick. */
-    suspend fun minimizeWindow(windowId: String): AuraCommandResult = mutex.withLock {
+    override suspend fun minimizeWindow(windowId: String): AuraCommandResult = mutex.withLock {
         val before = _state.value
         val window = windowManager.setMinimized(windowId, true, clock())
             ?: return@withLock AuraCommandResult(false, "Window not found: $windowId", AuraJson.encodeState(before))
@@ -1128,6 +1133,9 @@ class AuraCommandDispatcher(
             if (byHost != null) return byHost.label
         }
         val host = target.substringAfter("://").substringBefore('/').removePrefix("www.")
+        WebAppCatalog.ENTRIES.firstOrNull { it.url.substringAfter("://").removePrefix("www.").equals(host, ignoreCase = true) }?.let {
+            return it.label
+        }
         return host.ifEmpty { target }.substringBeforeLast('.').replaceFirstChar { it.uppercase() }
     }
 

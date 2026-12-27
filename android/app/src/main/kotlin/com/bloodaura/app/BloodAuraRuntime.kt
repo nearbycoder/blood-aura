@@ -3,6 +3,9 @@ package com.bloodaura.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.bloodaura.bloodxr.BloodXrEngineHost
 import com.bloodaura.core.hardware.AuraHandGestureEngine
 import com.bloodaura.core.hardware.FlickDirection
@@ -24,10 +27,15 @@ import com.bloodaura.workspace.ui.InstalledAppInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -73,9 +81,23 @@ class BloodAuraRuntime private constructor(
     /** Gesture events emitted by the most recent 26-joint hand tracking frame. */
     val lastGestureEvents: StateFlow<List<GestureEvent>> = _lastGestureEvents
 
+    private val _palmMenu = MutableSharedFlow<Boolean>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** True when a palm turns up to ask for the quick wheel, false when it turns away again. */
+    val palmMenu: SharedFlow<Boolean> = _palmMenu
+
     private val installedAppsCache: List<InstalledAppInfo> by lazy { loadInstalledApps() }
 
     fun installedApps(): List<InstalledAppInfo> = installedAppsCache
+
+    /** An installed app's launcher icon. Slow the first time, so call it off the main thread. */
+    fun appIcon(packageName: String): ImageBitmap? = iconCache.getOrPut(packageName) {
+        Optional.ofNullable(
+            runCatching { appContext.packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap() }.getOrNull(),
+        )
+    }.orElse(null)
+
+    private val iconCache = ConcurrentHashMap<String, Optional<ImageBitmap>>()
 
     fun addOAuthCallbackListener(listener: (OAuthCallbackParser.Callback) -> Unit) {
         oauthListeners += listener
@@ -85,7 +107,14 @@ class BloodAuraRuntime private constructor(
         val events = runCatching { handGestureEngine.process(frame) }.getOrDefault(emptyList())
         if (events.isEmpty()) return
         _lastGestureEvents.value = events
-        // Quick wrist flick: right closes the focused panel, left parks it into the orbital dock.
+        events.forEach { event ->
+            when (event) {
+                is GestureEvent.PalmMenuOpened -> _palmMenu.tryEmit(true)
+                is GestureEvent.PalmMenuClosed -> _palmMenu.tryEmit(false)
+                else -> Unit
+            }
+        }
+        // Quick wrist flick: right closes the focused panel, left parks it on the shelf.
         val flick = events.filterIsInstance<GestureEvent.WristFlick>().lastOrNull() ?: return
         val focused = dispatcher.state.value.focusedWindow ?: return
         runtimeScope.launch {
@@ -129,8 +158,6 @@ class BloodAuraRuntime private constructor(
             InstalledAppInfo(
                 packageName = pkg,
                 label = label,
-                category = "Android Apps",
-                glyph = "▣",
             )
         }.distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
@@ -139,6 +166,7 @@ class BloodAuraRuntime private constructor(
     }.getOrNull()?.takeIf { it.isNotEmpty() } ?: AuraLauncherDefaults.installedApps
 
     companion object {
+        private const val ICON_PX = 192
         private const val SNAPSHOT_FILE = "workspace_snapshots.json"
 
         fun create(context: Context): BloodAuraRuntime {

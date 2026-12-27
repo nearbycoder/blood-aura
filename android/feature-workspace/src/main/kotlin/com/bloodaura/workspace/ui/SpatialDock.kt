@@ -1,234 +1,193 @@
 package com.bloodaura.workspace.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bloodaura.core.protocol.AuraCommand
 import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.AuraWorkspaceState
-import com.bloodaura.core.protocol.SetElectrochromicDimmingCommand
-import com.bloodaura.core.protocol.SetRefreshRateCommand
 import com.bloodaura.core.protocol.SwitchModeCommand
-import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.core.voice.VoiceTelemetry
-import com.bloodaura.workspace.ui.theme.AuraGlassSurface
-import com.bloodaura.workspace.ui.theme.AuraPalette
-import com.bloodaura.workspace.ui.theme.AuraPill
-import com.bloodaura.workspace.ui.theme.accentColor
-import com.bloodaura.workspace.ui.theme.primaryColor
+import com.bloodaura.ui.Aura
+import com.bloodaura.ui.AuraButton
+import com.bloodaura.ui.AuraIcons
+import com.bloodaura.ui.AuraPalette
+import com.bloodaura.ui.AuraPanel
+import com.bloodaura.ui.VoiceOrb
+import com.bloodaura.ui.auraClickable
+import com.bloodaura.ui.auraSelectable
+import kotlinx.coroutines.delay
+import java.util.Date
 
-/**
- * Orbital bottom dock for XREAL Aura's additive optics: mode presets,
- * app launcher, palm radial wheel, NeuTTS voice orb, dimming + refresh chips
- * and live window inventory.
- */
+/** Where you are on the left; the handful of readings worth a glance on the right. */
+@Composable
+fun StatusBar(
+    state: AuraWorkspaceState,
+    showSignIn: Boolean,
+    onSignIn: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    Row(
+        modifier.fillMaxWidth().testTag("status-bar"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                state.mode.label,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+            )
+            Text(openSummary(state), style = MaterialTheme.typography.bodyMedium, color = AuraPalette.TextSecondary, maxLines = 1)
+        }
+        if (showSignIn) AuraButton("Sign in for voice", onSignIn, icon = AuraIcons.User)
+        val hardware = state.hardware
+        val volume = if (state.audio.muted) "muted" else "${state.audio.volumePercent}%"
+        Row(
+            Modifier
+                .heightIn(min = Aura.MinTarget)
+                .auraClickable(label = "Open settings", onClick = onOpenSettings)
+                .semantics {
+                    contentDescription = "Brightness ${hardware.brightnessPercent}%, lens tint ${dimmingName(hardware.dimmingLevel)}, " +
+                        "${hardware.refreshRateHz} hertz, volume $volume"
+                }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Reading(AuraIcons.Sun, "${hardware.brightnessPercent}%")
+            Reading(AuraIcons.Lens, dimmingName(hardware.dimmingLevel))
+            if (!compact) Reading(AuraIcons.Pulse, "${hardware.refreshRateHz} Hz")
+            Reading(if (state.audio.muted) AuraIcons.VolumeOff else AuraIcons.Volume, volume)
+            Text(rememberClock(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun Reading(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(icon, contentDescription = null, tint = AuraPalette.TextMuted, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = AuraPalette.TextSecondary, maxLines = 1)
+    }
+}
+
+/** The time in the user's own 12 or 24 hour format. */
+@Composable
+private fun rememberClock(): String {
+    val context = LocalContext.current
+    val format = { android.text.format.DateFormat.getTimeFormat(context).format(Date()) }
+    val time by produceState(format(), context) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            value = format()
+        }
+    }
+    return time
+}
+
+/** Apps, the five modes, voice, the quick wheel and settings. */
 @Composable
 fun SpatialDock(
-    state: AuraWorkspaceState,
+    mode: AuraMode,
     telemetry: VoiceTelemetry?,
     onOpenLauncher: () -> Unit,
-    onToggleRadial: () -> Unit,
+    onOpenWheel: () -> Unit,
+    onOpenSettings: () -> Unit,
     onVoiceTap: () -> Unit,
     onSend: (AuraCommand) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
-    val primary = state.theme.primaryColor()
-    val accent = state.theme.accentColor()
-    val nextDimming = (state.hardware.dimmingLevel + 1) % 6
-    val refreshCycle = listOf(72, 90, 120)
-    val nextRefresh = refreshCycle[(refreshCycle.indexOf(state.hardware.refreshRateHz).let { if (it < 0) 1 else it } + 1) % refreshCycle.size]
-    AuraGlassSurface(
-        modifier = modifier,
-        accent = primary,
-        glow = state.theme.borderGlow,
-        opacity = state.theme.panelOpacity,
-        shape = RoundedCornerShape(28.dp),
-    ) {
+    AuraPanel(modifier.testTag("dock"), shape = RoundedCornerShape(28.dp)) {
         Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.horizontalScrollable().padding(horizontal = 10.dp, vertical = if (compact) 4.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         ) {
-            DockAction("☰ APPS", primary, onClick = onOpenLauncher)
-            DockDivider()
-            AuraMode.entries.forEach { mode ->
-                DockModeChip(mode = mode, selected = state.mode == mode, accent = primary) {
-                    onSend(SwitchModeCommand(mode))
+            DockItem(AuraIcons.Apps, "Apps", compact, onClick = onOpenLauncher)
+            DockGap()
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AuraMode.entries.forEach { entry ->
+                    DockItem(
+                        entry.icon, entry.shortLabel, compact,
+                        description = "${entry.shortLabel}: ${entry.label}",
+                        selected = entry == mode,
+                    ) { if (entry != mode) onSend(SwitchModeCommand(entry)) }
                 }
             }
-            DockDivider()
-            VoiceOrb(
-                telemetry = telemetry,
-                accent = primary,
-                secondary = accent,
-                onClick = onVoiceTap,
-            )
-            DockAction("✦ RADIAL", accent, onClick = onToggleRadial)
-            Spacer(Modifier.width(2.dp))
-            DockChip(
-                label = "DIM ${state.hardware.dimmingLevel}/5",
-                accent = primary,
-                selected = false,
-                onClick = { onSend(SetElectrochromicDimmingCommand(level = nextDimming)) },
-            )
-            DockChip(
-                label = "${state.hardware.refreshRateHz}Hz",
-                accent = accent,
-                selected = state.hardware.refreshRateHz == 120,
-                onClick = { onSend(SetRefreshRateCommand(hz = nextRefresh)) },
-            )
-            DockChip(
-                label = "${state.windows.size} WIN",
-                accent = AuraPalette.TextSecondary,
-                selected = false,
-                onClick = onOpenLauncher,
-            )
+            DockGap()
+            if (telemetry != null) {
+                VoiceOrb(telemetry, onVoiceTap, Modifier.padding(horizontal = 6.dp), size = if (compact) 48.dp else 64.dp)
+            }
+            DockItem(AuraIcons.Wheel, "Wheel", compact, description = "Quick wheel", onClick = onOpenWheel)
+            DockItem(AuraIcons.Settings, "Settings", compact, onClick = onOpenSettings)
         }
     }
 }
 
 @Composable
-fun DockDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(22.dp)
-            .background(AuraPalette.TextMuted.copy(alpha = 0.35f)),
-    )
-}
+private fun DockGap() = Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(32.dp).background(AuraPalette.Line))
 
 @Composable
-fun DockAction(label: String, accent: Color, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = accent,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-fun DockModeChip(mode: AuraMode, selected: Boolean, accent: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(999.dp)
-    val tint = if (selected) accent else AuraPalette.TextSecondary
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
-            .border(1.dp, if (selected) accent.copy(alpha = 0.9f) else AuraPalette.Hairline.copy(alpha = 0.7f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = mode.label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = tint,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-fun DockChip(label: String, accent: Color, selected: Boolean, onClick: () -> Unit) {
-    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(onClick = onClick)) {
-        AuraPill(text = label, accent = accent, selected = selected)
-    }
-}
-
-/**
- * Luminous NeuTTS / OpenAI Subscription voice orb. Pulse heights track the
- * microphone RMS while listening and the assistant speech while speaking.
- */
-@Composable
-fun VoiceOrb(
-    telemetry: VoiceTelemetry?,
-    accent: Color,
-    secondary: Color,
+private fun DockItem(
+    icon: ImageVector,
+    label: String,
+    compact: Boolean,
+    description: String = label,
+    selected: Boolean? = null,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val voiceState = telemetry?.state ?: VoiceState.IDLE
-    val orbColor = when (voiceState) {
-        VoiceState.IDLE -> secondary
-        VoiceState.LISTENING -> accent
-        VoiceState.THINKING -> AuraPalette.Amber
-        VoiceState.SPEAKING -> AuraPalette.Success
-        VoiceState.CLONING -> AuraPalette.Violet
-        VoiceState.ERROR -> AuraPalette.Crimson
-    }
-    val rms = telemetry?.waveformRms ?: 0f
-    Box(
-        modifier = modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .border(1.5.dp, orbColor.copy(alpha = 0.9f), CircleShape)
-            .background(orbColor.copy(alpha = 0.12f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    val shape = RoundedCornerShape(20.dp)
+    val ink = if (selected == true) Color.Black else AuraPalette.TextPrimary
+    Column(
+        Modifier
+            .widthIn(min = if (compact) 48.dp else 76.dp)
+            .heightIn(min = if (compact) 48.dp else 64.dp)
+            .then(
+                if (selected != null) Modifier.auraSelectable(selected, shape, role = Role.Tab, onClick = onClick)
+                else Modifier.auraClickable(shape, onClick = onClick),
+            )
+            .background(if (selected == true) Aura.colors.primary else Color.Transparent)
+            .padding(horizontal = 8.dp)
+            .semantics { contentDescription = description },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Canvas(Modifier.size(28.dp)) {
-            val barCount = 5
-            val gap = size.width / (barCount * 2f)
-            val barWidth = gap * 0.9f
-            val level = when (voiceState) {
-                VoiceState.SPEAKING, VoiceState.LISTENING -> 0.25f + rms.coerceIn(0f, 1f) * 0.75f
-                VoiceState.THINKING -> 0.35f
-                VoiceState.CLONING -> 0.6f
-                else -> 0.18f
-            }
-            for (i in 0 until barCount) {
-                val wave = when (i) {
-                    0, 4 -> 0.45f
-                    1, 3 -> 0.75f
-                    else -> 1f
-                }
-                val h = size.height * (0.15f + 0.85f * level * wave)
-                val x = gap + i * gap * 2f
-                drawLine(
-                    color = orbColor,
-                    start = androidx.compose.ui.geometry.Offset(x, (size.height - h) / 2f),
-                    end = androidx.compose.ui.geometry.Offset(x, (size.height + h) / 2f),
-                    strokeWidth = barWidth,
-                )
-            }
-        }
-        if (voiceState == VoiceState.THINKING) {
-            Canvas(Modifier.size(34.dp)) {
-                drawCircle(color = orbColor.copy(alpha = 0.55f), style = Stroke(width = 2f))
-            }
-        }
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
+        if (!compact) Text(label, style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1)
     }
 }

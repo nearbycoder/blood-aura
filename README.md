@@ -14,7 +14,7 @@
   <a href="docs/SPECS_XREAL_AURA.md"><img alt="Target: XREAL Aura" src="https://img.shields.io/badge/target-XREAL%20Aura-38bdf8?style=flat-square"></a>
   <a href="android/"><img alt="Android XR" src="https://img.shields.io/badge/platform-Android%20XR-3ddc84?style=flat-square"></a>
   <a href="docs/BLOOD_XR_WORLDS_AND_ENGINE.md"><img alt="Blood XR 0.0.22" src="https://img.shields.io/badge/engine-Blood%200.0.22-ff3b5c?style=flat-square"></a>
-  <a href="docs/SWARM_200_ROADMAP.md"><img alt="Tests: 7,576+ JUnit 4 · 1,871+ Node" src="https://img.shields.io/badge/tests-7%2C576%2B%20JUnit%204%20%C2%B7%201%2C871%2B%20Node-38bdf8?style=flat-square"></a>
+  <a href="docs/SWARM_200_ROADMAP.md"><img alt="Tests: 9,700+ JUnit 4 · 2,240+ Node" src="https://img.shields.io/badge/tests-9%2C700%2B%20JUnit%204%20%C2%B7%202%2C240%2B%20Node-38bdf8?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -92,11 +92,12 @@ Read the complete hardware breakdown in [docs/SPECS_XREAL_AURA.md](docs/SPECS_XR
 
 ## Flagship Capabilities
 
-### Seven-Module Android XR Architecture
+### Eight-Module Android XR Architecture
 
 | Android Module | Responsibility |
 | :--- | :--- |
 | **`:core-xr`** | Shared 24-command protocol bus, XREAL Aura hardware profile, 5-level electrochromic controller, 26-joint hand & puck gesture engine, Bose spatial audio router, Bose NLMS echo canceller, USB-C DP-In manager. |
+| **`:core-ui`** | The design system: theme, type, icons, buttons, sliders, panels and the voice orb and captions that every screen is built from. |
 | **`:feature-workspace`** | Unlimited spatial window manager, 6 ergonomic 3D layout solvers, off-FOV thermal LOD hibernation, workspace snapshot persistence, Jetpack Compose additive-optics UI. |
 | **`:feature-openai`** | OpenAI ChatGPT Subscription **OAuth 2.0 PKCE** login (RFC 7636 S256, Custom Tabs + loopback callback, Android Keystore token vault) and streaming Responses API client with all 24 spatial tool definitions. |
 | **`:feature-voice`** | Full-duplex voice-to-voice orchestrator, sentence-streaming barge-in, Voice Orb & word-synced spatial HUD captions, on-device Whisper / Sherpa-ONNX STT, 100% offline 24-command NLU. |
@@ -144,12 +145,12 @@ Every world is a real **Blood 0.0.22** compile targeting the portable `bxr.abi` 
 | :--- | :--- | :--- |
 | **Lighthouse Budget Gate** | **100/100** | `node tools/lighthouse-budget.mjs --strict` — 18/18 checks (Performance 6/6, Accessibility 8/8, Best Practices 4/4). |
 | **Security Audit CLI** | **100/100 · Grade A+** | `node tools/security-audit-cli.mjs` — 16/16 posture checks, secret/dynamic-exec scans, 12 WASM header + SHA-256 verification, zero external npm runtime deps. |
-| **Android Unit Tests & Build** | **7,576+ JUnit 4 tests** | 7 modules · 148+ Kotlin test files including 11 hardening/fuzz/stress files (122 cases) plus Wave 13 zero-GC perf mirrors; `:app` debug APK builds. |
-| **Node Test Suite** | **1,871+ Node tests** | 80 test files via `node --test tests/*.test.mjs` covering protocol, conformance, site, WASM worlds, PWA, 24 labs, security, and benchmarks. |
+| **Android Unit Tests & Build** | **9,700+ JUnit 4 tests** | 8 modules · 216 Kotlin test files including 11 hardening/fuzz/stress files (122 cases) plus Wave 13 zero-GC perf mirrors; `:app` debug APK builds. |
+| **Node Test Suite** | **2,240+ Node tests** | 80 test files via `node --test tests/*.test.mjs` covering protocol, conformance, site, WASM worlds, PWA, 24 labs, security, and benchmarks. |
 | **Performance Regression Gate** | **PASS** | `node tools/perf-regression-gate.mjs` — aggregates all-12 WASM p99/mean frame budgets, `+0` page growth, gzip budgets, Lighthouse static budget, and Web renderer telemetry against the checked-in baseline. |
 | **C++20 Header Audit** | **10-header audit** | Six foundation headers plus the four Wave 13 perf headers compile with `-std=c++20 -Wall -Wextra -Werror -Wpedantic -O2`; the original `ALL_6_CPP20_HEADERS_PASS` gate remains green. |
 | **Bundle Size Analyzer** | **PASS** | `node tools/bundle-size-analyzer.mjs --strict` — reports JS/CSS/media/WASM budgets, including the 12-world fleet at 828.8 KB gzip. |
-| **R8/ProGuard Rules** | **7/7 modules** | `android/app/proguard-rules.pro` plus one `consumer-rules.pro` in each of the six library modules. |
+| **R8/ProGuard Rules** | **8/8 modules** | `android/app/proguard-rules.pro` plus one `consumer-rules.pro` in each of the seven library modules. |
 | **Runtime Dependencies** | **0 external npm deps** | Zero-build static GitHub Pages site and zero-dependency Node tooling. |
 
 ---
@@ -161,6 +162,7 @@ blood-aura/
 ├── android/
 │   ├── app/                  # Android XR app shell, MainActivity, Jetpack XR Subspace/SpatialPanel
 │   ├── core-xr/              # Shared 24-command protocol, XREAL Aura hardware profile, hand/puck/dimming/audio/DP-In
+│   ├── core-ui/              # Compose design system: theme, type, icons, controls, voice orb
 │   ├── feature-workspace/    # Unlimited spatial window manager, 6 layout solvers, Compose additive-optics UI
 │   ├── feature-openai/       # OpenAI ChatGPT Subscription OAuth 2.0 PKCE + 24-tool streaming Responses client
 │   ├── feature-voice/        # Full-duplex voice-to-voice orchestrator, barge-in, Whisper STT, offline NLU, Voice Orb
@@ -183,7 +185,7 @@ blood-aura/
 ### 1. Try the Live Showcase Locally
 
 ```bash
-npm test                  # Run all 80 Node suites (1,871+ tests)
+npm test                  # Run all 80 Node suites (2,240+ tests)
 npm run build:xr          # Compile all 12 Blood XR WASM worlds via Blood 0.0.22
 npm run serve:site        # Serve the live showcase on http://localhost:4173
 ```
@@ -220,7 +222,7 @@ gradle testDebugUnitTest assembleDebug
 | Guide | Focus |
 | :--- | :--- |
 | [SPECS_XREAL_AURA.md](docs/SPECS_XREAL_AURA.md) | XREAL Aura hardware specification, additive optics rules, and spatial UX constraints. |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, 7-module Android XR graph, protocol bus, and Blood XR integration. |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, 8-module Android XR graph, protocol bus, and Blood XR integration. |
 | [GESTURES_AND_UX.md](docs/GESTURES_AND_UX.md) | 26-joint hand tracking, gesture grammar, radial wheel, Puck controls, and accessibility. |
 | [CINEMA_AND_GAMING.md](docs/CINEMA_AND_GAMING.md) | IMAX Cinema modes, watch party sync, 3D LUTs, Hyper Gaming, USB-C DP-In, and controller UX. |
 | [PRO_GAMING_AND_SIM_COCKPIT.md](docs/PRO_GAMING_AND_SIM_COCKPIT.md) | Pro 120 Hz gaming, cloud play, retro CRT, 6DoF flight/sim cockpit, Wave 15 multiplayer, and hardware subsystems. |

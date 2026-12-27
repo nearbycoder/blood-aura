@@ -40,7 +40,7 @@ export const CANONICAL_CONSTANTS = Object.freeze({
   ttfaMedianMs: 47,
 });
 
-const IGNORED_ANDROID_DIRS = new Set(['.git', '.gradle', '.kotlin', 'build', 'node_modules']);
+const IGNORED_ANDROID_DIRS = new Set(['.git', '.cxx', '.gradle', '.kotlin', 'build', 'node_modules']);
 
 const compareStrings = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

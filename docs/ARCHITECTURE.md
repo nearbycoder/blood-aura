@@ -13,7 +13,7 @@ Blood Aura unites **Android XR's native spatial multitasking**, **Blood XR's zer
            ▼                                               ▼
 ┌──────────────────────────────┐            ┌──────────────────────────────────┐
 │  Android XR Spatial OS Shell │            │    Voice-to-Voice AI Engine      │
-│  (:app, :core-xr,            │            │    (:feature-voice,              │
+│  (:app, :core-ui, :core-xr,  │            │    (:feature-voice,              │
 │   :feature-workspace)        │            │     :feature-openai,             │
 │                              │  24 Tools  │     :native-neutts)              │
 │ • Unlimited Spatial Panels   │◄──────────►│                                  │
@@ -41,6 +41,7 @@ Blood Aura unites **Android XR's native spatial multitasking**, **Blood XR's zer
 | :--- | :--- | :--- |
 | **Shared Protocol** | `shared/protocol/aura_commands.json` | Canonical JSON schema for all 5 workspace modes and 24 AI/voice/hand spatial commands. |
 | **Core XR** | `android/core-xr` | XREAL Aura hardware profile, 5-level electrochromic controller, 26-joint hand & puck gesture engine, Bose spatial audio router, USB-C DP-In manager, shared protocol bus. |
+| **Design System** | `android/core-ui` | The theme, type, icons, controls, voice button and captions every screen is built from. |
 | **Workspace OS** | `android/feature-workspace` | Unlimited multi-app spatial window manager, 6 ergonomic 3D layout solvers, off-FOV thermal hibernation, snapshot persistence, Jetpack Compose for XR additive-optics UI. |
 | **NeuTTS Native** | `android/native-neutts` | C++/JNI bridge to `neuphonic/neutts` (`neutts.h`), 24 kHz low-latency `AudioTrack` streaming, live word timestamps, 22 stock voices / 9 languages, 5–8s on-device voice cloning. |
 | **OpenAI Sub Auth** | `android/feature-openai` | RFC 7636 OAuth 2.0 PKCE login via Custom Tabs + localhost callback, Android Keystore encrypted token vault, streaming SSE Responses client with all 24 spatial tool definitions. |

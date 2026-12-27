@@ -28,7 +28,7 @@ NeuTtsEngine (JNI) ──► libneutts.so (real) or fallback synth
         ├──► NeuTtsAudioPlayer ──► AudioTrack LOW_LATENCY / USAGE_ASSISTANT (Bose open-ear)
         └──► VoiceTelemetry (assistantCaption, activeWordIndex, ttfaMs, waveformRms…)
         ▼
-VoiceOverlayUi (Compose, additive optics): orb · word-highlighted subtitles · account card · Voice Studio
+Shell UI (Compose): voice button in the dock · word-lit captions · Settings → Voice and account
 ```
 
 ### Shared contract names (defined in `:core-xr`)
@@ -89,12 +89,14 @@ orchestrator.bindToModuleSlots()
 AuraModuleSlots.voiceBridgeFactory = { _ -> orchestrator } // or let bindToModuleSlots() do it
 ```
 
-Compose HUD:
+Settings page (the shell shows it under **Settings → Voice and account**):
 
 ```kotlin
-AuraVoiceAndOpenAiPanel(orchestrator = orchestrator)
-// or compose the pieces individually:
-// AuraVoiceOrb / SpatialSubtitleBar / OpenAiAccountCard / NeuTtsVoiceStudioPanel
+VoiceSettingsPanel(
+    orchestrator = orchestrator,
+    onSelectVoice = { voiceId, language -> /* dispatch SetVoicePersonaCommand */ },
+    howItTalks = { /* speed and caption controls */ },
+)
 ```
 
 ---
@@ -283,15 +285,16 @@ In the login card choose **Use an API key instead**, or call `orchestrator.signI
 
 ---
 
-## 5. HUD UI (`VoiceOverlayUi.kt`)
+## 5. Voice UI
 
-Designed for XREAL Aura additive optics (`#000000` = transparent; luminous gradient rims, no shadows, no opaque cards):
+- **Voice button** (`VoiceOrb` in `:core-ui`): sits in the dock. Its label and icon follow `VoiceState`: *Start talking*, *Stop listening*, *Interrupt*. A ring follows the microphone level while it listens.
+- **Captions**: what was heard and what is being said, with the spoken word lit (`highlightCaption` uses the NeuTTS word timings in `activeWordIndex`). Turn them off in **Settings → Voice and account**.
+- **Account** (`AccountSection`): browser sign-in with a cancel, the signed-in plan, sign out, and an API key as the alternative.
+- **Voices** (`VoicePicker`): the 22 built-in voices in 9 languages plus any you cloned.
+- **Natural voice** (`NaturalVoiceSection`): downloads and removes the NeuTTS model and says how much space it takes.
+- **Your own voice** (`CloneSection`): records 5–8 seconds and adds the result to the voices.
 
-- **`AuraVoiceOrb`** — floating crimson/cyan orb with radial additive halo, rotating rings while listening/thinking/speaking, mic glyph, reactive to `VoiceTelemetry.waveformRms` and `VoiceState`.
-- **`SpatialSubtitleBar`** — live word-highlighted assistant caption (`highlightCaption` uses NeuTTS word timings surfaced as `activeWordIndex`) + cyan user partial transcript.
-- **`OpenAiAccountCard`** — one-tap Custom Tab sign-in, signing-in/cancel state, plan/email/account status, sign-out, and API-key fallback toggle.
-- **`NeuTtsVoiceStudioPanel`** — model download manager (HF token field — never persisted, progress bar, SHA/GGUF status), 22 stock voices across 9 languages with language filter, cloned voices with remove, and 5–8 s clone recorder with prompt sentence.
-- **`AuraVoiceAndOpenAiPanel(orchestrator)`** — wires all of the above to live flows via `collectAsStateWithLifecycle()`.
+All of it lives in `VoiceSettingsUi.kt` and is covered by `VoiceSettingsUiTest`.
 
 ---
 

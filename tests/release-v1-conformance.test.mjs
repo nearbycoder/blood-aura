@@ -198,11 +198,12 @@ for (const world of WASM_WORLDS) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Android 7-Module Multi-Module & R8 Completeness
+// 3. Android 8-Module Multi-Module & R8 Completeness
 // ---------------------------------------------------------------------------
 
 const ANDROID_MODULES = [
   'app',
+  'core-ui',
   'core-xr',
   'feature-workspace',
   'feature-openai',
@@ -249,7 +250,7 @@ for (const mod of ANDROID_MODULES) {
   });
 }
 
-test('android/settings.gradle.kts includes all 7 modules', () => {
+test('android/settings.gradle.kts includes all 8 modules', () => {
   const settings = assertNonEmptyFile('android/settings.gradle.kts');
   for (const mod of ANDROID_MODULES) {
     assert.ok(

@@ -189,7 +189,7 @@ flowchart TD
 | `AuraVoiceCapture` / `LocalSttBridge` | `com.bloodaura.voice` | `OfflineWhisperSttEngine` implements `LocalSttBridge` plus a streaming extension. |
 | `OpenAiSpatialClient`, `OpenAiAuthConfig`, `AuraToolDefinitions`, `WorkspaceSummaryFormatter` | `com.bloodaura.openai` (`:feature-openai`), `com.bloodaura.voice` | Agentic planner wraps the existing SSE client; 24 built-in tool definitions still match protocol verbatim. |
 | `NeuTtsEngine`, `NeuTtsModelManager`, `NeuTtsCatalog`, `NeuTtsAudioPlayer`, `NeuTtsPhraseCache` | `com.bloodaura.neutts` (`:native-neutts`) | 22 voices / 9 languages / 24 kHz mono float PCM; phrase cache is byte-bounded LRU (`DEFAULT_MAX_BYTES=8 MiB`). |
-| `AuraVoiceOrb`, `SpatialSubtitleBar`, `OpenAiAccountCard`, `NeuTtsVoiceStudioPanel` | `com.bloodaura.voice` | Additive HUD surfaces extended with interpreter dual subtitles, Show-Numbers overlay and dictation badge. |
+| `VoiceOrb` and captions, `VoiceSettingsPanel` | `com.bloodaura.ui` (`:core-ui`), `com.bloodaura.voice` | Additive HUD surfaces extended with interpreter dual subtitles, Show-Numbers overlay and dictation badge. |
 
 ### 1.4 Wave 6 component map & ownership
 

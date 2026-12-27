@@ -8,7 +8,28 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 
 ## [Unreleased]
 
+### Added
+- **`:core-ui`**, a design system module every screen is built from: one theme, one typeface (Archivo, SIL Open Font License), 50+ icons, and controls sized for a pinch ray.
+- **Settings**, with pages for display, sound, your space, look, hands and puck, and voice and account. Signing in to OpenAI, choosing or cloning a voice and saved spaces can now be reached from the app.
+- UI tests that draw every screen on the JVM, check each control's size, label and visibility, and drive the shell against the real dispatcher.
+
 ### Changed
+- **Rebuilt the app's interface.** The focused window takes the middle, others stand to the sides, and parked ones wait on a shelf. Panels are opaque, nothing overlaps a window, and the dock, launcher, quick wheel, captions, Watch and Play bars and the cinema, gaming, browser and widget panels share the same controls. Phones get their own layout.
+- Back closes the open menu before it leaves the app.
+
+### Fixed
+- The last open window could not be parked; it came straight back.
+- World windows no longer offer “Step inside”, backdrops or particles while the app has no renderer for them; they say so instead. `BloodXrHost.drawsWorlds` turns the controls back on.
+- Asking to enter a world that is already open now updates its `immersive` state.
+- The palm menu gesture and wrist-flick parking now show up on screen.
+- The crosshair switch draws a crosshair.
+- Changing the speaking speed no longer drops a cloned voice.
+- Five voices in the list did not exist in the voice engine, so choosing them failed. The list now matches the engine's 22.
+
+### Removed
+- Made-up readouts: a fixed “120 FPS” and a controller that was always “connected”.
+
+### Site
 - **Homepage redesign.** The hero is now a live, draggable room with a Work / Watch / Play / Focus / Mix switch. All eight feature areas share one explorer, the twelve WASM worlds have illustrated posters, the hardware section has a labelled drawing, and the five long lab sections became one tabbed workbench that loads each bench on demand (`site/js/home.js`, `site/styles/home.css`).
 - Re-recorded the eight demo clips captured from the homepage and rebuilt the demo reel.
 

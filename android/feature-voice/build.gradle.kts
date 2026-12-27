@@ -30,11 +30,13 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
 dependencies {
     implementation(project(":core-xr"))
+    implementation(project(":core-ui"))
     implementation(project(":native-neutts"))
     implementation(project(":feature-openai"))
 
@@ -54,8 +56,12 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.test.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

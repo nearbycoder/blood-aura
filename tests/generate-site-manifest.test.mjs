@@ -88,7 +88,7 @@ test('collectSiteStats enumerates all 12 WASM worlds with verified hashes and gz
 
 test('collectSiteStats reports Android, site JS, and docs metrics', () => {
   const stats = collectSiteStats({ root: ROOT });
-  assert.ok(stats.androidModules >= 7, `expected >= 7 android modules, got ${stats.androidModules}`);
+  assert.ok(stats.androidModules >= 8, `expected >= 8 android modules, got ${stats.androidModules}`);
   assert.ok(stats.androidKotlinMainFiles > 0);
   assert.ok(stats.androidKotlinTestFiles > 0);
   assert.equal(
@@ -203,6 +203,14 @@ test('CLI --include-timestamp adds generatedAt', (t) => {
   assert.ok(!Number.isNaN(Date.parse(parsed.generatedAt)));
   const { generatedAt, ...rest } = parsed;
   assert.deepEqual(rest, collectSiteStats({ root: ROOT }));
+});
+
+test('collectSiteStats ignores files a local Android build leaves behind', (t) => {
+  const direct = collectSiteStats({ root: ROOT });
+  const tracked = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'android'], { cwd: ROOT, encoding: 'utf8' });
+  if (tracked.status !== 0) return t.skip('needs a git checkout');
+  const sources = tracked.stdout.split('\n').filter((file) => file.endsWith('.cpp') && existsSync(join(ROOT, file)));
+  assert.equal(direct.androidCppSources, sources.length);
 });
 
 test('checked-in site/assets/site-stats.json matches current repository state', () => {

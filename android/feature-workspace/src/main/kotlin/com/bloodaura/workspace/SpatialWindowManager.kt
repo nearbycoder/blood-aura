@@ -341,7 +341,7 @@ class SpatialWindowManager(
             if (window.id == windowId) window.copy(minimized = minimized, focused = false, audioFocus = false) else window
         }
         if (minimized && focusId == windowId) {
-            focusId = pickNextFocus(updated.filter { it.id != windowId })
+            focusId = pickNextFocus(updated)
         } else if (!minimized) {
             focusId = windowId
         }
@@ -349,6 +349,16 @@ class SpatialWindowManager(
             if (window.id == focusId) window.copy(focused = true, audioFocus = true, lastFocusedAtMillis = nowMillis) else window
         }
         publishWithPowerStates(current.copy(windows = withFocus, focusedWindowId = focusId), nowMillis)
+        return _state.value.windows.firstOrNull { it.id == windowId }
+    }
+
+    /** Records whether a world fills the whole view or sits in its window. */
+    fun setImmersive(windowId: String, immersive: Boolean): SpatialWindow? {
+        val current = _state.value
+        if (current.windows.none { it.id == windowId }) return null
+        _state.value = current.copy(
+            windows = current.windows.map { if (it.id == windowId) it.copy(immersive = immersive) else it },
+        )
         return _state.value.windows.firstOrNull { it.id == windowId }
     }
 
@@ -612,8 +622,9 @@ class SpatialWindowManager(
     }
 
     private fun normalizeFocus(state: WindowManagerState): WindowManagerState {
-        val validFocus = state.focusedWindowId?.takeIf { id -> state.windows.any { it.id == id } }
-            ?: state.windows.firstOrNull()?.id
+        // A parked window never holds focus; with everything parked, nothing does.
+        val validFocus = state.focusedWindowId?.takeIf { id -> state.windows.any { it.id == id && !it.minimized } }
+            ?: pickNextFocus(state.windows)
         return state.copy(
             focusedWindowId = validFocus,
             windows = state.windows.map { window ->
@@ -624,14 +635,9 @@ class SpatialWindowManager(
     }
 
     private fun pickNextFocus(candidates: List<SpatialWindow>): String? {
-        if (candidates.isEmpty()) return null
         return candidates
-            .sortedWith(
-                compareByDescending<SpatialWindow> { !it.minimized }
-                    .thenByDescending { it.lastFocusedAtMillis }
-                    .thenByDescending { it.createdAtMillis },
-            )
-            .firstOrNull()
+            .filter { !it.minimized }
+            .maxWithOrNull(compareBy({ it.lastFocusedAtMillis }, { it.createdAtMillis }))
             ?.id
     }
 }

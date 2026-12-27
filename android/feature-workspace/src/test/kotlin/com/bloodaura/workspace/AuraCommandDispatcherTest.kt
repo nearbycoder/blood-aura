@@ -225,7 +225,7 @@ class AuraCommandDispatcherTest {
         assertTrue(web.success)
         state = h.state()
         val github = state.windows.first { it.kind == WindowKind.WEB_PANEL }
-        assertEquals("Github", github.title)
+        assertEquals("GitHub", github.title)
         assertEquals(0.9f, github.pose.widthMeters, 0.001f)
         assertEquals(1.8f, github.pose.aspectRatio, 0.001f)
         assertEquals(35f, github.pose.curveDeg, 0.001f)
@@ -653,6 +653,7 @@ class AuraCommandDispatcherTest {
         state = h.state()
         assertEquals(1, state.windows.size)
         assertEquals(window.id, state.focusedWindowId)
+        assertTrue(state.windows.single().immersive)
         assertEquals(Triple("blood-hunt", true, window.id), h.platform.launchedWorlds.last())
 
         val third = h.send(LaunchBloodXrWorldCommand(worldId = "veinshot", immersive = true))

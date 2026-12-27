@@ -27,6 +27,7 @@ rootProject.name = "blood-aura"
 
 // Workstream A (shared protocol, spatial workspace, app shell)
 include(":core-xr")
+include(":core-ui")
 include(":feature-workspace")
 include(":app")
 

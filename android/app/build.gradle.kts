@@ -61,6 +61,7 @@ android {
 dependencies {
     // Workstream A
     implementation(project(":core-xr"))
+    implementation(project(":core-ui"))
     implementation(project(":feature-workspace"))
     // Workstream B
     implementation(project(":feature-openai"))

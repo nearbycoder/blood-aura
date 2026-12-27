@@ -266,12 +266,12 @@ XREAL Aura’s optical see-through lenses **add** light; pure black (`#000000`) 
 | :--- | :--- | :--- |
 | **L0 · Real world** | Passthrough of the room / physical desk | Always present through clear areas |
 | **L1 · Ambient stage** | Non-interactive Blood XR dressing (horizon rings, motes, grid — AR hides these when additive) | Subtle depth cues only |
-| **L2 · Peripheral panels** | Unfocused windows, dock icons, launcher drawer | Lower rim brightness, thinner strokes |
-| **L3 · Focused panel** | Active window chrome, title bar, controls, cursor/ray | Bright primary rim + soft halo, top-level input |
-| **L4 · Voice & captions** | Voice orb, `SpatialSubtitleBar` word-synced captions, listening waveform | Crimson→cyan orb states; never obscured by panels |
+| **L2 · Peripheral panels** | Side windows, the dock, the shelf of parked windows | Quieter edges, content shown small |
+| **L3 · Focused panel** | The main window with its title bar and controls, cursor/ray | Accent-colored edge |
+| **L4 · Voice & captions** | Voice button and word-lit captions | Captions keep their own row and never cover a window |
 | **L5 · System modal** | Palm radial wheel, air keyboard, login card, capture confirmation/LED | Dims or dismisses background input; modal focus |
 
-The **voice orb** floats at `(0, 1.01, -1.12)` in the Blood XR stage, just below the comfort cone so it is glanceable without covering work. Its four states are visually distinct: **Idle** (slow warm pulse), **Listening** (cyan, rhythmic 5.5 Hz pulse), **Thinking** (violet-cyan blend, fast 8 Hz rings), **Speaking** (crimson/cyan shimmer at 9 Hz with larger halo). Word-timed captions appear in `SpatialSubtitleBar` beneath the focused panel.
+The **voice orb** floats at `(0, 1.01, -1.12)` in the Blood XR stage, just below the comfort cone so it is glanceable without covering work. Its four states are visually distinct: **Idle** (slow warm pulse), **Listening** (cyan, rhythmic 5.5 Hz pulse), **Thinking** (violet-cyan blend, fast 8 Hz rings), **Speaking** (crimson/cyan shimmer at 9 Hz with larger halo). Word-timed captions appear in the caption bar beneath the focused panel.
 
 ### 7.3 Theme presets and tuning
 

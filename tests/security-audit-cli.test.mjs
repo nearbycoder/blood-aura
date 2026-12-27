@@ -41,6 +41,7 @@ const WASM_NAMES = [
 
 const ANDROID_MODULES = [
   'app',
+  'core-ui',
   'core-xr',
   'feature-openai',
   'feature-voice',
@@ -232,8 +233,8 @@ test('live repository passes the security, privacy and supply-chain audit at 100
   assert.equal(result.stats.wasmFiles, 12);
   assert.equal(result.stats.wasmMagicValid, 12);
   assert.equal(result.stats.wasmChecksumsVerified, 12);
-  assert.equal(result.stats.androidModules, 7);
-  assert.equal(result.stats.proguardModules, 7);
+  assert.equal(result.stats.androidModules, 8);
+  assert.equal(result.stats.proguardModules, 8);
   assert.equal(result.stats.cryptoControlsPresent, 7);
   assert.equal(result.stats.secretHits, 0);
   assert.equal(result.stats.dynamicExecHits, 0);

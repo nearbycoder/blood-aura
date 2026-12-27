@@ -33,7 +33,7 @@ Blood Aura v1.0.0 adds defense-in-depth across every trust boundary. Key Wave 9�
 | **RGB camera LED interlock** | **`AuraPrivacyShield`** / `CameraPrivacyController`: explicit consent + mandatory `ephemeralOnly`, silent shutter/LED-fault denials, 5 s ephemeral frame leases, hardware LED asserted on allowed capture and cleared only when the last lease releases, 512-entry pixel-free audit | [§2.5](docs/SECURITY_AND_VERIFICATION.md#25-camera-privacy-shield--multi-user-guest-demo-sandbox) |
 | **Guest sandbox & biometric lock** | **`MultiUserBiometricVault`**: `GUEST_DEMO` blocks OpenAI subscription, private browser tabs, notifications, clipboard, SSH keys, and GitHub sessions; 3-app allowlist; guest session wiped on glasses-off/owner unlock; salted SHA-256 PIN + 5/10-attempt lockout; instant and auto-lock | [§2.5](docs/SECURITY_AND_VERIFICATION.md#25-camera-privacy-shield--multi-user-guest-demo-sandbox) |
 | **Blood XR WASM sandbox** | **`BxrAbiFrameValidator`** (20 ABI violation bits, quarantine after 3 corrupt frames) + **`WasmExecutionGuard`** (64 KiB pages, 8 MB soft / 32 MB hard ceiling, zero growth after warmup, instruction fuel, thermal scaling, capability sandbox with network un-grantable), plus crash-isolated supervisor and atomic LAN hot-reload rollback | [§3](docs/SECURITY_AND_VERIFICATION.md#3-blood-xr-wasm-sandbox--120hz-safety-guarantees) |
-| **R8 / ProGuard release rules** | **7-module** release keep rules (app + 6 module `consumer-rules.pro` files): manifest components, kotlinx.serialization, JNI native methods and callbacks preserved; release `Log.v`/`Log.d` stripped; enforced by `tests/proguard-rules.test.mjs` | [§4](docs/SECURITY_AND_VERIFICATION.md#4-r8--proguard-release-hardening) |
+| **R8 / ProGuard release rules** | **8-module** release keep rules (app + 7 module `consumer-rules.pro` files): manifest components, kotlinx.serialization, JNI native methods and callbacks preserved; release `Log.v`/`Log.d` stripped; enforced by `tests/proguard-rules.test.mjs` | [§4](docs/SECURITY_AND_VERIFICATION.md#4-r8--proguard-release-hardening) |
 
 ### 2.1 One-Command Verification
 
@@ -75,7 +75,7 @@ Expected on v1.0.0: **`100/100 · Grade A+`** — 16/16 checks passed, 0 skipped
 - Privacy controls: camera capture/privacy LED state, `AuraPrivacyShield` interlock, microphone/voice processing behavior, `MultiUserBiometricVault` guest sandbox and biometric lockout, local storage of voice clones/captures/workspace snapshots, transcript redaction and password-field shielding, absence of telemetry.
 - LAN and mobile boundaries: LAN clipboard AES-256-GCM envelopes, LAN companion remote 6-digit PIN/HMAC-SHA256 request signing, Blood XR LAN hot reload, QR/deep-link/phone beam validation, profile backup `SecretExclusionStripper` and encrypted archive.
 - Input/parsing boundaries: protocol codec, JSON/SSE parsing, OAuth redirect URI parsing, `BxrAbiFrameValidator`/`WasmExecutionGuard` WASM sandbox host validation, shell/launch intents, web simulator XSS/URL handling.
-- Build/release hardening: the 7-module R8/ProGuard rule set, static security audit CLI, and CI verification gates.
+- Build/release hardening: the 8-module R8/ProGuard rule set, static security audit CLI, and CI verification gates.
 
 ### Out of scope
 
@@ -270,7 +270,7 @@ These are documented honestly so operators can make informed decisions; they are
 ## 6. Operator & User Security Checklist
 
 - Keep the Compute Puck’s Android XR build and Blood Aura updated; use the fingerprint power button lock.
-- Sign out (`OpenAiAccountCard → Sign out` / `orchestrator.signOut()`) on shared devices; that cancels pending logins and clears the encrypted vault.
+- Sign out (`Settings → Voice and account → Sign out` / `orchestrator.signOut()`) on shared devices; that cancels pending logins and clears the encrypted vault.
 - Use **Guest Demo** (`MultiUserBiometricVault`) when handing the headset to someone else; guest mode blocks OpenAI access, private tabs, notifications, clipboard, SSH keys, and GitHub sessions, and wipes the guest session on glasses-off or owner unlock.
 - Pair LAN clipboard / companion remote devices only on trusted private LANs; pairing codes are single-use (LAN remote PIN expires in 90 s) and sensitive clipboard entries expire after 30 s and are never persisted.
 - Export/import profile backups only through `AuraProfileBackupEngine` (mandatory `SecretExclusionStripper` + checksum seal; enable the encrypted archive for portable backups).

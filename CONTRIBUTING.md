@@ -100,6 +100,7 @@ cd android
 gradle testDebugUnitTest assembleDebug --no-daemon
 
 # Faster targeted runs while iterating
+gradle :core-ui:testDebugUnitTest
 gradle :core-xr:testDebugUnitTest
 gradle :feature-workspace:testDebugUnitTest
 gradle :feature-openai:testDebugUnitTest
@@ -147,6 +148,7 @@ Do not run `blood check` and `blood test` concurrently — the workspace lock ma
 | `android/core-xr/` | Shared protocol models/codec/bus, XREAL Aura hardware profile, dimming, hand-gesture engine, Puck touchpad, spatial audio router, DP-In manager, module slots |
 | `android/feature-workspace/` | Unlimited spatial window manager, 6 layout solvers, LOD hibernation, snapshots, plausible-command dispatcher, additive-optics Compose UI (radial wheel, cinema deck, gaming HUD, dock, launcher) |
 | `android/feature-openai/` | OAuth 2.0 PKCE (Subscription) + encrypted token vault, Responses API SSE client, 24-tool definitions, persona/privacy helpers |
+| `android/core-ui/` | Compose design system shared by every screen |
 | `android/feature-voice/` | Full-duplex voice orchestrator, 4-mic capture/VAD/barge-in, STT bridges, sentence streaming, voice orb + word-synced captions UI |
 | `android/native-neutts/` | C++/JNI NeuTTS Mini 1 bridge (`neutts.h`), Q8_0 model manager, 24 kHz low-latency player, voice cloning, fallback synth |
 | `android/native-bloodxr/` | JNI/OpenXR Blood XR host (`libbloodxr_host.so`), `bxr.abi` dlopen loader, Kotlin bridge, 9-world catalog, header-only C++20 perf/Vulkan engine headers |
@@ -305,6 +307,7 @@ Rules enforced by `tests/cpp-headers-audit.test.mjs`:
 | :--- | :--- | :--- |
 | `:app` | Android application | Entry point, Jetpack XR shell, runtime wiring, platform actions |
 | `:core-xr` | Android library | Pure protocol/codec/bus, hardware profile, gesture math, dimming, audio router, Puck, DP-In |
+| `:core-ui` | Android library | Compose design system: theme, type, icons, controls, voice orb and captions |
 | `:feature-workspace` | Android library | Spatial window manager, layout solvers, dispatcher, additive Compose UI |
 | `:feature-openai` | Android library | OAuth PKCE, encrypted token vault, Responses SSE client, 24 tool definitions |
 | `:feature-voice` | Android library | Full-duplex voice orchestration, VAD/barge-in, STT/TTS streaming |
@@ -323,9 +326,17 @@ Toolchain (see `android/gradle/libs.versions.toml`): **Kotlin 2.1.20**, **AGP 8.
 - **Zero `java.lang.management.*` in Android unit tests.** Android test runtimes do not support JDK-only `java.lang.management.*` (`ManagementFactory`, `ThreadMXBean`) or `com.sun.management.*`. Do not add hard imports or direct type references in tests; if allocation telemetry is truly needed, use an optional `runCatching { Class.forName(...) }` reflection probe that skips gracefully when unavailable, and never assert on it as a required pass condition. Prefer deterministic counters/timing for unit tests.
 - Keep release builds free of debug logging; verify `android/util/Log.v`/`Log.d` stripping rules remain intact.
 
+**Screens and controls**
+
+- Build screens from `:core-ui` (`AuraButton`, `AuraToggle`, `AuraSlider`, `AuraSwitchRow`, `AuraPanel`…). Add to it before styling something by hand.
+- Panels are opaque near-black. The glasses add light, so see-through panels stacked on each other become unreadable.
+- Controls are at least 48 dp, text at least 13 sp, labels in sentence case, and every icon-only control has a spoken label. `UiHarness.auditControls` checks this on every screen in every test run.
+- Show only what the app has measured. If a value isn't known yet, say so.
+- UI tests draw the real screens on the JVM (Robolectric). Each run leaves screenshots in `<module>/build/ui-shots/`; look at them when you change a screen.
+
 **R8 / ProGuard rules**
 
-There are **7** rule files: `android/app/proguard-rules.pro` plus one `consumer-rules.pro` in each of the six library modules (`core-xr`, `feature-workspace`, `feature-openai`, `feature-voice`, `native-neutts`, `native-bloodxr`). Every library `build.gradle.kts` must declare `consumerProguardFiles("consumer-rules.pro")`. `tests/proguard-rules.test.mjs` validates all of them (8 cases):
+There are **8** rule files: `android/app/proguard-rules.pro` plus one `consumer-rules.pro` in each of the seven library modules (`core-ui`, `core-xr`, `feature-workspace`, `feature-openai`, `feature-voice`, `native-neutts`, `native-bloodxr`). Every library `build.gradle.kts` must declare `consumerProguardFiles("consumer-rules.pro")`. `tests/proguard-rules.test.mjs` validates all of them (8 cases):
 
 | Rule area | Requirement |
 | :--- | :--- |

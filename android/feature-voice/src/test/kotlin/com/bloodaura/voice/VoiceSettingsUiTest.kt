@@ -1,0 +1,193 @@
+package com.bloodaura.voice
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import com.bloodaura.core.protocol.AuraThemePreset
+import com.bloodaura.core.protocol.NeuVoiceCatalog
+import com.bloodaura.neutts.NeuTtsCatalog
+import com.bloodaura.neutts.NeuTtsInstallState
+import com.bloodaura.neutts.NeuTtsVoice
+import com.bloodaura.openai.OpenAiAuthMode
+import com.bloodaura.openai.OpenAiAuthSession
+import com.bloodaura.openai.OpenAiAuthState
+import com.bloodaura.ui.AuraPalette
+import com.bloodaura.ui.AuraTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w760dp-h1100dp-mdpi")
+class VoiceSettingsUiTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val calls = mutableListOf<String>()
+    private val actions = object : VoiceSettingsActions {
+        override fun signIn() { calls += "sign-in" }
+        override fun cancelSignIn() { calls += "cancel-sign-in" }
+        override fun signOut() { calls += "sign-out" }
+        override fun useApiKey(key: String) { calls += "key:$key" }
+        override fun selectVoice(voice: NeuTtsVoice) { calls += "voice:${voice.id}" }
+        override fun deleteVoice(voice: NeuTtsVoice) { calls += "delete:${voice.id}" }
+        override fun downloadModel(token: String) { calls += "download:$token" }
+        override fun startClone(name: String, language: String) { calls += "clone:$name:$language" }
+        override fun cancelClone() { calls += "cancel-clone" }
+    }
+    private val mine = NeuTtsVoice("cloned_me", "Morning me", "en", "", "words", "cloned_me.mtv", "", isCloned = true)
+    private val missing = NeuTtsInstallState.NotInstalled(listOf("a.gguf"), true, 0)
+
+    private fun show(content: @Composable () -> Unit) = rule.setContent {
+        AuraTheme(AuraThemePreset()) {
+            Column(
+                Modifier.fillMaxSize().background(AuraPalette.Surface).verticalScroll(rememberScrollState()).padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp),
+            ) { content() }
+        }
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach {
+            val label = it.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString() +
+                it.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.joinToString()
+            assertTrue("$name: “$label” is ${it.size}", it.size.width >= 47 && it.size.height >= 47)
+        }
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(bitmap)) }
+        File("build/ui-shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun tap(text: String) = rule.onNode(hasText(text).and(hasClickAction())).performScrollTo().performClick()
+
+    @Test fun wholePageSignedOut() {
+        show {
+            AccountSection(OpenAiAuthState.SignedOut, false, actions)
+            VoicePicker(NeuTtsCatalog.voices + mine, "amelia", "en", actions)
+            NaturalVoiceSection(missing, actions)
+            CloneSection("Blood Aura on XREAL Aura, this is my voice.", false, "", null, "en", actions)
+        }
+        shot("voice-1-signed-out")
+    }
+
+    @Test fun wholePageBusy() {
+        show {
+            AccountSection(OpenAiAuthState.SignedIn(OpenAiAuthSession(accessToken = "t", email = "someone@example.com", planType = "plus")), true, actions)
+            VoicePicker(NeuTtsCatalog.voices + mine, "cloned_me", "en", actions)
+            NaturalVoiceSection(NeuTtsInstallState.Downloading("a", 1, 5, 10, 20, 0.42f), actions)
+            CloneSection("Blood Aura on XREAL Aura, this is my voice.", true, "Recording voice sample… 40%", null, "en", actions)
+        }
+        rule.onNodeWithText("ChatGPT Plus").assertExists()
+        rule.onNodeWithText("42%").assertExists()
+        shot("voice-2-busy")
+        tap("Cancel"); tap("Sign out")
+        assertEquals(listOf("cancel-clone", "sign-out"), calls)
+    }
+
+    @Test fun problemsAreSaidPlainly() {
+        show {
+            AccountSection(OpenAiAuthState.Error("The browser was closed before sign-in finished."), false, actions)
+            NaturalVoiceSection(NeuTtsInstallState.Error("That token was refused."), actions)
+            CloneSection("Say this.", false, "", "Recording failed. Check microphone permission and try again.", "en", actions)
+        }
+        rule.onNodeWithText("The browser was closed before sign-in finished.").assertExists()
+        rule.onNodeWithText("That token was refused.").assertExists()
+        rule.onNodeWithText("Recording failed. Check microphone permission and try again.").assertExists()
+        shot("voice-3-problems")
+        tap("Sign in with ChatGPT")
+        assertEquals(listOf("sign-in"), calls)
+    }
+
+    @Test fun waitingForTheBrowserCanBeCancelled() {
+        show { AccountSection(OpenAiAuthState.SigningIn("https://example.com"), false, actions) }
+        tap("Cancel")
+        assertEquals(listOf("cancel-sign-in"), calls)
+    }
+
+    @Test fun apiKeyIsMaskedAndClearedAfterUse() {
+        show { AccountSection(OpenAiAuthState.SignedOut, false, actions) }
+        tap("Use an API key instead")
+        rule.onNodeWithText("Connect").assertIsNotEnabled()
+        val field = rule.onNodeWithContentDescription("OpenAI API key")
+        field.performTextInput("  sk-test  ")
+        assertFalse(field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text.contains("sk-test"))
+        rule.onNodeWithText("Connect").assertIsEnabled().performClick()
+        assertEquals(listOf("key:sk-test"), calls)
+        assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    @Test fun pickingALanguageThenAVoice() {
+        show { VoicePicker(NeuTtsCatalog.voices, "amelia", "en", actions) }
+        rule.onNode(hasText("Amelia").and(hasClickAction())).assertIsSelected()
+        rule.onNodeWithText("Your voices").assertDoesNotExist()
+        tap("Japanese"); tap("Kenji")
+        assertEquals(listOf("voice:kenji"), calls)
+    }
+
+    @Test fun deletingAVoiceAsksFirst() {
+        show { VoicePicker(NeuTtsCatalog.voices + mine, "cloned_me", "en", actions) }
+        val bin = { rule.onNodeWithContentDescription("Delete Morning me").performClick() }
+        bin(); tap("Keep")
+        assertTrue(calls.isEmpty())
+        bin(); tap("Delete")
+        assertEquals(listOf("delete:cloned_me"), calls)
+    }
+
+    @Test fun recordingNeedsAName() {
+        show { CloneSection("Say this.", false, "", null, "en-GB", actions) }
+        rule.onNodeWithText("Record").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Name this voice").performTextInput("Desk")
+        tap("Record")
+        assertEquals(listOf("clone:Desk:en"), calls)
+    }
+
+    @Test fun downloadNeedsAToken() {
+        show { NaturalVoiceSection(missing, actions) }
+        rule.onNodeWithText("Download").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Hugging Face read token").performTextInput("hf_x")
+        tap("Download")
+        assertEquals(listOf("download:hf_x"), calls)
+    }
+
+    @Test fun apiKeyAccountsAreNotCalledSubscriptions() {
+        assertEquals("Connected with an API key", accountTitle(OpenAiAuthSession(mode = OpenAiAuthMode.API_KEY, apiKey = "k")))
+        assertEquals("ChatGPT Pro", accountTitle(OpenAiAuthSession(planType = "pro")))
+    }
+
+    @Test fun everyLanguageHasVoicesAndBothCatalogsAgree() {
+        NeuTtsCatalog.baseLanguageCodes.forEach { assertTrue(it, voicesFor(NeuTtsCatalog.voices, it).isNotEmpty()) }
+        // Offline voice commands use the shared list; a name missing from the engine could never be switched to.
+        assertEquals(NeuTtsCatalog.voices.map { it.id to it.language }.toSet(), NeuVoiceCatalog.BUILT_IN.map { it.id to it.language }.toSet())
+    }
+}

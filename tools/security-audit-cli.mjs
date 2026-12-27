@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 const EXPECTED_WASM_COUNT = 12;
-const EXPECTED_ANDROID_MODULES = 7;
+const EXPECTED_ANDROID_MODULES = 8;
 
 const WASM_V1_HEADER = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 
@@ -836,7 +836,7 @@ export function runSecurityAudit({ root = REPO_ROOT } = {}) {
       }
       const validRuleFiles = ruleFiles.filter((name) => {
         const text = readTextFile(join(moduleDir, name)) || '';
-        return text.trim().length > 0 && /^\s*-keep\b/m.test(text);
+        return text.trim().length > 0 && /^\s*-keep\w*\b/m.test(text);
       });
       const referenced = validRuleFiles.filter((name) => {
         if (gradleText.includes(name)) return true;
@@ -855,7 +855,7 @@ export function runSecurityAudit({ root = REPO_ROOT } = {}) {
     record(
       'hygiene.r8-proguard-rules',
       'static-hygiene',
-      'R8/ProGuard keep rules wired in all 7 Android modules',
+      'R8/ProGuard keep rules wired in all 8 Android modules',
       7,
       proguardOk,
       proguardOk
@@ -1047,7 +1047,7 @@ Checks (16 · 100 points):
     secret-stripping backup · biometric vault · privacy LED shield · PII redactor
   Static Hygiene (33)
     zero hardcoded secrets in production sources · zero eval/new Function in
-    site/js · zero stray .class/.jar files · R8/ProGuard rules in all 7 modules
+    site/js · zero stray .class/.jar files · R8/ProGuard rules in all 8 modules
   Protocol Integrity (5)
     shared/protocol/aura_commands.json byte-identical to site/assets copy
 

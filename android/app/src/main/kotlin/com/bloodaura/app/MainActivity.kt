@@ -6,7 +6,11 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -15,7 +19,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.bloodaura.app.xr.BloodAuraXrShell
 import com.bloodaura.app.xr.XrSessionController
+import com.bloodaura.core.protocol.SetVoicePersonaCommand
+import com.bloodaura.voice.VoiceSettingsPanel
+import com.bloodaura.voice.VoiceToVoiceOrchestrator
 import com.bloodaura.workspace.ui.AuraSpatialRoot
+import com.bloodaura.workspace.ui.InstalledAppInfo
+import com.bloodaura.workspace.ui.LocalAppIcons
+import com.bloodaura.workspace.ui.LocalWorldsDrawn
+import com.bloodaura.workspace.ui.VoicePanel
+import com.bloodaura.workspace.ui.rememberGameControllerName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Blood Aura's Android XR entry point for the XREAL Aura.
@@ -54,16 +70,35 @@ class MainActivity : ComponentActivity() {
         runtime.handleDeepLink(intent?.data)
 
         setContent {
-            val apps = remember { runtime.installedApps() }
+            val apps by produceState(emptyList<InstalledAppInfo>()) {
+                value = withContext(Dispatchers.IO) { runtime.installedApps() }
+            }
+            val icons = remember { runtime::appIcon }
+            val scope = rememberCoroutineScope()
+            val voicePanel = remember { voicePanelFor(scope) }
             BloodAuraXrShell(useXr = runtime.isXrDevice) {
-                AuraSpatialRoot(
-                    bus = runtime.commandBus,
-                    voiceBridge = runtime.voiceBridge,
-                    installedApps = apps,
-                    onExit = { finish() },
-                )
+                CompositionLocalProvider(LocalAppIcons provides icons, LocalWorldsDrawn provides runtime.bloodXrHost.drawsWorlds) {
+                    AuraSpatialRoot(
+                        bus = runtime.commandBus,
+                        voiceBridge = runtime.voiceBridge,
+                        installedApps = apps,
+                        palmMenu = runtime.palmMenu,
+                        controllerName = rememberGameControllerName(),
+                        voicePanel = voicePanel,
+                        onExit = { finish() },
+                    )
+                }
             }
         }
+    }
+
+    /** Account and voice settings, when the full voice engine is running. */
+    private fun voicePanelFor(scope: CoroutineScope): VoicePanel? {
+        val orchestrator = runtime.voiceBridge as? VoiceToVoiceOrchestrator ?: return null
+        val select: (String, String) -> Unit = { voiceId, language ->
+            scope.launch { runtime.commandBus.dispatch(SetVoicePersonaCommand(voiceId = voiceId, language = language)) }
+        }
+        return { howItTalks -> VoiceSettingsPanel(orchestrator, select, howItTalks) }
     }
 
     override fun onNewIntent(intent: Intent) {

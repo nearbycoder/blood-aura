@@ -26,3 +26,6 @@ node_modules/
 .blood/
 *.wasm.map
 target/
+
+# CMake output from native Android builds
+.cxx/

@@ -806,6 +806,7 @@ export function checkPwa() {
 
 const PROGUARD_RULES = [
   'app/proguard-rules.pro',
+  'core-ui/consumer-rules.pro',
   'core-xr/consumer-rules.pro',
   'feature-openai/consumer-rules.pro',
   'feature-voice/consumer-rules.pro',
@@ -849,7 +850,7 @@ export function checkProguard() {
       status: 'fail',
       path: dir,
       detail: `${ready}/${PROGUARD_RULES.length} ready · ${problems.join(' · ')}`,
-      fix: 'git checkout -- android/app/proguard-rules.pro android/core-xr/consumer-rules.pro android/feature-openai/consumer-rules.pro android/feature-voice/consumer-rules.pro android/feature-workspace/consumer-rules.pro android/native-bloodxr/consumer-rules.pro android/native-neutts/consumer-rules.pro',
+      fix: 'git checkout -- android/app/proguard-rules.pro android/core-ui/consumer-rules.pro android/core-xr/consumer-rules.pro android/feature-openai/consumer-rules.pro android/feature-voice/consumer-rules.pro android/feature-workspace/consumer-rules.pro android/native-bloodxr/consumer-rules.pro android/native-neutts/consumer-rules.pro',
     };
   }
   return {

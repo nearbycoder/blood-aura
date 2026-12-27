@@ -58,6 +58,9 @@ interface BloodXrHost {
     /** World id currently mounted in the native surface, if any. */
     val mountedWorldId: StateFlow<String?>
 
+    /** True once this host puts the world's frames on a display. Tracking which world is active is not enough. */
+    val drawsWorlds: Boolean get() = false
+
     fun launchWorld(worldId: String, immersive: Boolean, windowId: String)
 
     fun closeWorld(worldId: String, windowId: String?)

@@ -338,13 +338,11 @@ data class QueuedUtterance(
         return ageMs(nowMs) > maxStaleMs
     }
 
-    fun gains(): SpatialStereoGains = anchor.stereoGains()
-
     fun gains(
-        listenerX: Float,
-        listenerY: Float,
-        listenerZ: Float,
-        listenerYawDeg: Float,
+        listenerX: Float = 0f,
+        listenerY: Float = 0f,
+        listenerZ: Float = 0f,
+        listenerYawDeg: Float = 0f,
     ): SpatialStereoGains = anchor.stereoGains(listenerX, listenerY, listenerZ, listenerYawDeg)
 
     companion object {

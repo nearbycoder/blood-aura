@@ -6,7 +6,8 @@
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,15 +45,20 @@ const SWATCH_X = [-0.21, -0.07, 0.07, 0.21];
 const MIRROR_X = 0.36;
 const INSTANCE_TRANSFORM_WORDS = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11];
 
+const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
+const hasBloodCompiler = existsSync(bloodBin);
+
 let buildOutput = '';
 let wasmBytes = null;
 
 before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
+  if (hasBloodCompiler) {
+    buildOutput = execFileSync(process.execPath, [buildScript], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, NO_COLOR: '1' },
+    });
+  }
   wasmBytes = readFileSync(siteWasmPath);
 });
 
@@ -159,7 +165,9 @@ test('Aura Studio 3D builds a real Blood 0.0.22 bxr.abi v1 WASM module', async (
   const gzipSize = gzipSync(wasmBytes).length;
   assert.equal(rawSize, wasmBytes.length);
   assert.ok(gzipSize > 0 && gzipSize < rawSize, 'gzip size should be smaller than raw size');
-  assert.match(buildOutput, /Aura Studio 3D XR wasm/);
+  if (hasBloodCompiler) {
+    assert.match(buildOutput, /Aura Studio 3D XR wasm/);
+  }
 
   const session = await loadSession();
   try {

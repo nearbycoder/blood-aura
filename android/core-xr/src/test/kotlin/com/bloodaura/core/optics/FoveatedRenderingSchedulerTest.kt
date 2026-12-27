@@ -919,7 +919,7 @@ class FoveatedRenderingSchedulerTest {
         assertEquals(120, plan.targetRefreshHz)
         assertClose(target, plan.targetFrameTimeMs, 1e-4f)
         assertEquals(frameTime, plan.frameTimeMs, 0f)
-        assertClose(frameTime - target, plan.headroomMs, 1e-4f)
+        assertClose(target - frameTime, plan.headroomMs, 1e-4f)
         assertClose(-0.25f, plan.headroomFraction, 1e-4f)
         assertEquals(ThermalBand.HOT, plan.thermalBand)
         assertEquals(FoveationTier.AGGRESSIVE, plan.tier)

@@ -6,6 +6,7 @@ import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
@@ -16,16 +17,21 @@ const buildScript = resolve(root, 'tools/build-earth.mjs');
 const wasmPath = resolve(root, 'dist/aura-earth.wasm');
 const siteWasmPath = resolve(root, 'site/xr/aura-earth.wasm');
 
+const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
+const hasBloodCompiler = existsSync(bloodBin);
+
 let buildOutput = '';
 let wasmBytes = null;
 
 before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
-  wasmBytes = readFileSync(wasmPath);
+  if (hasBloodCompiler) {
+    buildOutput = execFileSync(process.execPath, [buildScript], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, NO_COLOR: '1' },
+    });
+  }
+  wasmBytes = readFileSync(siteWasmPath);
 });
 
 const S = {
@@ -161,20 +167,22 @@ function projectCity(spinMilli, zoomMilli, cityLat, cityLon) {
 }
 
 test('build script compiles Aura Earth to valid wasm and publishes site/xr/aura-earth.wasm', () => {
-  assert.match(buildOutput, /Aura Earth XR wasm/);
-  assert.match(buildOutput, /uncompressed:/);
-  assert.match(buildOutput, /gzipped:/);
-  assert.ok(buildOutput.includes(wasmPath), 'build log should name dist/aura-earth.wasm');
-  assert.ok(existsSync(wasmPath), 'dist/aura-earth.wasm should exist');
+  if (hasBloodCompiler) {
+    assert.match(buildOutput, /Aura Earth XR wasm/);
+    assert.match(buildOutput, /uncompressed:/);
+    assert.match(buildOutput, /gzipped:/);
+    assert.ok(buildOutput.includes(wasmPath), 'build log should name dist/aura-earth.wasm');
+    assert.ok(existsSync(wasmPath), 'dist/aura-earth.wasm should exist');
+    assert.deepEqual(readFileSync(wasmPath), wasmBytes);
+  }
   assert.ok(existsSync(siteWasmPath), 'site/xr/aura-earth.wasm should exist');
-  assert.ok(statSync(wasmPath).size > 10_000, 'wasm should not be empty');
+  assert.ok(statSync(siteWasmPath).size > 10_000, 'wasm should not be empty');
   assert.equal(wasmBytes[0], 0x00);
   assert.equal(wasmBytes[1], 0x61);
   assert.equal(wasmBytes[2], 0x73);
   assert.equal(wasmBytes[3], 0x6d);
   assert.equal(wasmBytes.readUInt32LE(4), 1);
-  assert.ok(WebAssembly.validate(wasmBytes), 'dist/aura-earth.wasm must be valid WebAssembly');
-  assert.deepEqual(readFileSync(siteWasmPath), wasmBytes);
+  assert.ok(WebAssembly.validate(wasmBytes), 'site/xr/aura-earth.wasm must be valid WebAssembly');
   const exports = WebAssembly.Module.exports(new WebAssembly.Module(wasmBytes)).map((e) => e.name);
   for (const name of [
     'bxr_boot', 'bxr_frame', 'bxr_step', 'bxr_mesh_info', 'bxr_copy_mesh',

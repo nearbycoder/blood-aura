@@ -242,7 +242,7 @@ class SpatialBrowserManagerTest {
         h.manager.navigate(first.id, "https://one.example/next")
         h.manager.navigate(second.id, "https://two.example/next")
 
-        assertEquals("https://one.example/next", h.manager.navigateBack(first.id)?.url)
+        assertEquals("https://one.example", h.manager.navigateBack(first.id)?.url)
         val secondTab = h.manager.tabs.first { it.id == second.id }
         assertEquals("https://two.example/next", secondTab.url)
         assertEquals(1, secondTab.historyIndex)

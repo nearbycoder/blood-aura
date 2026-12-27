@@ -731,7 +731,7 @@ class VoiceInterpreterLatencyStressTest {
         assertEquals(595.0, rollingOverall["p50Ms"]!!.jsonPrimitive.double, 1e-9)
         assertEquals(595.0, rollingOverall["p95Ms"]!!.jsonPrimitive.double, 1e-9)
         assertEquals(595.0, rollingOverall["p99Ms"]!!.jsonPrimitive.double, 1e-9)
-        assertEquals("PASS", rollingOverall["p95BudgetStatus"]!!.jsonPrimitive.content)
+        assertEquals("WARN", rollingOverall["p95BudgetStatus"]!!.jsonPrimitive.content)
         assertFalse(rollingOverall["regressionDetected"]!!.jsonPrimitive.boolean)
         val rollingStages = rolling["stages"]!!.jsonObject
         assertEquals(8, rollingStages.size)

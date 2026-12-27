@@ -1,0 +1,17 @@
+/// Blood Aura — the 3D Spatial OS stage for XREAL Aura, written in Blood for Blood XR.
+/// Builds to WebAssembly (site/xr/blood-aura.wasm) and android-arm64 (libblood_aura_xr.so).
+Package {
+    name: "blood_aura"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr", source: .Path { path: "../vendor/blood-xr/engine/world" } }
+        Dep { name: "bxr.abi", source: .Path { path: "../vendor/blood-xr/engine/abi" } }
+        Dep { name: "bxr.geo", source: .Path { path: "../vendor/blood-xr/engine/geo" } }
+        Dep { name: "bxr.input", source: .Path { path: "../vendor/blood-xr/engine/input" } }
+        Dep { name: "bxr.interact", source: .Path { path: "../vendor/blood-xr/engine/interact" } }
+        Dep { name: "bxr.anim", source: .Path { path: "../vendor/blood-xr/engine/anim" } }
+        Dep { name: "bxr.ui", source: .Path { path: "../vendor/blood-xr/engine/ui" } }
+    ]
+    caps: []
+    ffi: Ffi { symbols: ["bxr_*", "aura_*"] }
+}

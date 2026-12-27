@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Blood Aura</string>
+    <string name="app_tagline">Spatial OS for XREAL Aura</string>
+    <string name="oauth_scheme">bloodaura</string>
+    <string name="oauth_host">auth</string>
+    <string name="oauth_callback_path">/callback</string>
+    <string name="cd_voice_orb">NeuTTS voice orb</string>
+    <string name="cd_open_launcher">Open app launcher</string>
+    <string name="cd_dimming">Electrochromic dimming level</string>
+    <string name="cd_radial_menu">Palm radial command menu</string>
+</resources>

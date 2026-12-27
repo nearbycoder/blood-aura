@@ -1,0 +1,112 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Blood Aura — design tokens
+   Obsidian optical void · additive glass · Blood Crimson + Prism Cyan accents
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: dark;
+
+  --font-display: "Syne", "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-grotesk: "Space Grotesk", "Syne", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Optical void surfaces */
+  --void: #05050a;
+  --void-2: #080811;
+  --void-3: #0d0e19;
+  --panel: #0a0b14;
+  --ink: #f8f6fb;
+  --ink-2: #dcd8e6;
+  --muted: #a39fb0;
+  --dim: #757182;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.17);
+
+  /* Hardware palette */
+  --crimson: #ff2e58;
+  --crimson-hot: #ff6b8b;
+  --cyan: #38bdf8;
+  --cyan-soft: #8bdcff;
+  --gold: #f5c451;
+  --violet: #a78bfa;
+  --mint: #2dffb3;
+  --amber: #ffb347;
+
+  /* Themeable spatial glass tokens — Blood Crimson is the default */
+  --accent: #ff2e58;
+  --accent-rgb: 255, 46, 88;
+  --accent-hot: #ff8aa3;
+  --accent-ink: #ffffff;
+  --accent-2: #38bdf8;
+  --accent-2-rgb: 56, 189, 248;
+  --accent-wash: rgba(255, 46, 88, 0.2);
+  --accent-soft: rgba(255, 46, 88, 0.11);
+  --accent-glow: rgba(255, 46, 88, 0.55);
+  --accent-rim: linear-gradient(135deg, #ff6b8b, #ffffff 46%, #38bdf8);
+
+  /* Geometry & motion */
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 20px;
+  --radius-lg: 26px;
+  --radius-xl: 34px;
+  --ease-out: cubic-bezier(0.16, 0.84, 0.28, 1);
+  --ease-spring: cubic-bezier(0.2, 1.28, 0.4, 1);
+  --container: 1240px;
+  --nav-h: 70px;
+  --gutter: clamp(18px, 4vw, 40px);
+}
+
+/* ── Switched live by customize_theme / the theme dots in the simulator ───── */
+:root[data-aura-theme="prism_cyan"] {
+  --accent: #38bdf8;
+  --accent-rgb: 56, 189, 248;
+  --accent-hot: #bae6fd;
+  --accent-ink: #04121d;
+  --accent-2: #ff2e58;
+  --accent-2-rgb: 255, 46, 88;
+  --accent-wash: rgba(56, 189, 248, 0.2);
+  --accent-soft: rgba(56, 189, 248, 0.11);
+  --accent-glow: rgba(56, 189, 248, 0.55);
+  --accent-rim: linear-gradient(135deg, #bae6fd, #ffffff 46%, #ff2e58);
+}
+
+:root[data-aura-theme="obsidian_gold"] {
+  --accent: #f5c451;
+  --accent-rgb: 245, 196, 81;
+  --accent-hot: #ffe7a3;
+  --accent-ink: #191203;
+  --accent-2: #ff2e58;
+  --accent-2-rgb: 255, 46, 88;
+  --accent-wash: rgba(245, 196, 81, 0.2);
+  --accent-soft: rgba(245, 196, 81, 0.11);
+  --accent-glow: rgba(245, 196, 81, 0.5);
+  --accent-rim: linear-gradient(135deg, #ffe7a3, #ffffff 46%, #ff2e58);
+}
+
+:root[data-aura-theme="pure_minimal"] {
+  --accent: #f4f6fb;
+  --accent-rgb: 244, 246, 251;
+  --accent-hot: #ffffff;
+  --accent-ink: #070810;
+  --accent-2: #9aa4b2;
+  --accent-2-rgb: 154, 164, 178;
+  --accent-wash: rgba(244, 246, 251, 0.15);
+  --accent-soft: rgba(244, 246, 251, 0.08);
+  --accent-glow: rgba(244, 246, 251, 0.36);
+  --accent-rim: linear-gradient(135deg, #ffffff, #dfe4ee 46%, #9aa4b2);
+}
+
+:root[data-aura-theme="neon_arcade"] {
+  --accent: #b06bff;
+  --accent-rgb: 176, 107, 255;
+  --accent-hot: #e3ccff;
+  --accent-ink: #0c0518;
+  --accent-2: #2dffb3;
+  --accent-2-rgb: 45, 255, 179;
+  --accent-wash: rgba(176, 107, 255, 0.2);
+  --accent-soft: rgba(176, 107, 255, 0.11);
+  --accent-glow: rgba(176, 107, 255, 0.55);
+  --accent-rim: linear-gradient(135deg, #e3ccff, #ffffff 46%, #2dffb3);
+}

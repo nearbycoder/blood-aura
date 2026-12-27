@@ -1,0 +1,921 @@
+/// Blood Aura's 3D spatial OS stage: additive-optics floating panel pool, reactive voice orb,
+/// bare-hand workspace interaction and live scene commands. Every frame draws from hidden pools
+/// spawned once in `setup`, so warm frames allocate nothing.
+namespace blood_aura
+
+pub const MODE_COMMAND: u32 = 0
+pub const MODE_CINEMA: u32 = 1
+pub const MODE_GAMING: u32 = 2
+pub const MODE_FOCUS: u32 = 3
+pub const MODE_SANDBOX: u32 = 4
+
+pub const VOICE_IDLE: u32 = 0
+pub const VOICE_LISTENING: u32 = 1
+pub const VOICE_THINKING: u32 = 2
+pub const VOICE_SPEAKING: u32 = 3
+
+pub const PANEL_POOL: u64 = 16
+pub const PEDESTALS: u64 = 5
+pub const MOTES: u64 = 24
+pub const LAUNCHER: u64 = 5
+pub const TARGET_HZ: u32 = 120
+
+pub const NONE: u32 = 0xffff_ffff
+
+pub const ACCENT_CRIMSON: u32 = 0xff3b5c
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5029, 0.9387)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const DEG: f32 = 0.017453292519943295
+
+const DEFAULT_DIM: [u32; 5] = [2u32, 5, 4, 3, 1]
+const DEFAULT_CURVE: [f32; 5] = [24.0f32, 42.0, 30.0, 12.0, 18.0]
+const DEFAULT_PANELS: [u64; 5] = [8u64, 3, 6, 1, 8]
+
+/// Additive light on clear lenses: no depth write so panel glass and rims layer like holograms.
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+@inline(always)
+fn panel_point(center: math.Vec3, right: math.Vec3, forward: math.Vec3, x: f32, y: f32, z: f32) -> math.Vec3 {
+    center.add(right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(forward.scale(z))
+}
+
+priv fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+@derive(Copy)
+struct Spot { center: math.Vec3, yaw: f32, width: f32, height: f32 }
+
+priv fn arc_spot(angle_deg: f32, radius: f32, y: f32, width: f32, height: f32) -> Spot {
+    let a = angle_deg * DEG
+    let (s, c) = std.f32.sin_cos(a)
+    Spot { center: math.Vec3.new(radius * s, y, -radius * c), yaw: -a, width, height }
+}
+
+priv fn spot_of(mode: u32, i: u64) -> Spot {
+    if mode == MODE_COMMAND {
+        if i < 8 {
+            let angle = -56.0 + i.to_f32() * 16.0
+            let y = 1.48 + if i % 2 == 0 { 0.0 } else { 0.03 }
+            return arc_spot(angle, 2.75, y, 0.72, 0.46)
+        }
+        let k = i - 8
+        return arc_spot(-180.0 + k.to_f32() * 45.0, 2.45, 1.45, 0.62, 0.42)
+    }
+    if mode == MODE_CINEMA {
+        if i == 0 { return Spot { center: math.Vec3.new(0.0, 1.42, -4.9), yaw: 0.0, width: 5.6, height: 2.4 } }
+        if i == 1 { return arc_spot(-52.0, 3.4, 1.15, 0.72, 0.48) }
+        if i == 2 { return arc_spot(52.0, 3.4, 1.15, 0.72, 0.48) }
+        let k = i - 3
+        return arc_spot(-180.0 + k.to_f32() * 30.0, 3.9, 1.4, 0.72, 0.48)
+    }
+    if mode == MODE_GAMING {
+        if i == 0 { return Spot { center: math.Vec3.new(0.0, 1.48, -1.98), yaw: 0.0, width: 1.36, height: 0.78 } }
+        if i == 1 { return arc_spot(-36.0, 2.05, 1.46, 0.86, 0.52) }
+        if i == 2 { return arc_spot(36.0, 2.05, 1.46, 0.86, 0.52) }
+        if i == 3 { return Spot { center: math.Vec3.new(0.0, 1.94, -1.92), yaw: 0.0, width: 1.12, height: 0.20 } }
+        if i == 4 { return arc_spot(-56.0, 2.15, 1.16, 0.62, 0.38) }
+        if i == 5 { return arc_spot(56.0, 2.15, 1.16, 0.62, 0.38) }
+        let k = i - 6
+        return arc_spot(-180.0 + k.to_f32() * 36.0, 2.6, 1.42, 0.62, 0.42)
+    }
+    if mode == MODE_FOCUS {
+        if i == 0 { return Spot { center: math.Vec3.new(0.0, 1.49, -1.72), yaw: 0.0, width: 1.32, height: 0.86 } }
+        let k = i - 1
+        return arc_spot(-180.0 + k.to_f32() * 36.0, 2.5, 1.45, 0.62, 0.42)
+    }
+    if i < 8 {
+        let angle = -180.0 + i.to_f32() * 45.0
+        let y = if i % 2 == 0 { 1.38 } else { 1.6 }
+        return arc_spot(angle, 1.95, y, 0.64, 0.44)
+    }
+    let k = i - 8
+    arc_spot(-180.0 + k.to_f32() * 45.0 + 22.5, 2.6, 1.5, 0.58, 0.40)
+}
+
+/// The whole spatial stage. Constructed once at `bxr_boot`; all entities are pool members.
+pub struct Aura {
+    tracker: bxr.input.Tracker
+    hands: bxr.interact.Hands
+    mode: u32
+    dimming: u32
+    curvature: f32
+    accent: u32
+    accent_lin: math.Vec3
+    voice: u32
+    workspace_yaw: f32
+    focus_slot: u32
+    ambient: bool
+    time: f32
+    frames: u64
+    glass_mat: bxr.MaterialId
+    frame_mat: bxr.MaterialId
+    halo_mat: bxr.MaterialId
+    orb_core_mat: bxr.MaterialId
+    orb_inner_mat: bxr.MaterialId
+    ring_mat: bxr.MaterialId
+    grid_mat: bxr.MaterialId
+    glass_l: [bxr.Entity; 16]
+    glass_c: [bxr.Entity; 16]
+    glass_r: [bxr.Entity; 16]
+    top_l: [bxr.Entity; 16]
+    top_c: [bxr.Entity; 16]
+    top_r: [bxr.Entity; 16]
+    bot_l: [bxr.Entity; 16]
+    bot_c: [bxr.Entity; 16]
+    bot_r: [bxr.Entity; 16]
+    side_l: [bxr.Entity; 16]
+    side_r: [bxr.Entity; 16]
+    pill: [bxr.Entity; 16]
+    glow: [bxr.Entity; 16]
+    panels_open: [bool; 16]
+    panel_shown: [bool; 16]
+    panel_custom: [bool; 16]
+    panel_offset: [math.Vec3; 16]
+    cur_center: [math.Vec3; 16]
+    cur_yaw: [f32; 16]
+    cur_w: [f32; 16]
+    cur_h: [f32; 16]
+    orb_core: bxr.Entity
+    orb_inner: bxr.Entity
+    orb_halo: bxr.Entity
+    rings: [bxr.Entity; 3]
+    ped_core: [bxr.Entity; 5]
+    ped_ring: [bxr.Entity; 5]
+    ped_halo: [bxr.Entity; 5]
+    launcher: [bxr.Entity; 5]
+    launcher_on: bool
+    launcher_shown: bool
+    launcher_sel: u32
+    launcher_hand: u64
+    grid: bxr.Entity
+    grid_shown: bool
+    horizon_a: bxr.Entity
+    horizon_b: bxr.Entity
+    horizon_shown: bool
+    motes: [bxr.Entity; 24]
+    motes_shown: bool
+    held_panel: [u32; 2]
+    orbit_hand: [bool; 2]
+    hand_prev: [math.Vec3; 2]
+    hand_has_prev: [bool; 2]
+}
+
+/// Builds the stage's world and every pool member once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Aura) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+    let quad = w.mesh(bxr.geo.quad(1.0, 1.0))
+    let orb_mesh = w.mesh(bxr.geo.sphere(1.0, 20, 12))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+    let ring_mesh = w.mesh(bxr.geo.torus(1.0, 0.045, 24, 6))
+    let ped_mesh = w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
+    let grid_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+    let glass_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let frame_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.8))
+    let orb_core_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.8, 2.5, 0.0, 0.0),
+    })
+    let orb_inner_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.65, emissive: math.Vec3.new(0.04, 0.04, 0.04),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+    let skin = w.material(bxr.Material { color: math.Vec3.new(0.88, 0.45, 0.50), roughness: 0.55 })
+    w.name_material(skin, "hands")
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let glass_l: [bxr.Entity; 16] = [zero; 16]
+    let glass_c: [bxr.Entity; 16] = [zero; 16]
+    let glass_r: [bxr.Entity; 16] = [zero; 16]
+    let top_l: [bxr.Entity; 16] = [zero; 16]
+    let top_c: [bxr.Entity; 16] = [zero; 16]
+    let top_r: [bxr.Entity; 16] = [zero; 16]
+    let bot_l: [bxr.Entity; 16] = [zero; 16]
+    let bot_c: [bxr.Entity; 16] = [zero; 16]
+    let bot_r: [bxr.Entity; 16] = [zero; 16]
+    let side_l: [bxr.Entity; 16] = [zero; 16]
+    let side_r: [bxr.Entity; 16] = [zero; 16]
+    let pill: [bxr.Entity; 16] = [zero; 16]
+    let glow: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..16u64 {
+        glass_l[i] = w.spawn_hidden(quad, glass_mat)
+        glass_c[i] = w.spawn_hidden(quad, glass_mat)
+        glass_r[i] = w.spawn_hidden(quad, glass_mat)
+        top_l[i] = w.spawn_hidden(quad, frame_mat)
+        top_c[i] = w.spawn_hidden(quad, frame_mat)
+        top_r[i] = w.spawn_hidden(quad, frame_mat)
+        bot_l[i] = w.spawn_hidden(quad, frame_mat)
+        bot_c[i] = w.spawn_hidden(quad, frame_mat)
+        bot_r[i] = w.spawn_hidden(quad, frame_mat)
+        side_l[i] = w.spawn_hidden(quad, frame_mat)
+        side_r[i] = w.spawn_hidden(quad, frame_mat)
+        pill[i] = w.spawn_hidden(quad, frame_mat)
+        glow[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+
+    let orb_core = w.spawn_hidden(orb_mesh, orb_core_mat)
+    let orb_inner = w.spawn_hidden(orb_mesh, orb_inner_mat)
+    let orb_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    w.set_shown(orb_core, true)
+    w.set_shown(orb_inner, true)
+    w.set_shown(orb_halo, true)
+    let rings: [bxr.Entity; 3] = [zero; 3]
+    for i in 0..3u64 {
+        rings[i] = w.spawn_hidden(ring_mesh, ring_mat)
+        w.set_shown(rings[i], true)
+    }
+
+    let ped_core: [bxr.Entity; 5] = [zero; 5]
+    let ped_ring: [bxr.Entity; 5] = [zero; 5]
+    let ped_halo: [bxr.Entity; 5] = [zero; 5]
+    for i in 0..5u64 {
+        ped_core[i] = w.spawn_hidden(ped_mesh, frame_mat)
+        ped_ring[i] = w.spawn_hidden(ring_mesh, ring_mat)
+        ped_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        w.set_shown(ped_core[i], true)
+        w.set_shown(ped_ring[i], true)
+        w.set_shown(ped_halo[i], true)
+    }
+
+    let launcher: [bxr.Entity; 5] = [zero; 5]
+    for i in 0..5u64 { launcher[i] = w.spawn_hidden(quad, frame_mat) }
+
+    let grid = w.spawn_hidden(grid_mesh, grid_mat)
+    let horizon_a = w.spawn_hidden(ring_mesh, ring_mat)
+    let horizon_b = w.spawn_hidden(ring_mesh, ring_mat)
+    let motes: [bxr.Entity; 24] = [zero; 24]
+    for i in 0..24u64 { motes[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let look = bxr.interact.Look.new(mut w)
+    let hands = bxr.interact.Hands.new(mut w, skin, look)
+
+    let open: [bool; 16] = [false; 16]
+    for i in 0..8u64 { open[i] = true }
+
+    let aura = Aura {
+        tracker: bxr.input.Tracker.new(), hands
+        mode: MODE_COMMAND, dimming: DEFAULT_DIM[0], curvature: DEFAULT_CURVE[0]
+        accent: ACCENT_CRIMSON, accent_lin: bxr.light_of(ACCENT_CRIMSON)
+        voice: VOICE_IDLE, workspace_yaw: 0.0, focus_slot: 0, ambient: true, time: 0.0, frames: 0
+        glass_mat, frame_mat, halo_mat, orb_core_mat, orb_inner_mat, ring_mat, grid_mat
+        glass_l, glass_c, glass_r, top_l, top_c, top_r, bot_l, bot_c, bot_r, side_l, side_r, pill, glow
+        panels_open: open, panel_shown: [false; 16], panel_custom: [false; 16], panel_offset: [math.Vec3.ZERO; 16]
+        cur_center: [math.Vec3.ZERO; 16], cur_yaw: [0.0; 16], cur_w: [0.0; 16], cur_h: [0.0; 16]
+        orb_core, orb_inner, orb_halo, rings, ped_core, ped_ring, ped_halo, launcher
+        launcher_on: false, launcher_shown: false, launcher_sel: 0, launcher_hand: 0
+        grid, grid_shown: false, horizon_a, horizon_b, horizon_shown: false
+        motes, motes_shown: false
+        held_panel: [NONE; 2], orbit_hand: [false; 2], hand_prev: [math.Vec3.ZERO; 2], hand_has_prev: [false; 2]
+    }
+    (w, aura)
+}
+
+pub fn Aura.open_count(a: Aura) -> u32 {
+    let n: u32 = 0
+    for i in 0..16u64 { if a.panels_open[i] { n += 1 } }
+    n
+}
+
+pub fn Aura.set_mode(mut a: Aura, mode: u32) {
+    let m = if mode > MODE_SANDBOX { MODE_SANDBOX } else { mode }
+    a.mode = m
+    a.dimming = DEFAULT_DIM[m.to_u64()]
+    a.curvature = DEFAULT_CURVE[m.to_u64()]
+    a.focus_slot = 0
+    a.workspace_yaw = 0.0
+    let count = DEFAULT_PANELS[m.to_u64()]
+    for i in 0..16u64 {
+        a.panels_open[i] = i < count
+        a.panel_custom[i] = false
+        a.panel_offset[i] = math.Vec3.ZERO
+    }
+    a.held_panel = [NONE; 2]
+    a.orbit_hand = [false; 2]
+}
+
+pub fn Aura.set_dimming(mut a: Aura, level: u32) {
+    a.dimming = if level > 5 { 5 } else { level }
+}
+
+pub fn Aura.set_curvature(mut a: Aura, degrees: f32) {
+    a.curvature = clampf(degrees, 0.0, 60.0)
+}
+
+pub fn Aura.set_accent(mut a: Aura, hex: u32) {
+    a.accent = hex & 0x00ff_ffff
+    a.accent_lin = bxr.light_of(a.accent)
+}
+
+pub fn Aura.set_voice(mut a: Aura, state: u32) {
+    a.voice = if state > VOICE_SPEAKING { VOICE_SPEAKING } else { state }
+}
+
+pub fn Aura.cycle_voice(mut a: Aura) {
+    a.voice = (a.voice + 1) % 4
+}
+
+pub fn Aura.add_panel(mut a: Aura) {
+    for i in 0..16u64 {
+        if !a.panels_open[i] {
+            a.panels_open[i] = true
+            a.panel_custom[i] = false
+            a.panel_offset[i] = math.Vec3.ZERO
+            return
+        }
+    }
+}
+
+pub fn Aura.close_panel(mut a: Aura, index: u32) {
+    if index == NONE {
+        let last: u64 = 16
+        loop {
+            if last == 0 { return }
+            last -= 1
+            if a.panels_open[last] {
+                a.panels_open[last] = false
+                if a.held_panel[0].to_u64() == last { a.held_panel[0] = NONE }
+                if a.held_panel[1].to_u64() == last { a.held_panel[1] = NONE }
+                return
+            }
+        }
+    }
+    if index < 16 {
+        a.panels_open[index.to_u64()] = false
+        if a.held_panel[0] == index { a.held_panel[0] = NONE }
+        if a.held_panel[1] == index { a.held_panel[1] = NONE }
+    }
+}
+
+pub fn Aura.set_panel_count(mut a: Aura, count: u32) {
+    let c = if count > 16 { 16u64 } else { count.to_u64() }
+    for i in 0..16u64 {
+        if i < c {
+            if !a.panels_open[i] {
+                a.panels_open[i] = true
+                a.panel_custom[i] = false
+                a.panel_offset[i] = math.Vec3.ZERO
+            }
+        } else {
+            a.panels_open[i] = false
+            if a.held_panel[0].to_u64() == i { a.held_panel[0] = NONE }
+            if a.held_panel[1].to_u64() == i { a.held_panel[1] = NONE }
+        }
+    }
+}
+
+pub fn Aura.recenter(mut a: Aura) {
+    a.workspace_yaw = 0.0
+    for i in 0..16u64 {
+        a.panel_custom[i] = false
+        a.panel_offset[i] = math.Vec3.ZERO
+    }
+    a.held_panel = [NONE; 2]
+    a.orbit_hand = [false; 2]
+    a.hand_has_prev = [false; 2]
+}
+
+/// Status words read back by Kotlin/JNI and the web demo: mode, panels, curvature, dimming, accent, voice.
+pub fn Aura.fill_status(a: Aura, mut out: [u32]) -> u32 {
+    let values = [
+        bxr.abi.VERSION, a.mode, a.open_count(), (a.curvature * 100.0 + 0.5).to_u32(), a.dimming,
+        a.accent, a.voice, a.workspace_yaw.to_bits(), if a.ambient { 1u32 } else { 0u32 },
+        (a.frames & 0xffff_ffff).to_u32(), (a.time * 1000.0).to_u32(), TARGET_HZ,
+        a.focus_slot, if a.launcher_on { 1u32 } else { 0u32 }, if a.grid_shown { 1u32 } else { 0u32 }, 0u32,
+    ]
+    let n = std.num.min(out.len, 16)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}
+
+priv fn compute_layout(mut a: Aura) {
+    let ws = quat_y(a.workspace_yaw)
+    for i in 0..16u64 {
+        let spot = spot_of(a.mode, i)
+        let center = if a.workspace_yaw == 0.0 { spot.center } else { ws.mul_vec3(spot.center) }
+        let yaw = spot.yaw + a.workspace_yaw
+        a.cur_center[i] = if a.panel_custom[i] { center.add(a.panel_offset[i]) } else { center }
+        a.cur_yaw[i] = yaw
+        a.cur_w[i] = spot.width
+        a.cur_h[i] = spot.height
+    }
+}
+
+priv fn orb_position(time: f32) -> math.Vec3 {
+    math.Vec3.new(0.0, 1.01 + std.f32.sin(time * 1.3) * 0.012, -1.12)
+}
+
+priv fn pedestal_pos(a: Aura, k: u64) -> math.Vec3 {
+    let angle = (-38.0 + k.to_f32() * 19.0) * DEG
+    let (s, c) = std.f32.sin_cos(angle + a.workspace_yaw)
+    math.Vec3.new(1.72 * s, 0.72, -1.72 * c)
+}
+
+pub fn Aura.step(mut a: Aura, mut w: bxr.World, f: bxr.input.Frame) {
+    let dt = clampf(f.dt, 0.0, 0.1)
+    a.time += dt
+    a.frames += 1
+    a.tracker.update(f)
+    compute_layout(mut a)
+    process_input(mut w, mut a, f)
+    compute_layout(mut a)
+    draw_panels(mut w, mut a, f)
+    draw_orb(mut w, a)
+    draw_pedestals(mut w, a)
+    draw_dressing(mut w, mut a, f)
+    draw_launcher(mut w, mut a, f)
+    draw_env(mut w, a, f)
+    a.hands.draw(mut w, a.tracker, f)
+}
+
+fn ray_sphere(origin: math.Vec3, dir: math.Vec3, center: math.Vec3, radius: f32) -> f32 {
+    let oc = origin.sub(center)
+    let b = oc.dot(dir)
+    let c = oc.dot(oc) - radius * radius
+    let disc = b * b - c
+    if disc < 0.0 { return -1.0 }
+    let root = std.f32.sqrt(disc)
+    let t = -b - root
+    if t > 0.05 { return t }
+    let t2 = -b + root
+    if t2 > 0.05 { t2 } else { -1.0 }
+}
+
+fn ray_panel(a: Aura, i: u64, origin: math.Vec3, dir: math.Vec3) -> f32 {
+    let center = a.cur_center[i]
+    let yaw = a.cur_yaw[i]
+    let (s, c) = std.f32.sin_cos(yaw)
+    let forward = math.Vec3.new(s, 0.0, c)
+    let denom = dir.dot(forward)
+    if denom.abs() < 0.0001 { return -1.0 }
+    let t = center.sub(origin).dot(forward) / denom
+    if t < 0.05 || t > 9.0 { return -1.0 }
+    let hit = origin.add(dir.scale(t))
+    let right = math.Vec3.new(c, 0.0, -s)
+    let rel = hit.sub(center)
+    let lx = rel.dot(right)
+    let ly = rel.y
+    if lx.abs() <= a.cur_w[i] * 0.54 && ly.abs() <= a.cur_h[i] * 0.54 { t } else { -1.0 }
+}
+
+/// Nearest open panel under a pinch or aim ray, or NONE.
+fn pick_panel(a: Aura, act: bxr.interact.Actor) -> (u32, f32) {
+    let best: u32 = NONE
+    let best_d: f32 = 1000.0
+    let pinch = act.pinch
+    let dir = act.aim.forward()
+    for i in 0..16u64 {
+        if !a.panels_open[i] { continue }
+        let center = a.cur_center[i]
+        let near_r = fmax(a.cur_w[i], a.cur_h[i]) * 0.62 + 0.10
+        let d = pinch.distance(center)
+        if d < near_r && d < best_d {
+            best = i.to_u32()
+            best_d = d
+        }
+        let t = ray_panel(a, i, act.aim.pos, dir)
+        if t > 0.0 && t < best_d {
+            best = i.to_u32()
+            best_d = t
+        }
+    }
+    (best, best_d)
+}
+
+fn process_input(mut w: bxr.World, mut a: Aura, f: bxr.input.Frame) {
+    let orb_pos = orb_position(a.time)
+    let actors = bxr.interact.actors(a.tracker, f)
+    let left_palm = a.tracker.hands[0].palm_to_face
+    let right_palm = a.tracker.hands[1].palm_to_face
+    a.launcher_on = left_palm || right_palm
+    if a.launcher_on {
+        a.launcher_hand = if left_palm { 0u64 } else { 1u64 }
+        let hs = a.tracker.hands[a.launcher_hand]
+        let dir = hs.aim.forward()
+        let angle = std.f32.atan2(dir.x, -dir.z)
+        let norm = clampf((angle + std.f32.PI) / std.f32.TAU, 0.0, 0.9999)
+        a.launcher_sel = (norm * 5.0).to_u32()
+    }
+
+    for i in 0..2u64 {
+        let act = actors[i]
+        let hs = a.tracker.hands[i]
+        if !act.active {
+            if !hs.select.held && !hs.grab.held {
+                if a.held_panel[i] != NONE { w.sound(bxr.abi.SND_DROP, act.pinch, 0.2, 1.0, 1.5) }
+                a.held_panel[i] = NONE
+                a.orbit_hand[i] = false
+                a.hand_has_prev[i] = false
+            }
+            continue
+        }
+        let press_down = act.grab.down || act.select.down
+        let press_held = act.grab.held || act.select.held
+        let pinch = act.pinch
+        let tip = act.tip
+        let aim = act.aim
+        let aim_dir = aim.forward()
+        let handled = false
+
+        // Wrist-turn radial launcher: closing the hand drops the selected mode.
+        if a.launcher_on && i == a.launcher_hand && press_down {
+            let mode = a.launcher_sel
+            a.set_mode(mode)
+            w.sound(bxr.abi.SND_CHIME, orb_pos, 0.30, 1.1, 2.0)
+            w.haptic(i.to_u32(), 0.35, 12.0)
+            handled = true
+        }
+
+        // Voice orb: touch or pinch-ray it to cycle idle -> listening -> thinking -> speaking.
+        if !handled && press_down {
+            let near_orb = pinch.distance(orb_pos) < 0.22 || tip.distance(orb_pos) < 0.22
+            let ray_orb = ray_sphere(aim.pos, aim_dir, orb_pos, 0.16) > 0.0
+            if near_orb || (ray_orb && aim.pos.distance(orb_pos) < 2.4) {
+                a.cycle_voice()
+                w.sound(bxr.abi.SND_CHIME, orb_pos, 0.35, 1.15, 2.0)
+                w.haptic(i.to_u32(), 0.30, 12.0)
+                handled = true
+            }
+        }
+
+        // Mode pedestals: touch or pinch-ray a pedestal to switch spatial mode.
+        if !handled && press_down {
+            for k in 0..5u64 {
+                let p = pedestal_pos(a, k)
+                let near = pinch.distance(p) < 0.22 || tip.distance(p) < 0.22
+                let hit = ray_sphere(aim.pos, aim_dir, p, 0.16) > 0.0 && aim.pos.distance(p) < 2.6
+                if near || hit {
+                    a.set_mode(k.to_u32())
+                    w.sound(bxr.abi.SND_CLICK, p, 0.35, 1.0, 1.5)
+                    w.haptic(i.to_u32(), 0.30, 10.0)
+                    handled = true
+                    break
+                }
+            }
+        }
+
+        // Pinch-grab a floating panel, or grab empty space to swipe/orbit the workspace.
+        if a.held_panel[i] != NONE {
+            let idx = a.held_panel[i].to_u64()
+            if !press_held || idx >= 16 || !a.panels_open[idx] {
+                a.held_panel[i] = NONE
+                w.sound(bxr.abi.SND_DROP, pinch, 0.2, 1.0, 1.5)
+            } else if a.hand_has_prev[i] {
+                let delta = pinch.sub(a.hand_prev[i])
+                a.panel_offset[idx] = a.panel_offset[idx].add(delta)
+                a.panel_custom[idx] = true
+            }
+        } else if !handled && press_down && !a.orbit_hand[i] {
+            let (hit, _dist) = pick_panel(a, act)
+            if hit != NONE {
+                a.held_panel[i] = hit
+                a.panel_custom[hit.to_u64()] = true
+                w.sound(bxr.abi.SND_GRAB, pinch, 0.30, 1.0, 1.5)
+                w.haptic(i.to_u32(), 0.30, 12.0)
+            } else if act.grab.down {
+                a.orbit_hand[i] = true
+                w.haptic(i.to_u32(), 0.15, 8.0)
+            }
+        }
+
+        if a.orbit_hand[i] {
+            if press_held && a.hand_has_prev[i] {
+                let dx = pinch.x - a.hand_prev[i].x
+                a.workspace_yaw += dx * 2.4
+            }
+            if !press_held { a.orbit_hand[i] = false }
+        }
+
+        // Left stick also orbits the workspace for controller and puck users.
+        if act.stick.x.abs() > 0.15 {
+            a.workspace_yaw -= act.stick.x * f.dt * 1.4
+        }
+
+        // Offer a targeting ray to whatever interactive thing the aim ray is nearest.
+        let best: f32 = 0.0
+        for p in 0..16u64 {
+            if !a.panels_open[p] { continue }
+            let t = ray_panel(a, p, aim.pos, aim_dir)
+            if t > 0.0 && (best == 0.0 || t < best) { best = t }
+        }
+        let ot = ray_sphere(aim.pos, aim_dir, orb_pos, 0.16)
+        if ot > 0.0 && (best == 0.0 || ot < best) { best = ot }
+        for k in 0..5u64 {
+            let pt = ray_sphere(aim.pos, aim_dir, pedestal_pos(a, k), 0.16)
+            if pt > 0.0 && (best == 0.0 || pt < best) { best = pt }
+        }
+        if best > 0.0 { w.offer(i, best) }
+
+        a.hand_prev[i] = pinch
+        a.hand_has_prev[i] = true
+    }
+}
+
+priv fn draw_panels(mut w: bxr.World, mut a: Aura, f: bxr.input.Frame) {
+    let additive = f.mode == bxr.abi.MODE_AR || f.blend == bxr.abi.BLEND_ADDITIVE
+    let dim = a.dimming.to_f32()
+    let dim_scale = clampf(1.15 - 0.10 * dim, 0.55, 1.15)
+    let accent = a.accent_lin
+    let curve_half = clampf(a.curvature, 0.0, 60.0) * DEG * 0.5
+    let (sin_a, cos_a) = std.f32.sin_cos(curve_half)
+    let t = a.time
+
+    for i in 0..16u64 {
+        let open = a.panels_open[i]
+        if open != a.panel_shown[i] {
+            a.panel_shown[i] = open
+            w.set_shown(a.glass_l[i], open)
+            w.set_shown(a.glass_c[i], open)
+            w.set_shown(a.glass_r[i], open)
+            w.set_shown(a.top_l[i], open)
+            w.set_shown(a.top_c[i], open)
+            w.set_shown(a.top_r[i], open)
+            w.set_shown(a.bot_l[i], open)
+            w.set_shown(a.bot_c[i], open)
+            w.set_shown(a.bot_r[i], open)
+            w.set_shown(a.side_l[i], open)
+            w.set_shown(a.side_r[i], open)
+            w.set_shown(a.pill[i], open)
+            w.set_shown(a.glow[i], open)
+        }
+        if !open { continue }
+
+        let center = a.cur_center[i]
+        let yaw = a.cur_yaw[i]
+        let width = a.cur_w[i]
+        let height = a.cur_h[i]
+        let (sy, cy) = std.f32.sin_cos(yaw)
+        let right = math.Vec3.new(cy, 0.0, -sy)
+        let forward = math.Vec3.new(sy, 0.0, cy)
+        let sw = width / (1.0 + 2.0 * cos_a)
+        let bar = clampf(width * 0.012, 0.006, 0.020)
+        let pill_w = fmin(0.20, width * 0.22)
+        let pill_h = fmax(0.008, bar * 1.25)
+        let pill_y = height * 0.5 - fmax(0.018, height * 0.065)
+
+        let focus = i.to_u32() == a.focus_slot
+        let pulse = bxr.anim.ease(.InOutSine, 0.5 + 0.5 * std.f32.sin(t * 1.6 + i.to_f32() * 0.7))
+        let frame_mix = if focus { 0.10 } else { 0.55 }
+        let frame_col = mix3(accent, CYAN, frame_mix)
+        let frame_k = clampf((if focus { 0.95 } else { 0.52 }) + 0.12 * pulse, 0.0, 1.0)
+        let glass_col = mix3(accent, CYAN, if focus { 0.15 } else { 0.45 })
+        let glass_k = clampf((if additive { 0.045 } else { 0.085 }) * dim_scale + 0.02 * pulse, 0.0, 1.0)
+        let pill_col = mix3(accent, CYAN, 0.15)
+        let frame_tint = tint(frame_col, frame_k)
+        let glass_tint = tint(glass_col, glass_k)
+        let pill_tint = tint(pill_col, clampf(0.75 + 0.25 * pulse, 0.0, 1.0))
+        let glow_tint = tint(accent, clampf(if focus { 0.20 } else { 0.07 } + 0.03 * pulse, 0.0, 1.0))
+
+        let lx_l = -0.5 * sw - 0.5 * sw * cos_a
+        let lz = 0.5 * sw * sin_a
+        let rx_r = 0.5 * sw + 0.5 * sw * cos_a
+        let outer_x = 0.5 * sw + sw * cos_a
+        let outer_z = sw * sin_a
+        let half_h = height * 0.5
+
+        let c_world = panel_point(center, right, forward, 0.0, 0.0, 0.0)
+        let l_world = panel_point(center, right, forward, lx_l, 0.0, lz)
+        let r_world = panel_point(center, right, forward, rx_r, 0.0, lz)
+        let qc = quat_y(yaw)
+        let ql = quat_y(yaw + curve_half)
+        let qr = quat_y(yaw - curve_half)
+
+        place(mut w, a.glass_c[i], c_world, qc, math.Vec3.new(sw, height, 1.0), glass_tint)
+        place(mut w, a.glass_l[i], l_world, ql, math.Vec3.new(sw, height, 1.0), glass_tint)
+        place(mut w, a.glass_r[i], r_world, qr, math.Vec3.new(sw, height, 1.0), glass_tint)
+
+        let bar_scale_x = math.Vec3.new(sw, bar, 1.0)
+        let side_scale = math.Vec3.new(bar, height, 1.0)
+        place(mut w, a.top_c[i], panel_point(center, right, forward, 0.0, half_h, 0.0), qc, bar_scale_x, frame_tint)
+        place(mut w, a.bot_c[i], panel_point(center, right, forward, 0.0, -half_h, 0.0), qc, bar_scale_x, frame_tint)
+        place(mut w, a.top_l[i], panel_point(center, right, forward, lx_l, half_h, lz), ql, bar_scale_x, frame_tint)
+        place(mut w, a.bot_l[i], panel_point(center, right, forward, lx_l, -half_h, lz), ql, bar_scale_x, frame_tint)
+        place(mut w, a.top_r[i], panel_point(center, right, forward, rx_r, half_h, lz), qr, bar_scale_x, frame_tint)
+        place(mut w, a.bot_r[i], panel_point(center, right, forward, rx_r, -half_h, lz), qr, bar_scale_x, frame_tint)
+        place(mut w, a.side_l[i], panel_point(center, right, forward, -outer_x, 0.0, outer_z), ql, side_scale, tint(frame_col, frame_k * 0.85))
+        place(mut w, a.side_r[i], panel_point(center, right, forward, outer_x, 0.0, outer_z), qr, side_scale, tint(frame_col, frame_k * 0.85))
+        place(mut w, a.pill[i], panel_point(center, right, forward, 0.0, pill_y, 0.004), qc, math.Vec3.new(pill_w, pill_h, 1.0), pill_tint)
+        place(mut w, a.glow[i], panel_point(center, right, forward, 0.0, 0.0, -0.05), math.Quat.IDENTITY, math.Vec3.new(width * 1.25, height * 1.6, 1.0), glow_tint)
+        w.set_param(a.glow[i], 0.1 + 0.2 * pulse)
+    }
+}
+
+priv fn draw_orb(mut w: bxr.World, a: Aura) {
+    let t = a.time
+    let pos = orb_position(t)
+    let accent = a.accent_lin
+    let core_scale: f32 = 0.055
+    let halo_scale: f32 = 0.30
+    let ring_scale: f32 = 0.16
+    let orbit_speed: f32 = 0.35
+    let param: f32 = 0.1
+    let halo_k: f32 = 0.45
+    let col = accent
+
+    if a.voice == VOICE_LISTENING {
+        let p = bxr.anim.ease(.InOutSine, 0.5 + 0.5 * std.f32.sin(t * 5.5))
+        core_scale = 0.058 + 0.010 * p
+        halo_scale = 0.42 + 0.18 * p
+        ring_scale = 0.19 + 0.05 * p
+        orbit_speed = 1.25
+        param = 0.5 + 0.6 * p
+        halo_k = 0.65 + 0.20 * p
+        col = CYAN
+    } else if a.voice == VOICE_THINKING {
+        let p = bxr.anim.ease(.InOutSine, 0.5 + 0.5 * std.f32.sin(t * 8.0))
+        core_scale = 0.056 + 0.008 * p
+        halo_scale = 0.36 + 0.10 * (0.5 + 0.5 * std.f32.sin(t * 4.3))
+        ring_scale = 0.17 + 0.03 * p
+        orbit_speed = 2.4
+        param = 0.4 + 0.5 * p
+        halo_k = 0.55 + 0.15 * p
+        col = mix3(CYAN, math.Vec3.new(0.55, 0.25, 0.95), 0.5)
+    } else if a.voice == VOICE_SPEAKING {
+        let p = bxr.anim.ease(.InOutSine, 0.5 + 0.5 * std.f32.sin(t * 9.0))
+        core_scale = 0.064 + 0.018 * p
+        halo_scale = 0.50 + 0.22 * p
+        ring_scale = 0.20 + 0.08 * p
+        orbit_speed = 1.8
+        param = 0.6 + 0.8 * p
+        halo_k = 0.70 + 0.25 * p
+        col = mix3(accent, CYAN, 0.35 + 0.35 * (0.5 + 0.5 * std.f32.sin(t * 7.0)))
+    } else {
+        let p = bxr.anim.ease(.InOutSine, 0.5 + 0.5 * std.f32.sin(t * 1.8))
+        core_scale = 0.052 + 0.006 * p
+        halo_scale = 0.30 + 0.08 * p
+        ring_scale = 0.15 + 0.015 * p
+        orbit_speed = 0.35
+        param = 0.1 + 0.15 * p
+        halo_k = 0.40 + 0.15 * p
+        col = accent
+    }
+
+    place(mut w, a.orb_core, pos, math.Quat.IDENTITY, math.Vec3.splat(core_scale), tint(col, 0.95))
+    w.set_param(a.orb_core, param)
+    let inner_scale = core_scale * 0.46
+    place(mut w, a.orb_inner, pos, math.Quat.IDENTITY, math.Vec3.splat(inner_scale), tint(mix3(col, WHITE, 0.72), 1.0))
+    place(mut w, a.orb_halo, pos, math.Quat.IDENTITY, math.Vec3.splat(halo_scale), tint(mix3(col, accent, 0.25), clampf(halo_k, 0.0, 1.0)))
+    w.set_param(a.orb_halo, 0.2 + 0.4 * fmax(param, 0.0))
+
+    for k in 0..3u64 {
+        let r = ring_scale * (1.0 + 0.36 * k.to_f32())
+        let spin = t * orbit_speed * (0.8 + 0.25 * k.to_f32()) + k.to_f32() * 1.7
+        let rot = quat_y(spin).mul(math.Quat.from_rotation_x(1.15 + k.to_f32() * 0.42))
+        let ring_col = if k % 2 == 0 { col } else { mix3(CYAN, accent, 0.35) }
+        place(mut w, a.rings[k], pos, rot, math.Vec3.splat(r), tint(ring_col, 0.65 - 0.10 * k.to_f32()))
+        w.set_param(a.rings[k], 0.0)
+    }
+}
+
+priv fn draw_pedestals(mut w: bxr.World, a: Aura) {
+    let t = a.time
+    let accent = a.accent_lin
+    for k in 0..5u64 {
+        let active = k.to_u32() == a.mode
+        let base = pedestal_pos(a, k)
+        let bob = if active { std.f32.sin(t * 2.2) * 0.035 } else { 0.0 }
+        let pos = math.Vec3.new(base.x, base.y + bob, base.z)
+        let col = if active { accent } else { mix3(CYAN, accent, 0.25) }
+        let bright = if active { 0.85 + 0.12 * std.f32.sin(t * 3.0) } else { 0.26 }
+        let core_s = if active { 0.14 } else { 0.10 }
+        let rot = quat_y(a.workspace_yaw + t * (if active { 0.9 } else { 0.25 }) + k.to_f32() * 1.1)
+        place(mut w, a.ped_core[k], pos, rot, math.Vec3.new(core_s, core_s * 0.55, core_s), tint(col, clampf(bright, 0.0, 1.0)))
+        w.set_param(a.ped_core[k], 0.0)
+        let ring_s = if active { 0.18 + 0.03 * std.f32.sin(t * 2.5) } else { 0.13 }
+        place(mut w, a.ped_ring[k], math.Vec3.new(pos.x, pos.y - 0.045, pos.z), math.Quat.IDENTITY, math.Vec3.splat(ring_s), tint(col, clampf(bright * 0.8, 0.0, 1.0)))
+        let halo_s = if active { 0.30 } else { 0.17 }
+        place(mut w, a.ped_halo[k], pos, math.Quat.IDENTITY, math.Vec3.splat(halo_s), tint(col, clampf(bright * 0.45, 0.0, 1.0)))
+        w.set_param(a.ped_halo[k], if active { 0.35 } else { 0.05 })
+    }
+}
+
+priv fn draw_dressing(mut w: bxr.World, mut a: Aura, f: bxr.input.Frame) {
+    let t = a.time
+    let is_ar = f.mode == bxr.abi.MODE_AR || f.blend == bxr.abi.BLEND_ADDITIVE
+    let accent = a.accent_lin
+
+    let grid_on = !is_ar && f.mode != bxr.abi.MODE_AR
+    if grid_on != a.grid_shown {
+        a.grid_shown = grid_on
+        w.set_shown(a.grid, grid_on)
+    }
+    if grid_on {
+        w.set_pos(a.grid, math.Vec3.new(0.0, 0.004, 0.0))
+        w.set_rot(a.grid, math.Quat.IDENTITY)
+        w.set_scale(a.grid, math.Vec3.new(64.0, 1.0, 64.0))
+        w.set_color(a.grid, tint(mix3(accent, CYAN, 0.55), clampf(0.85 - 0.10 * a.dimming.to_f32(), 0.25, 0.9)))
+    }
+
+    let horiz_on = !is_ar
+    if horiz_on != a.horizon_shown {
+        a.horizon_shown = horiz_on
+        w.set_shown(a.horizon_a, horiz_on)
+        w.set_shown(a.horizon_b, horiz_on)
+    }
+    if horiz_on {
+        let pulse = 0.5 + 0.5 * std.f32.sin(t * 0.6)
+        place(mut w, a.horizon_a, math.Vec3.new(0.0, 0.03, 0.0), quat_y(t * 0.02), math.Vec3.splat(22.0), tint(accent, 0.18 + 0.05 * pulse))
+        place(mut w, a.horizon_b, math.Vec3.new(0.0, 0.09, 0.0), quat_y(-t * 0.015), math.Vec3.splat(34.0), tint(CYAN, 0.11 + 0.03 * pulse))
+    }
+
+    let motes_on = a.ambient && !is_ar
+    if motes_on != a.motes_shown {
+        a.motes_shown = motes_on
+        for i in 0..24u64 { w.set_shown(a.motes[i], motes_on) }
+    }
+    if motes_on {
+        for i in 0..24u64 {
+            let k = i.to_f32()
+            let orbit = 0.08 + 0.03 * (i % 3).to_f32()
+            let angle = t * orbit + k * 2.399
+            let radius = 2.2 + (i % 5).to_f32() * 0.65
+            let h = 0.65 + (i % 7).to_f32() * 0.28 + std.f32.sin(t * 0.7 + k) * 0.08
+            let pos = math.Vec3.new(radius * std.f32.cos(angle), h, radius * std.f32.sin(angle))
+            let size = (0.035 + 0.018 * (i % 5).to_f32()) * (0.85 + 0.25 * std.f32.sin(t * 2.0 + k))
+            let col = if i % 2 == 0 { mix3(accent, CYAN, 0.2) } else { CYAN }
+            place(mut w, a.motes[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, 0.45 + 0.2 * std.f32.sin(t * 1.7 + k)))
+            w.set_param(a.motes[i], 0.05)
+        }
+    }
+}
+
+priv fn draw_launcher(mut w: bxr.World, mut a: Aura, f: bxr.input.Frame) {
+    if a.launcher_on != a.launcher_shown {
+        a.launcher_shown = a.launcher_on
+        for k in 0..5u64 { w.set_shown(a.launcher[k], a.launcher_on) }
+    }
+    if !a.launcher_on { return }
+    let hand = a.tracker.hands[a.launcher_hand]
+    let palm = hand.palm_to_face
+    let base = if palm { hand.grip.pos } else { f.head.pos.add(math.Vec3.new(0.0, -0.25, -0.45)) }
+    let eye = f.head.pos
+    let accent = a.accent_lin
+    let facing = bxr.ui.facing(base, eye)
+    let right = facing.mul_vec3(math.Vec3.X)
+    let up = facing.mul_vec3(math.Vec3.Y)
+    for k in 0..5u64 {
+        let ang = (-64.0 + k.to_f32() * 32.0) * DEG
+        let (s, c) = std.f32.sin_cos(ang)
+        let off = right.scale(s * 0.12).add(up.scale(c * 0.12 - 0.02))
+        let pos = base.add(off)
+        let selected = k.to_u32() == a.launcher_sel
+        let size = if selected { 0.034 } else { 0.018 }
+        let col = if selected { mix3(accent, WHITE, 0.25) } else { CYAN }
+        place(mut w, a.launcher[k], pos, facing, math.Vec3.new(size, size, 1.0), tint(col, if selected { 1.0 } else { 0.5 }))
+    }
+}
+
+priv fn draw_env(mut w: bxr.World, a: Aura, f: bxr.input.Frame) {
+    let is_ar = f.mode == bxr.abi.MODE_AR || f.blend == bxr.abi.BLEND_ADDITIVE
+    let orb = orb_position(a.time)
+    w.env.exposure = 1.0
+    w.env.lamp.pos = orb
+    w.env.lamp.reach = 4.0
+    w.env.lamp.color = a.accent_lin.scale(0.8)
+    if is_ar {
+        // Clear lenses and passthrough: black is clear air, nothing dims the real room.
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.new(0.45, 0.45, 0.50)
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        return
+    }
+    let bg = clampf(1.0 - 0.14 * a.dimming.to_f32(), 0.25, 1.0)
+    let mood = if a.mode == MODE_CINEMA { 0.6 } else if a.mode == MODE_GAMING { 1.15 } else if a.mode == MODE_SANDBOX { 0.9 } else { 1.0 }
+    let s = bg * mood
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.new(1.25, 1.05, 1.10).scale(fmax(bg, 0.35))
+    w.env.sky_top = math.Vec3.new(0.012, 0.018, 0.055).scale(s)
+    w.env.sky_horizon = mix3(math.Vec3.new(0.26, 0.045, 0.075), a.accent_lin.scale(0.30), 0.35).scale(s)
+    w.env.sky_ground = math.Vec3.new(0.010, 0.010, 0.022).scale(s)
+    w.env.fog_start = 7.0
+    w.env.fog_end = 52.0
+}

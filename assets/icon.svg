@@ -1,32 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="35%" r="70%">
-      <stop offset="0%" stop-color="#1f0812"/>
-      <stop offset="65%" stop-color="#09090f"/>
-      <stop offset="100%" stop-color="#030306"/>
+    <radialGradient id="obsidian" cx="50%" cy="22%" r="82%">
+      <stop offset="0%" stop-color="#1e0b16"/>
+      <stop offset="48%" stop-color="#0b0912"/>
+      <stop offset="100%" stop-color="#040407"/>
     </radialGradient>
-    <linearGradient id="crimson" x1="16" y1="14" x2="112" y2="114" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ff3b5c"/>
-      <stop offset="55%" stop-color="#e11d48"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
+    <radialGradient id="auraBloom" cx="50%" cy="54%" r="44%">
+      <stop offset="0%" stop-color="#ff1e4d" stop-opacity="0.52"/>
+      <stop offset="45%" stop-color="#e11d48" stop-opacity="0.18"/>
+      <stop offset="78%" stop-color="#0ea5e9" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#040407" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rimStroke" x1="64" y1="36" x2="448" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff4d6d" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.65"/>
     </linearGradient>
-    <linearGradient id="visor" x1="22" y1="54" x2="106" y2="74" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ff2e54" stop-opacity="0.95"/>
-      <stop offset="50%" stop-color="#fb7185" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.95"/>
+    <linearGradient id="prismLeft" x1="120" y1="128" x2="256" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6b8b"/>
+      <stop offset="40%" stop-color="#f41d4e"/>
+      <stop offset="100%" stop-color="#7f0928"/>
     </linearGradient>
+    <linearGradient id="prismRight" x1="256" y1="108" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffd1dc"/>
+      <stop offset="28%" stop-color="#ff2e58"/>
+      <stop offset="72%" stop-color="#a60d34"/>
+      <stop offset="100%" stop-color="#3b0518"/>
+    </linearGradient>
+    <linearGradient id="prismCore" x1="256" y1="196" x2="256" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="38%" stop-color="#ff99b0" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#ff1e4d" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="haloArc" x1="76" y1="276" x2="436" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.0"/>
+      <stop offset="22%" stop-color="#38bdf8" stop-opacity="0.95"/>
+      <stop offset="52%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="82%" stop-color="#ff2e58" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ff2e58" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="haloArcBack" x1="92" y1="230" x2="420" y2="282" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff2e58" stop-opacity="0"/>
+      <stop offset="35%" stop-color="#ff2e58" stop-opacity="0.45"/>
+      <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="softGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <rect x="3" y="3" width="122" height="122" rx="25" stroke="url(#crimson)" stroke-opacity="0.45" stroke-width="2"/>
-  <!-- Outer Spatial Halo -->
-  <ellipse cx="64" cy="64" rx="46" ry="26" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.5" transform="rotate(-14 64 64)"/>
-  <ellipse cx="64" cy="64" rx="46" ry="26" stroke="#ff3b5c" stroke-opacity="0.5" stroke-width="1.5" transform="rotate(14 64 64)"/>
-  <!-- XREAL Aura Optical Visor Silhouette -->
-  <path d="M22 52C22 45 28 40 36 40H92C100 40 106 45 106 52V66C106 76 97 83 86 83H77C71 83 68 78 64 78C60 78 57 83 51 83H42C31 83 22 76 22 66V52Z" fill="#0d0d17" stroke="url(#visor)" stroke-width="3.5"/>
-  <!-- Blood Drop Core inside Prism -->
-  <path d="M64 46C64 46 53 59.5 53 66C53 72.1 57.9 77 64 77C70.1 77 75 72.1 75 66C75 59.5 64 46 64 46Z" fill="url(#crimson)"/>
-  <circle cx="60.5" cy="63.5" r="2.6" fill="#ffffff" fill-opacity="0.75"/>
-  <!-- Floating Spatial Panel Indicators -->
-  <rect x="30" y="51" width="16" height="11" rx="2.5" stroke="#38bdf8" stroke-width="1.8" fill="#38bdf8" fill-opacity="0.16"/>
-  <rect x="82" y="51" width="16" height="11" rx="2.5" stroke="#fb7185" stroke-width="1.8" fill="#fb7185" fill-opacity="0.16"/>
+
+  <!-- App Icon Squircle Canvas -->
+  <rect width="512" height="512" rx="116" fill="url(#obsidian)"/>
+  <rect x="6" y="6" width="500" height="500" rx="110" stroke="url(#rimStroke)" stroke-width="4"/>
+
+  <!-- Subtle Ambient Optical Bloom -->
+  <circle cx="256" cy="272" r="210" fill="url(#auraBloom)"/>
+
+  <!-- Back Spatial Ring (Depth behind Prism) -->
+  <path d="M96 278C118 228 182 204 256 204C330 204 394 228 416 278" stroke="url(#haloArcBack)" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Geometric Faceted Blood-Prism "A" Emblem -->
+  <!-- Left Facet -->
+  <path d="M256 84L134 338C124 358 139 382 162 382H214L256 292V84Z" fill="url(#prismLeft)"/>
+  <!-- Right Facet -->
+  <path d="M256 84L378 338C388 358 373 382 350 382H298L256 292V84Z" fill="url(#prismRight)"/>
+  <!-- Inner Optical Specular Bevel -->
+  <path d="M256 84L296 292L256 334L216 292L256 84Z" fill="#ffffff" fill-opacity="0.14"/>
+  <path d="M256 84L256 292" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2.5"/>
+
+  <!-- Suspended Liquid-Light Blood Core -->
+  <path d="M256 208C256 208 214 264 214 298C214 321.2 232.8 340 256 340C279.2 340 298 321.2 298 298C298 264 256 208 256 208Z" fill="url(#prismCore)" filter="url(#softGlow)"/>
+  <!-- Crisp Specular Glint -->
+  <path d="M242 276C236 286 235 298 239 308" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-opacity="0.88"/>
+
+  <!-- Front Optical Waveguide Horizon Ring (70-deg FOV Aura Signature) -->
+  <path d="M76 254C104 316 175 344 256 344C337 344 408 316 436 254" stroke="url(#haloArc)" stroke-width="8" stroke-linecap="round" filter="url(#softGlow)"/>
+  <path d="M98 262C125 312 184 334 256 334C328 334 387 312 414 262" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Precision Corner Light Nodes (Spatial Anchors) -->
+  <circle cx="116" cy="276" r="4.5" fill="#38bdf8"/>
+  <circle cx="396" cy="276" r="4.5" fill="#ff4d6d"/>
 </svg>

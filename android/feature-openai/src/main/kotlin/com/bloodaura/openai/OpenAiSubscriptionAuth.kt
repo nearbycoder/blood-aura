@@ -1,0 +1,545 @@
+package com.bloodaura.openai
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+sealed interface OpenAiLoginResult {
+    data class Success(val session: OpenAiAuthSession) : OpenAiLoginResult
+    data object Cancelled : OpenAiLoginResult
+    data class Failure(val message: String, val cause: Throwable? = null) : OpenAiLoginResult
+}
+
+sealed interface OpenAiAuthState {
+    data object SignedOut : OpenAiAuthState
+    data class SigningIn(val authorizeUrl: String) : OpenAiAuthState
+    data class SignedIn(val session: OpenAiAuthSession) : OpenAiAuthState
+    data class Refreshing(val accountId: String?) : OpenAiAuthState
+    data class Error(val message: String) : OpenAiAuthState
+}
+
+/**
+ * OpenAI Subscription OAuth 2.0 PKCE login (`openid profile email offline_access`)
+ * plus optional bring-your-own API key mode.
+ *
+ * Flow:
+ *   1. Generate PKCE verifier/challenge (S256) + CSRF state.
+ *   2. Launch `https://auth.openai.com/oauth/authorize` in a Custom Tab.
+ *   3. Receive `code` on the temporary localhost server (`127.0.0.1:1455`)
+ *      or via the `bloodaura://auth/callback` deep link ([completeWithRedirectUri]).
+ *   4. Exchange code + verifier at `https://auth.openai.com/oauth/token`.
+ *   5. Read `chatgpt_account_id` from JWT claims, persist encrypted tokens.
+ *   6. Silently refresh access tokens before expiry via refresh_token grant.
+ */
+class OpenAiSubscriptionAuth(
+    private val tokenStore: OpenAiTokenStore,
+    private val httpClient: OkHttpClient = defaultHttpClient(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val loginTimeoutMs: Long = 180_000L,
+    private val callbackPort: Int = OpenAiAuthConfig.LOOPBACK_PORT,
+) {
+    private val _authState = MutableStateFlow<OpenAiAuthState>(initialState())
+    val authState: StateFlow<OpenAiAuthState> = _authState.asStateFlow()
+
+    private val lock = Any()
+    private var pendingLogin: PendingLogin? = null
+    private var pendingDeferred: CompletableDeferred<OpenAiLoginResult>? = null
+    private val activeServer = AtomicReference<ServerSocket?>(null)
+
+    @Volatile
+    private var loginCancelled = false
+
+    val isSignedIn: Boolean
+        get() = tokenStore.load()?.hasCredentials == true
+
+    fun currentSession(): OpenAiAuthSession? = tokenStore.load()
+
+    private fun initialState(): OpenAiAuthState =
+        tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) } ?: OpenAiAuthState.SignedOut
+
+    // ------------------------------ login ------------------------------
+
+    /**
+     * Runs the full PKCE flow. [launchBrowser] must open the authorize URL (see
+     * [openInCustomTab]); the suspend call resolves after callback + token exchange.
+     */
+    suspend fun login(
+        launchBrowser: (String) -> Unit,
+        redirectUri: String = OpenAiAuthConfig.LOOPBACK_REDIRECT_URI,
+    ): OpenAiLoginResult {
+        val pkce = PkceHelper.generate()
+        val pending = PendingLogin(pkce, redirectUri, clock())
+        loginCancelled = false
+        synchronized(lock) {
+            pendingLogin = pending
+            pendingDeferred = null
+        }
+        val authorizeUrl = OpenAiAuthConfig.authorizeUrl(pkce.codeChallenge, pkce.state, redirectUri)
+        _authState.value = OpenAiAuthState.SigningIn(authorizeUrl)
+        return if (redirectUri.startsWith("http://${OpenAiAuthConfig.LOOPBACK_HOST}")) {
+            loginViaLoopback(pending, authorizeUrl, launchBrowser)
+        } else {
+            loginViaCustomScheme(authorizeUrl, launchBrowser)
+        }
+    }
+
+    private suspend fun loginViaLoopback(
+        pending: PendingLogin,
+        authorizeUrl: String,
+        launchBrowser: (String) -> Unit,
+    ): OpenAiLoginResult = coroutineScope {
+        val server = try {
+            ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(OpenAiAuthConfig.LOOPBACK_HOST, callbackPort), 1)
+                soTimeout = loginTimeoutMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }
+        } catch (t: Throwable) {
+            return@coroutineScope finishLogin(
+                OpenAiLoginResult.Failure("Could not bind localhost callback port $callbackPort: ${t.message}", t),
+            )
+        }
+        activeServer.set(server)
+        try {
+            launchBrowser(authorizeUrl)
+            val callback = withContext(Dispatchers.IO) { awaitLoopbackCallback(server) }
+            val result = when {
+                callback.cancelled -> OpenAiLoginResult.Cancelled
+                !callback.error.isNullOrBlank() -> OpenAiLoginResult.Failure(
+                    callback.errorDescription?.takeIf { it.isNotBlank() } ?: "OpenAI authorization failed: ${callback.error}",
+                )
+                callback.code.isNullOrBlank() -> OpenAiLoginResult.Failure("Authorization callback did not include a code")
+                else -> {
+                    val stateProblem = validateState(pending, callback.state)
+                    if (stateProblem != null) OpenAiLoginResult.Failure(stateProblem)
+                    else exchangeCode(pending, callback.code)
+                }
+            }
+            finishLogin(result)
+        } catch (c: CancellationException) {
+            finishLogin(OpenAiLoginResult.Cancelled)
+            throw c
+        } catch (t: Throwable) {
+            finishLogin(OpenAiLoginResult.Failure(t.message ?: "OpenAI login failed", t))
+        } finally {
+            activeServer.compareAndSet(server, null)
+            runCatching { server.close() }
+        }
+    }
+
+    private suspend fun loginViaCustomScheme(
+        authorizeUrl: String,
+        launchBrowser: (String) -> Unit,
+    ): OpenAiLoginResult {
+        val deferred = CompletableDeferred<OpenAiLoginResult>()
+        synchronized(lock) {
+            pendingDeferred = deferred
+        }
+        launchBrowser(authorizeUrl)
+        val result = withTimeoutOrNull(loginTimeoutMs) { deferred.await() }
+        return result ?: finishLogin(OpenAiLoginResult.Cancelled)
+    }
+
+    /** Handles a `bloodaura://auth/callback?code=...&state=...` deep link. */
+    suspend fun completeWithRedirectUri(uri: Uri): OpenAiLoginResult {
+        if (uri.scheme != null && !uri.scheme.equals(OpenAiAuthConfig.CUSTOM_SCHEME, ignoreCase = true) && !uri.scheme.equals("http", true)) {
+            return OpenAiLoginResult.Failure("Unsupported OAuth redirect scheme: ${uri.scheme}")
+        }
+        val params = parseQueryParameters(uri.encodedQuery)
+        return completeAuthorization(
+            code = params["code"],
+            state = params["state"],
+            error = params["error"],
+            errorDescription = params["error_description"],
+        )
+    }
+
+    /** Completes a pending login from raw callback params (used by custom scheme + tests). */
+    suspend fun completeAuthorization(
+        code: String?,
+        state: String?,
+        error: String? = null,
+        errorDescription: String? = null,
+    ): OpenAiLoginResult {
+        var pending: PendingLogin? = null
+        var deferred: CompletableDeferred<OpenAiLoginResult>? = null
+        synchronized(lock) {
+            pending = pendingLogin
+            deferred = pendingDeferred
+        }
+        val activePending = pending
+        if (activePending == null) {
+            return OpenAiLoginResult.Failure("No OpenAI login is in progress")
+        }
+        val result = when {
+            !error.isNullOrBlank() -> OpenAiLoginResult.Failure(errorDescription?.takeIf { it.isNotBlank() } ?: "OpenAI authorization failed: $error")
+            code.isNullOrBlank() -> OpenAiLoginResult.Failure("Authorization callback did not include a code")
+            else -> {
+                val stateProblem = validateState(activePending, state)
+                if (stateProblem != null) OpenAiLoginResult.Failure(stateProblem) else exchangeCode(activePending, code)
+            }
+        }
+        finishLogin(result)
+        deferred?.let { d -> if (d.isActive) d.complete(result) }
+        return result
+    }
+
+    private fun validateState(pending: PendingLogin, returnedState: String?): String? {
+        if (returnedState.isNullOrBlank()) return "OAuth callback is missing the state parameter"
+        val expected = pending.pkce.state.toByteArray(Charsets.UTF_8)
+        val actual = returnedState.toByteArray(Charsets.UTF_8)
+        if (!MessageDigest.isEqual(expected, actual)) {
+            return "OAuth state mismatch — login aborted to protect against CSRF"
+        }
+        return null
+    }
+
+    /** Cancels an in-flight login (closes the localhost server / completes deep-link wait). */
+    fun cancelLogin() {
+        loginCancelled = true
+        activeServer.getAndSet(null)?.let { server -> runCatching { server.close() } }
+        var deferred: CompletableDeferred<OpenAiLoginResult>? = null
+        synchronized(lock) {
+            deferred = pendingDeferred
+            pendingDeferred = null
+            pendingLogin = null
+        }
+        deferred?.let { if (it.isActive) it.complete(OpenAiLoginResult.Cancelled) }
+        _authState.value = tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) }
+            ?: OpenAiAuthState.SignedOut
+    }
+
+    private fun finishLogin(result: OpenAiLoginResult): OpenAiLoginResult {
+        synchronized(lock) {
+            pendingLogin = null
+            pendingDeferred = null
+        }
+        when (result) {
+            is OpenAiLoginResult.Success -> _authState.value = OpenAiAuthState.SignedIn(result.session)
+            is OpenAiLoginResult.Cancelled -> _authState.value =
+                tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) }
+                    ?: OpenAiAuthState.SignedOut
+            is OpenAiLoginResult.Failure -> _authState.value = OpenAiAuthState.Error(result.message)
+        }
+        return result
+    }
+
+    private suspend fun exchangeCode(pending: PendingLogin, code: String): OpenAiLoginResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val form = FormBody.Builder()
+                    .add("grant_type", "authorization_code")
+                    .add("code", code)
+                    .add("redirect_uri", pending.redirectUri)
+                    .add("client_id", OpenAiAuthConfig.CLIENT_ID)
+                    .add("code_verifier", pending.pkce.codeVerifier)
+                    .build()
+                val request = Request.Builder()
+                    .url(OpenAiAuthConfig.TOKEN_ENDPOINT)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", OpenAiAuthConfig.USER_AGENT)
+                    .post(form)
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        val detail = parseOAuthError(body) ?: "HTTP ${response.code}"
+                        return@withContext OpenAiLoginResult.Failure("OpenAI token exchange failed: $detail")
+                    }
+                    val token = parseTokenResponse(body)
+                        ?: return@withContext OpenAiLoginResult.Failure("OpenAI token endpoint returned an unexpected response")
+                    val claims = JwtUtils.extractAccountClaims(token.idToken, token.accessToken)
+                    val session = OpenAiAuthSession(
+                        accessToken = token.accessToken,
+                        refreshToken = token.refreshToken,
+                        idToken = token.idToken,
+                        accountId = claims.accountId,
+                        expiresAtEpochMs = clock() + token.expiresInSec * 1000L,
+                        mode = OpenAiAuthMode.SUBSCRIPTION_OAUTH,
+                        apiKey = null,
+                        email = claims.email,
+                        planType = claims.planType,
+                    )
+                    tokenStore.save(session)
+                    OpenAiLoginResult.Success(session)
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                OpenAiLoginResult.Failure(t.message ?: "OpenAI token exchange failed", t)
+            }
+        }
+
+    // ----------------------------- refresh -----------------------------
+
+    /**
+     * Returns a valid session, refreshing the access token silently if it is
+     * within [OpenAiAuthConfig.REFRESH_SKEW_MS] of expiry or [forceRefresh] is set.
+     */
+    suspend fun ensureValidSession(forceRefresh: Boolean = false): OpenAiAuthSession? {
+        val current = tokenStore.load()
+        if (current == null || !current.hasCredentials) {
+            _authState.value = OpenAiAuthState.SignedOut
+            return null
+        }
+        if (current.mode == OpenAiAuthMode.API_KEY) {
+            if (_authState.value !is OpenAiAuthState.SignedIn) _authState.value = OpenAiAuthState.SignedIn(current)
+            return current
+        }
+        if (!forceRefresh && !current.accessToken.isNullOrBlank() && !current.isExpired(clock())) {
+            if (_authState.value !is OpenAiAuthState.SignedIn) _authState.value = OpenAiAuthState.SignedIn(current)
+            return current
+        }
+        if (current.refreshToken.isNullOrBlank()) {
+            if (current.isExpired(clock()) || forceRefresh) {
+                tokenStore.clear()
+                _authState.value = OpenAiAuthState.SignedOut
+                return null
+            }
+            return current
+        }
+        _authState.value = OpenAiAuthState.Refreshing(current.accountId)
+        val refreshed = refreshTokensInternal(current)
+        if (refreshed != null) {
+            _authState.value = OpenAiAuthState.SignedIn(refreshed)
+            return refreshed
+        }
+        val remaining = tokenStore.load()
+        if (remaining?.hasCredentials == true && !forceRefresh && !remaining.isExpired(clock())) {
+            _authState.value = OpenAiAuthState.SignedIn(remaining)
+            return remaining
+        }
+        _authState.value = OpenAiAuthState.Error("Could not refresh OpenAI session. Please sign in again.")
+        return null
+    }
+
+    /** Forces a refresh_token grant. Returns true if a new access token was saved. */
+    suspend fun refreshTokens(): Boolean {
+        val current = tokenStore.load() ?: return false
+        if (current.mode == OpenAiAuthMode.API_KEY || current.refreshToken.isNullOrBlank()) return false
+        _authState.value = OpenAiAuthState.Refreshing(current.accountId)
+        val refreshed = refreshTokensInternal(current)
+        _authState.value = refreshed?.let { OpenAiAuthState.SignedIn(it) }
+            ?: OpenAiAuthState.Error("Could not refresh OpenAI session. Please sign in again.")
+        return refreshed != null
+    }
+
+    private suspend fun refreshTokensInternal(current: OpenAiAuthSession): OpenAiAuthSession? =
+        withContext(Dispatchers.IO) {
+            val refresh = current.refreshToken ?: return@withContext null
+            try {
+                val form = FormBody.Builder()
+                    .add("grant_type", "refresh_token")
+                    .add("refresh_token", refresh)
+                    .add("client_id", OpenAiAuthConfig.CLIENT_ID)
+                    .add("scope", OpenAiAuthConfig.SCOPES)
+                    .build()
+                val request = Request.Builder()
+                    .url(OpenAiAuthConfig.TOKEN_ENDPOINT)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", OpenAiAuthConfig.USER_AGENT)
+                    .post(form)
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        if (response.code == 400 || response.code == 401) {
+                            // Refresh token revoked/expired — require a fresh login.
+                            tokenStore.clear()
+                        }
+                        return@withContext null
+                    }
+                    val token = parseTokenResponse(body) ?: return@withContext null
+                    val claims = JwtUtils.extractAccountClaims(token.idToken ?: current.idToken, token.accessToken)
+                    val updated = current.copy(
+                        accessToken = token.accessToken,
+                        refreshToken = token.refreshToken ?: current.refreshToken,
+                        idToken = token.idToken ?: current.idToken,
+                        accountId = claims.accountId ?: current.accountId,
+                        expiresAtEpochMs = clock() + token.expiresInSec * 1000L,
+                        email = claims.email ?: current.email,
+                        planType = claims.planType ?: current.planType,
+                    )
+                    tokenStore.save(updated)
+                    updated
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    // --------------------------- API key mode ---------------------------
+
+    /** Switches to standard OpenAI Platform API mode with a user-supplied API key. */
+    fun signInWithApiKey(apiKey: String): OpenAiAuthSession {
+        val trimmed = apiKey.trim()
+        require(trimmed.isNotEmpty()) { "API key must not be empty" }
+        val session = OpenAiAuthSession(
+            accessToken = null,
+            refreshToken = null,
+            idToken = null,
+            accountId = null,
+            expiresAtEpochMs = Long.MAX_VALUE,
+            mode = OpenAiAuthMode.API_KEY,
+            apiKey = trimmed,
+            email = null,
+            planType = null,
+        )
+        tokenStore.save(session)
+        _authState.value = OpenAiAuthState.SignedIn(session)
+        return session
+    }
+
+    fun signOut() {
+        cancelLogin()
+        tokenStore.clear()
+        _authState.value = OpenAiAuthState.SignedOut
+    }
+
+    fun clearError() {
+        _authState.value = tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) }
+            ?: OpenAiAuthState.SignedOut
+    }
+
+    // -------------------------- loopback server --------------------------
+
+    private data class PendingLogin(val pkce: PkcePair, val redirectUri: String, val createdAtMs: Long)
+
+    private data class CallbackParams(
+        val code: String? = null,
+        val state: String? = null,
+        val error: String? = null,
+        val errorDescription: String? = null,
+        val cancelled: Boolean = false,
+    )
+
+    private fun awaitLoopbackCallback(server: ServerSocket): CallbackParams {
+        try {
+            server.accept().use { socket ->
+                socket.soTimeout = 10_000
+                val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
+                val requestLine = reader.readLine().orEmpty()
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                }
+                val target = requestLine.split(" ").getOrNull(1).orEmpty()
+                val path = target.substringBefore('?')
+                val params = parseQueryParameters(target.substringAfter('?', ""))
+                val isCallback = path == OpenAiAuthConfig.LOOPBACK_CALLBACK_PATH
+                val success = isCallback && params["code"] != null && params["error"] == null
+                if (isCallback) {
+                    writeHtmlResponse(socket, success, params)
+                } else {
+                    writeHtmlResponse(socket, false, emptyMap())
+                }
+                if (!isCallback) {
+                    return CallbackParams(error = "not_found", errorDescription = "Unexpected callback path: $path")
+                }
+                return CallbackParams(
+                    code = params["code"],
+                    state = params["state"],
+                    error = params["error"],
+                    errorDescription = params["error_description"],
+                )
+            }
+        } catch (t: Throwable) {
+            return if (loginCancelled) {
+                CallbackParams(cancelled = true)
+            } else {
+                CallbackParams(error = "callback_failed", errorDescription = t.message ?: "Localhost callback failed")
+            }
+        }
+    }
+
+    private fun writeHtmlResponse(socket: java.net.Socket, success: Boolean, params: Map<String, String>) {
+        val title = if (success) "Blood Aura — Signed in" else "Blood Aura — Sign-in failed"
+        val heading = if (success) "OpenAI account connected" else "Sign-in was not completed"
+        val detail = if (success) {
+            "You can close this tab and return to your XREAL Aura glasses."
+        } else {
+            (params["error_description"] ?: params["error"] ?: "Unexpected callback").replace("<", "&lt;").replace(">", "&gt;")
+        }
+        val html = """
+            <!doctype html>
+            <html lang="en"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>$title</title>
+            <style>
+              html,body{margin:0;min-height:100%;background:#050507;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center}
+              main{max-width:420px;padding:32px;border:1.5px solid #FF3B5C;border-radius:20px;text-align:center;box-shadow:0 0 28px rgba(255,59,92,.35)}
+              h1{font-size:22px;margin:0 0 12px;letter-spacing:.02em}
+              p{margin:0;color:#cbd5e1;line-height:1.5;font-size:15px}
+              .dot{width:10px;height:10px;border-radius:50%;background:${if (success) "#38BDF8" else "#FF3B5C"};display:inline-block;margin-right:8px}
+            </style></head>
+            <body><main><h1><span class="dot"></span>$heading</h1><p>$detail</p></main></body></html>
+        """.trimIndent()
+        val body = html.toByteArray(Charsets.UTF_8)
+        val header = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: text/html; charset=utf-8\r\n")
+            append("Content-Length: ${body.size}\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        runCatching {
+            socket.getOutputStream().use { out ->
+                out.write(header.toByteArray(Charsets.US_ASCII))
+                out.write(body)
+                out.flush()
+            }
+        }
+    }
+
+    companion object {
+        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+
+        /** Opens the OpenAI authorize URL in an AndroidX Browser Custom Tab. */
+        fun openInCustomTab(context: Context, url: String) {
+            val uri = Uri.parse(url)
+            val launched = runCatching {
+                val customTabs = CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .setUrlBarHidingEnabled(true)
+                    .build()
+                if (context !is Activity) {
+                    customTabs.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                customTabs.launchUrl(context, uri)
+            }.isSuccess
+            if (!launched) {
+                runCatching {
+                    val fallback = Intent(Intent.ACTION_VIEW, uri)
+                    if (context !is Activity) fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(fallback)
+                }
+            }
+        }
+    }
+}

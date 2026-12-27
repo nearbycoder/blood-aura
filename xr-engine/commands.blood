@@ -1,0 +1,340 @@
+/// Live scene mutation: numeric opcodes, text commands and tool-style calls shared by the web demo
+/// and Kotlin/JNI host.
+namespace blood_aura
+
+pub const OP_SET_MODE: u32 = 0
+pub const OP_ADD_PANEL: u32 = 1
+pub const OP_CLOSE_PANEL: u32 = 2
+pub const OP_SET_CURVATURE: u32 = 3
+pub const OP_SET_DIMMING: u32 = 4
+pub const OP_SET_ACCENT: u32 = 5
+pub const OP_SET_VOICE: u32 = 6
+pub const OP_SET_YAW: u32 = 7
+pub const OP_RECENTER: u32 = 8
+pub const OP_SET_PANEL_COUNT: u32 = 9
+pub const OP_SET_AMBIENT: u32 = 10
+pub const OP_TOGGLE_VOICE: u32 = 11
+pub const OP_FOCUS_PANEL: u32 = 12
+pub const OP_CLOSE_ALL: u32 = 13
+
+/// Applies one numeric command. Returns 0 on success, 1 for an unknown opcode.
+pub fn command(mut w: bxr.World, mut a: Aura, op: u32, arg_a: u32, arg_b: u32, x: f32, _y: f32, _z: f32) -> u32 {
+    let _ = arg_b
+    if op == OP_SET_MODE {
+        let before = a.mode
+        a.set_mode(arg_a)
+        if a.mode != before { w.sound(bxr.abi.SND_CHIME, math.Vec3.new(0.0, 1.2, -1.2), 0.25, 1.0, 3.0) }
+        return 0
+    }
+    if op == OP_ADD_PANEL {
+        a.add_panel()
+        return 0
+    }
+    if op == OP_CLOSE_PANEL {
+        a.close_panel(if arg_a == 0 && x < -0.5 { NONE } else { arg_a })
+        return 0
+    }
+    if op == OP_SET_CURVATURE {
+        a.set_curvature(x)
+        return 0
+    }
+    if op == OP_SET_DIMMING {
+        a.set_dimming(arg_a)
+        return 0
+    }
+    if op == OP_SET_ACCENT {
+        a.set_accent(arg_a)
+        return 0
+    }
+    if op == OP_SET_VOICE {
+        a.set_voice(arg_a)
+        return 0
+    }
+    if op == OP_SET_YAW {
+        a.workspace_yaw = x
+        return 0
+    }
+    if op == OP_RECENTER {
+        a.recenter()
+        return 0
+    }
+    if op == OP_SET_PANEL_COUNT {
+        a.set_panel_count(arg_a)
+        return 0
+    }
+    if op == OP_SET_AMBIENT {
+        a.ambient = arg_a != 0
+        return 0
+    }
+    if op == OP_TOGGLE_VOICE {
+        a.cycle_voice()
+        return 0
+    }
+    if op == OP_FOCUS_PANEL {
+        if arg_a < 16 { a.focus_slot = arg_a }
+        return 0
+    }
+    if op == OP_CLOSE_ALL {
+        a.set_panel_count(0)
+        return 0
+    }
+    1
+}
+
+@inline(always)
+fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 }
+
+@inline(always)
+fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
+
+priv fn trim(text: [u8]) -> (u64, u64) {
+    let s: u64 = 0
+    let e = text.len()
+    while s < e && is_space(text[s]) { s += 1 }
+    while e > s && is_space(text[e - 1]) { e -= 1 }
+    (s, e)
+}
+
+priv fn eq_span(text: [u8], from: u64, to: u64, lit: str) -> bool {
+    let want: [u8] = lit
+    if to < from || to - from != want.len() { return false }
+    for k in 0..want.len() {
+        if lower(text[from + k]) != lower(want[k]) { return false }
+    }
+    true
+}
+
+priv fn parse_u32(text: [u8], from: u64, to: u64) -> u32 {
+    let v: u64 = 0
+    let negative = false
+    let i = from
+    while i < to {
+        let b = text[i]
+        if b == 45 && i == from {
+            negative = true
+        } else if b >= 48 && b <= 57 {
+            v = v * 10 + (b - 48).to_u64()
+            if v > 0x7fff_ffff { v = 0x7fff_ffff }
+        } else if !is_space(b) {
+            break
+        }
+        i += 1
+    }
+    if negative { 0 } else { v.to_u32() }
+}
+
+priv fn parse_f32(text: [u8], from: u64, to: u64) -> f32 {
+    let whole: f32 = 0.0
+    let part: f32 = 0.0
+    let dec: f32 = 1.0
+    let dot = false
+    let negative = false
+    let seen = false
+    let i = from
+    while i < to {
+        let b = text[i]
+        if b == 45 && i == from {
+            negative = true
+        } else if b >= 48 && b <= 57 {
+            let d = (b - 48).to_f32()
+            if dot {
+                dec *= 0.1
+                part += d * dec
+            } else {
+                whole = whole * 10.0 + d
+            }
+            seen = true
+        } else if b == 46 && !dot {
+            dot = true
+        } else if is_space(b) {
+            break
+        } else {
+            break
+        }
+        i += 1
+    }
+    if !seen { return 0.0 }
+    let v = whole + part
+    if negative { -v } else { v }
+}
+
+priv fn parse_hex(text: [u8], from: u64, to: u64) -> u32 {
+    let i = from
+    if i < to && text[i] == 35 { i += 1 }
+    if i + 1 < to && text[i] == 48 && (text[i + 1] == 120 || text[i + 1] == 88) { i += 2 }
+    let v: u64 = 0
+    while i < to {
+        let b = text[i]
+        let d: u32 = if b >= 48 && b <= 57 {
+            (b - 48).to_u32()
+        } else if b >= 97 && b <= 102 {
+            (b - 87).to_u32()
+        } else if b >= 65 && b <= 70 {
+            (b - 55).to_u32()
+        } else {
+            break
+        }
+        v = ((v << 4) | d.to_u64()) & 0x00ff_ffff
+        i += 1
+    }
+    v.to_u32()
+}
+
+/// Parses a simple text command: "mode imax_cinema", "add_panel", "close_panel 3",
+/// "curvature 32", "dimming 4", "accent #38BDF8", "voice speaking", "recenter", "panels 10".
+pub fn command_text(mut w: bxr.World, mut a: Aura, text: [u8]) -> u32 {
+    let (s0, e0) = trim(text)
+    if s0 >= e0 { return 1 }
+    let tok_end = s0
+    while tok_end < e0 && !is_space(text[tok_end]) { tok_end += 1 }
+    let rest = tok_end
+    while rest < e0 && is_space(text[rest]) { rest += 1 }
+    let rest_end = e0
+    while rest_end > rest && is_space(text[rest_end - 1]) { rest_end -= 1 }
+
+    if eq_span(text, s0, tok_end, "mode") || eq_span(text, s0, tok_end, "switch_mode") || eq_span(text, s0, tok_end, "set_mode") {
+        if rest >= rest_end { return 1 }
+        let b = text[rest]
+        if b >= 48 && b <= 57 {
+            return command(mut w, mut a, OP_SET_MODE, parse_u32(text, rest, rest_end), 0, 0.0, 0.0, 0.0)
+        }
+        let mode: u32 = if eq_span(text, rest, rest_end, "command_center") || eq_span(text, rest, rest_end, "command") || eq_span(text, rest, rest_end, "center") {
+            0
+        } else if eq_span(text, rest, rest_end, "imax_cinema") || eq_span(text, rest, rest_end, "imax") || eq_span(text, rest, rest_end, "cinema") {
+            1
+        } else if eq_span(text, rest, rest_end, "hyper_gaming") || eq_span(text, rest, rest_end, "gaming") || eq_span(text, rest, rest_end, "hyper") {
+            2
+        } else if eq_span(text, rest, rest_end, "focus_pod") || eq_span(text, rest, rest_end, "focus") {
+            3
+        } else if eq_span(text, rest, rest_end, "spatial_sandbox") || eq_span(text, rest, rest_end, "spatial_party") || eq_span(text, rest, rest_end, "sandbox") || eq_span(text, rest, rest_end, "party") {
+            4
+        } else {
+            return 1
+        }
+        return command(mut w, mut a, OP_SET_MODE, mode, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "add_panel") || eq_span(text, s0, tok_end, "open_panel") || eq_span(text, s0, tok_end, "open_app") {
+        return command(mut w, mut a, OP_ADD_PANEL, 0, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "close_panel") || eq_span(text, s0, tok_end, "close_app") {
+        if rest >= rest_end {
+            return command(mut w, mut a, OP_CLOSE_PANEL, NONE, 0, 0.0, 0.0, 0.0)
+        }
+        if eq_span(text, rest, rest_end, "last") {
+            return command(mut w, mut a, OP_CLOSE_PANEL, NONE, 0, 0.0, 0.0, 0.0)
+        }
+        return command(mut w, mut a, OP_CLOSE_PANEL, parse_u32(text, rest, rest_end), 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "close_all") {
+        return command(mut w, mut a, OP_CLOSE_ALL, 0, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "curvature") || eq_span(text, s0, tok_end, "curve") || eq_span(text, s0, tok_end, "set_curvature") {
+        let deg = parse_f32(text, rest, rest_end)
+        return command(mut w, mut a, OP_SET_CURVATURE, 0, 0, deg, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "dimming") || eq_span(text, s0, tok_end, "dim") || eq_span(text, s0, tok_end, "set_dimming") || eq_span(text, s0, tok_end, "set_electrochromic_dimming") {
+        return command(mut w, mut a, OP_SET_DIMMING, parse_u32(text, rest, rest_end), 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "accent") || eq_span(text, s0, tok_end, "color") || eq_span(text, s0, tok_end, "colour") || eq_span(text, s0, tok_end, "theme") || eq_span(text, s0, tok_end, "set_accent") {
+        return command(mut w, mut a, OP_SET_ACCENT, parse_hex(text, rest, rest_end), 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "voice") || eq_span(text, s0, tok_end, "orb") || eq_span(text, s0, tok_end, "set_voice") || eq_span(text, s0, tok_end, "voice_state") {
+        let state: u32 = if eq_span(text, rest, rest_end, "idle") {
+            0
+        } else if eq_span(text, rest, rest_end, "listening") || eq_span(text, rest, rest_end, "listen") {
+            1
+        } else if eq_span(text, rest, rest_end, "thinking") || eq_span(text, rest, rest_end, "think") {
+            2
+        } else if eq_span(text, rest, rest_end, "speaking") || eq_span(text, rest, rest_end, "speak") || eq_span(text, rest, rest_end, "talk") {
+            3
+        } else {
+            parse_u32(text, rest, rest_end)
+        }
+        return command(mut w, mut a, OP_SET_VOICE, state, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "toggle_voice") {
+        return command(mut w, mut a, OP_TOGGLE_VOICE, 0, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "ambient") || eq_span(text, s0, tok_end, "particles") || eq_span(text, s0, tok_end, "set_ambient") {
+        let on = eq_span(text, rest, rest_end, "on") || eq_span(text, rest, rest_end, "true") || parse_u32(text, rest, rest_end) != 0
+        return command(mut w, mut a, OP_SET_AMBIENT, if on { 1 } else { 0 }, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "recenter") || eq_span(text, s0, tok_end, "recenter_space") {
+        return command(mut w, mut a, OP_RECENTER, 0, 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "panels") || eq_span(text, s0, tok_end, "panel_count") || eq_span(text, s0, tok_end, "set_panel_count") {
+        return command(mut w, mut a, OP_SET_PANEL_COUNT, parse_u32(text, rest, rest_end), 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "focus") || eq_span(text, s0, tok_end, "focus_panel") || eq_span(text, s0, tok_end, "focus_window") {
+        return command(mut w, mut a, OP_FOCUS_PANEL, parse_u32(text, rest, rest_end), 0, 0.0, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "yaw") || eq_span(text, s0, tok_end, "orbit") {
+        let v = parse_f32(text, rest, rest_end)
+        return command(mut w, mut a, OP_SET_YAW, 0, 0, v, 0.0, 0.0)
+    }
+    if eq_span(text, s0, tok_end, "status") {
+        return 0
+    }
+    1
+}
+
+/// Tool-style call used by `bxr_tool`: name plus float arguments, status written into `out`.
+pub fn tool_call(mut w: bxr.World, mut a: Aura, name: [u8], args: [f32], mut out: [u32]) -> u32 {
+    let (s0, e0) = trim(name)
+    if s0 >= e0 {
+        let _ = a.fill_status(mut out)
+        return 1
+    }
+    let tok_end = s0
+    while tok_end < e0 && !is_space(name[tok_end]) { tok_end += 1 }
+    let rest = tok_end
+    while rest < e0 && is_space(name[rest]) { rest += 1 }
+    let a0: f32 = if args.len() > 0 { args[0] } else { 0.0 }
+    let a1: f32 = if args.len() > 1 { args[1] } else { 0.0 }
+    let code: u32 = 0
+    if rest < e0 {
+        code = command_text(mut w, mut a, name)
+    } else if eq_span(name, s0, tok_end, "set_mode") || eq_span(name, s0, tok_end, "switch_mode") {
+        code = command(mut w, mut a, OP_SET_MODE, a0.to_u32(), 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "open_panel") || eq_span(name, s0, tok_end, "add_panel") || eq_span(name, s0, tok_end, "open_app") {
+        code = command(mut w, mut a, OP_ADD_PANEL, 0, 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "close_panel") || eq_span(name, s0, tok_end, "close_app") {
+        if args.len() > 0 && a0 >= 0.0 {
+            code = command(mut w, mut a, OP_CLOSE_PANEL, a0.to_u32(), 0, 0.0, 0.0, 0.0)
+        } else {
+            code = command(mut w, mut a, OP_CLOSE_PANEL, NONE, 0, 0.0, 0.0, 0.0)
+        }
+    } else if eq_span(name, s0, tok_end, "set_curvature") || eq_span(name, s0, tok_end, "arrange_workspace") || eq_span(name, s0, tok_end, "curvature") {
+        code = command(mut w, mut a, OP_SET_CURVATURE, 0, 0, a0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "set_dimming") || eq_span(name, s0, tok_end, "set_electrochromic_dimming") || eq_span(name, s0, tok_end, "dimming") {
+        code = command(mut w, mut a, OP_SET_DIMMING, a0.to_u32(), 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "set_accent") || eq_span(name, s0, tok_end, "customize_theme") || eq_span(name, s0, tok_end, "mutate_xr_scene") || eq_span(name, s0, tok_end, "accent") {
+        let hex = if a0 >= 0.0 { a0.to_u32() } else { 0u32 }
+        if hex != 0 {
+            code = command(mut w, mut a, OP_SET_ACCENT, hex, 0, 0.0, 0.0, 0.0)
+        } else {
+            code = command(mut w, mut a, OP_SET_ACCENT, a1.to_u32(), 0, 0.0, 0.0, 0.0)
+        }
+    } else if eq_span(name, s0, tok_end, "set_voice") || eq_span(name, s0, tok_end, "set_voice_persona") || eq_span(name, s0, tok_end, "voice_state") || eq_span(name, s0, tok_end, "voice") {
+        let state = if a0 >= 0.0 { a0.to_u32() } else { 0u32 }
+        code = command(mut w, mut a, OP_SET_VOICE, state, 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "recenter") || eq_span(name, s0, tok_end, "recenter_space") {
+        code = command(mut w, mut a, OP_RECENTER, 0, 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "set_panel_count") || eq_span(name, s0, tok_end, "panels") {
+        code = command(mut w, mut a, OP_SET_PANEL_COUNT, a0.to_u32(), 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "set_ambient") || eq_span(name, s0, tok_end, "ambient_particles") || eq_span(name, s0, tok_end, "ambient") {
+        code = command(mut w, mut a, OP_SET_AMBIENT, if a0 > 0.5 { 1 } else { 0 }, 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "toggle_voice") {
+        code = command(mut w, mut a, OP_TOGGLE_VOICE, 0, 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "focus_panel") || eq_span(name, s0, tok_end, "focus_window") {
+        code = command(mut w, mut a, OP_FOCUS_PANEL, a0.to_u32(), 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "close_all") {
+        code = command(mut w, mut a, OP_CLOSE_ALL, 0, 0, 0.0, 0.0, 0.0)
+    } else if eq_span(name, s0, tok_end, "status") {
+        code = 0
+    } else {
+        code = 1
+    }
+    let _ = a.fill_status(mut out)
+    code
+}

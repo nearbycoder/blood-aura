@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- On-device NeuTTS Mini 1 JNI engine + model manager. No components or permissions declared here. -->
+</manifest>

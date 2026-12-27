@@ -1,0 +1,913 @@
+/// Aura Cyber Deck — a 120 Hz additive-optics holographic telemetry and shader workstation for
+/// XREAL Aura. A curved war-room deck wraps around the user: a spinning network-topology crystal
+/// core with dual counter-rotating data rings, sixteen live telemetry bar prisms along the lower
+/// arc, three curved floating data slates that tilt toward the viewer and glow cyan when pinched,
+/// and three visualization themes. Every mesh, material and entity is allocated once in `setup`;
+/// warm frames only write transforms, tints and instance parameters.
+namespace aura_cyberdeck
+
+pub const TARGET_HZ: u32 = 120
+pub const BARS: u64 = 16
+pub const SLATES: u64 = 3
+pub const ORBIT_NODES: u64 = 16
+pub const MOTES: u64 = 12
+pub const METRICS: u64 = 16
+pub const THEME_COUNT: u32 = 3
+pub const THEME_CRIMSON_OPS: u32 = 0
+pub const THEME_PRISM_CYAN: u32 = 1
+pub const THEME_EMERALD_MATRIX: u32 = 2
+/// Written to `cyber_state` word 1 when no data slate is selected.
+pub const SELECT_NONE: u32 = 3
+
+/// State words written by `cyber_state`; the first sixteen are the summary, then the sixteen live
+/// telemetry percentages (`STATE_METRICS + idx`).
+pub const STATE_THEME: u64 = 0
+pub const STATE_SELECTED: u64 = 1
+pub const STATE_SELECTIONS: u64 = 2
+pub const STATE_FRAMES: u64 = 3
+pub const STATE_TIME_MS: u64 = 4
+pub const STATE_TARGET_HZ: u64 = 5
+pub const STATE_THEME_COUNT: u64 = 6
+pub const STATE_SLATE_COUNT: u64 = 7
+pub const STATE_BAR_COUNT: u64 = 8
+pub const STATE_VERSION: u64 = 9
+pub const STATE_METRIC_SUM: u64 = 10
+pub const STATE_METRIC_AVG: u64 = 11
+pub const STATE_METRIC_PEAK: u64 = 12
+pub const STATE_FOCUS: u64 = 13
+pub const STATE_SWARM_NODES: u64 = 14
+pub const STATE_CORE_PHASE: u64 = 15
+pub const STATE_METRICS: u64 = 16
+pub const STATE_WORDS: u64 = 32
+
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const AMBER: math.Vec3 = math.Vec3.new(1.0, 0.4564, 0.0887)
+const EMERALD: math.Vec3 = math.Vec3.new(0.018, 0.62, 0.14)
+const MINT: math.Vec3 = math.Vec3.new(0.10, 0.95, 0.58)
+const VIOLET: math.Vec3 = math.Vec3.new(0.36, 0.10, 0.92)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+/// Framing of the war-room deck around the user.
+const CORE_D: f32 = 1.15
+const CORE_Y: f32 = 0.04
+const RING_A_R: f32 = 0.235
+const RING_B_R: f32 = 0.195
+const BAR_R: f32 = 1.08
+const BAR_SPAN: f32 = 1.326 // 76 degrees across the lower arc
+const BAR_BASE: f32 = -0.50
+const SLATE_W: f32 = 0.42
+const SLATE_H: f32 = 0.25
+const SLATE_BOW: f32 = 0.045
+const SLATE_PICK_R: f32 = 0.48
+const PICK_PLANE_D: f32 = 1.32
+
+const DEFAULT_METRICS: [u32; 16] = [64, 52, 73, 41, 58, 84, 46, 69, 31, 77, 60, 88, 37, 66, 51, 72]
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(col: math.Vec3, k: f32) -> u32 { bxr.rgba(col.x * k, col.y * k, col.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+@inline(always)
+fn face_rot(yaw: f32) -> math.Quat { quat_y(yaw).mul(math.Quat.from_rotation_x(std.f32.HALF_PI)) }
+
+@inline(always)
+fn primary_of(theme: u32) -> math.Vec3 {
+    if theme == THEME_PRISM_CYAN { CYAN } else if theme == THEME_EMERALD_MATRIX { EMERALD } else { CRIMSON }
+}
+
+@inline(always)
+fn secondary_of(theme: u32) -> math.Vec3 {
+    if theme == THEME_PRISM_CYAN { VIOLET } else { CYAN }
+}
+
+@inline(always)
+fn accent_of(theme: u32) -> math.Vec3 {
+    if theme == THEME_PRISM_CYAN { WHITE } else if theme == THEME_EMERALD_MATRIX { MINT } else { AMBER }
+}
+
+/// The band of the deck the user is facing, flattened to a yaw so the workstation stays upright.
+@derive(Copy)
+struct Corridor {
+    eye: math.Vec3
+    fwd: math.Vec3
+    right: math.Vec3
+    yaw: f32
+}
+
+fn corridor_of(eye: math.Vec3, yaw: f32) -> Corridor {
+    let (s, cs) = std.f32.sin_cos(yaw)
+    Corridor { eye, fwd: math.Vec3.new(-s, 0.0, -cs), right: math.Vec3.new(cs, 0.0, -s), yaw }
+}
+
+@inline(always)
+fn cpoint(c: Corridor, x: f32, y: f32, d: f32) -> math.Vec3 {
+    c.eye.add(c.right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(c.fwd.scale(d))
+}
+
+/// A point on an arc around the user: `angle` is right of forward, `radius` is horizontal distance.
+@inline(always)
+fn arc_point(c: Corridor, angle: f32, radius: f32, y: f32) -> math.Vec3 {
+    let (s, cs) = std.f32.sin_cos(angle)
+    c.eye.add(c.fwd.scale(cs * radius)).add(c.right.scale(s * radius)).add(math.Vec3.new(0.0, y, 0.0))
+}
+
+fn head_yaw(f: bxr.input.Frame, previous: f32) -> f32 {
+    let dir = f.head.rot.mul_vec3(math.Vec3.NEG_Z)
+    let flat = dir.x * dir.x + dir.z * dir.z
+    if flat < 0.01 { previous } else { std.f32.atan2(-dir.x, -dir.z) }
+}
+
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+/// A geometric pinch fallback from the 25 local joints, used alongside Tracker's own select edge so
+/// every host and simulator joint layout can inspect slates.
+fn hand_geometric_pinch(f: bxr.input.Frame, hand: u64) -> bool {
+    if !f.has_joints(hand) { return false }
+    let wrist = f.joint_pos(hand, bxr.input.JOINT_WRIST)
+    let middle = f.joint_pos(hand, bxr.input.JOINT_MIDDLE_KNUCKLE)
+    let size = wrist.distance(middle)
+    if !(size > 0.03 && size < 0.20) { return false }
+    let thumb = f.joint_pos(hand, bxr.input.JOINT_THUMB_TIP)
+    let index = f.joint_pos(hand, bxr.input.JOINT_INDEX_TIP)
+    thumb.distance(index) < size * 0.50
+}
+
+fn cursor_point(f: bxr.input.Frame, corr: Corridor) -> math.Vec3 {
+    let dir = f.through(f.desktop.cursor)
+    let denom = dir.dot(corr.fwd)
+    if denom < 0.08 { return arc_point(corr, 0.0, PICK_PLANE_D, 0.24) }
+    let t = PICK_PLANE_D / denom
+    if t < 0.05 || t > 6.0 { return arc_point(corr, 0.0, PICK_PLANE_D, 0.24) }
+    f.head.pos.add(dir.scale(t))
+}
+
+/// A curved holographic panel, bowing toward the viewer at its edges.
+fn curved_slate_mesh(w: f32, h: f32, bow: f32, cols: u64) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let rows: u64 = 2
+    for r in 0..=rows {
+        let v = r.to_f32() / rows.to_f32()
+        let y = (v - 0.5) * h
+        for c in 0..=cols {
+            let u = c.to_f32() / cols.to_f32()
+            let x = (u - 0.5) * w
+            let t = x * 2.0 / w
+            let z = bow * t * t
+            let dz = bow * 4.0 * t / w
+            let n = math.Vec3.new(-dz, 0.0, 1.0).normalize_or_zero()
+            let _ = m.vertex(math.Vec3.new(x, y, z), n, u, v)
+        }
+    }
+    let step = cols.to_u32() + 1
+    for r in 0..rows {
+        for c in 0..cols {
+            let a = r.to_u32() * step + c.to_u32()
+            m.triangle(a, a + 1, a + step + 1)
+            m.triangle(a, a + step + 1, a + step)
+        }
+    }
+    m
+}
+
+/// A flat ring of dashed arcs in the XY plane facing +Z, so spinning it reads as data flow.
+fn data_ring_mesh(arcs: u64, gap: f32) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let span = std.f32.TAU / arcs.to_f32()
+    let half = span * 0.5 * (1.0 - gap)
+    let steps: u64 = 3
+    let inner: f32 = 0.86
+    let outer: f32 = 1.0
+    for k in 0..arcs {
+        let mid = k.to_f32() * span
+        let base = m.vertex_count().to_u32()
+        for i in 0..=steps {
+            let a = mid - half + (i.to_f32() / steps.to_f32()) * 2.0 * half
+            let (sn, cs) = std.f32.sin_cos(a)
+            let _ = m.vertex(math.Vec3.new(cs * inner, sn * inner, 0.0), math.Vec3.Z, 0.0, 0.0)
+            let _ = m.vertex(math.Vec3.new(cs * outer, sn * outer, 0.0), math.Vec3.Z, 1.0, 0.0)
+        }
+        for i in 0..steps.to_u32() {
+            let a = base + i * 2
+            m.triangle(a, a + 1, a + 3)
+            m.triangle(a, a + 3, a + 2)
+        }
+    }
+    m
+}
+
+@inline(always)
+fn slate_angle(s: u64) -> f32 {
+    if s == 0 { -0.62 } else if s == 2 { 0.62 } else { 0.0 }
+}
+
+@inline(always)
+fn slate_base_point(c: Corridor, s: u64) -> math.Vec3 {
+    if s == 0 {
+        arc_point(c, -0.62, 1.30, 0.24)
+    } else if s == 2 {
+        arc_point(c, 0.62, 1.30, 0.24)
+    } else {
+        arc_point(c, 0.0, 1.42, 0.50)
+    }
+}
+
+/// The nearest slate under a hand pinch or pointer, or `SELECT_NONE`.
+fn pick_slate_at(p: math.Vec3, c: Corridor) -> u32 {
+    let best: u32 = SELECT_NONE
+    let best_d: f32 = SLATE_PICK_R
+    for s in 0..SLATES {
+        let d = p.distance(slate_base_point(c, s))
+        if d <= best_d {
+            best = s.to_u32()
+            best_d = d
+        }
+    }
+    best
+}
+
+/// The whole workstation and its pre-allocated entity pools.
+pub struct Cyber {
+    tracker: bxr.input.Tracker
+
+    core: bxr.Entity
+    core_halo: bxr.Entity
+    ring_a: bxr.Entity
+    ring_b: bxr.Entity
+    orbit_node: [bxr.Entity; 16]
+
+    bars: [bxr.Entity; 16]
+    bar_caps: [bxr.Entity; 16]
+    bar_ticks: [bxr.Entity; 16]
+
+    slate_panels: [bxr.Entity; 3]
+    slate_halos: [bxr.Entity; 3]
+    slate_accents: [bxr.Entity; 3]
+    slate_reticles: [bxr.Entity; 3]
+    slate_data: [bxr.Entity; 24]
+
+    deck_ring: bxr.Entity
+    deck_ring_b: bxr.Entity
+    grid: bxr.Entity
+    horizon_a: bxr.Entity
+    horizon_b: bxr.Entity
+    back_a: bxr.Entity
+    back_b: bxr.Entity
+    motes: [bxr.Entity; 12]
+
+    hand_ring: [bxr.Entity; 2]
+    hand_halo: [bxr.Entity; 2]
+    hand_shown: [bool; 2]
+    pinch_was: [bool; 2]
+    cursor_ring: bxr.Entity
+    cursor_halo: bxr.Entity
+    cursor_shown: bool
+    cursor_was: bool
+
+    dress_shown: bool
+    motes_shown: bool
+    reticle_shown: [bool; 3]
+
+    theme: u32
+    selected: u32
+    selections: u32
+    focus: [f32; 3]
+    metrics: [u32; 16]
+    level: [f32; 16]
+    time: f32
+    frames: u64
+    yaw: f32
+    selection_flash: f32
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// Builds the world and every pool member once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Cyber) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let sphere_mesh = w.mesh(bxr.geo.icosphere(1.0, 1))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+    let prism_mesh = w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
+    let ring_mesh = w.mesh(data_ring_mesh(12, 0.18))
+    let torus_mesh = w.mesh(bxr.geo.torus(1.0, 0.032, 28, 5))
+    let slate_mesh = w.mesh(curved_slate_mesh(SLATE_W, SLATE_H, SLATE_BOW, 10))
+    let grid_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+
+    let crystal_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.2, 1.8, 0.0, 0.0),
+    })
+    let bar_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.5, 1.3, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+    let holo_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.58, emissive: math.Vec3.new(0.04, 0.05, 0.09),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let core = w.spawn_hidden(sphere_mesh, crystal_mat)
+    let core_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    let ring_a = w.spawn_hidden(ring_mesh, holo_mat)
+    let ring_b = w.spawn_hidden(ring_mesh, holo_mat)
+    let orbit_node: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..ORBIT_NODES { orbit_node[i] = w.spawn_hidden(sphere_mesh, crystal_mat) }
+
+    let bars: [bxr.Entity; 16] = [zero; 16]
+    let bar_caps: [bxr.Entity; 16] = [zero; 16]
+    let bar_ticks: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..BARS {
+        bars[i] = w.spawn_hidden(prism_mesh, bar_mat)
+        bar_caps[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        bar_ticks[i] = w.spawn_hidden(prism_mesh, bar_mat)
+    }
+
+    let slate_panels: [bxr.Entity; 3] = [zero; 3]
+    let slate_halos: [bxr.Entity; 3] = [zero; 3]
+    let slate_accents: [bxr.Entity; 3] = [zero; 3]
+    let slate_reticles: [bxr.Entity; 3] = [zero; 3]
+    let slate_data: [bxr.Entity; 24] = [zero; 24]
+    for s in 0..SLATES {
+        slate_panels[s] = w.spawn_hidden(slate_mesh, holo_mat)
+        slate_halos[s] = w.spawn_hidden(halo_mesh, halo_mat)
+        slate_accents[s] = w.spawn_hidden(prism_mesh, bar_mat)
+        slate_reticles[s] = w.spawn_hidden(torus_mesh, holo_mat)
+    }
+    for i in 0..24u64 { slate_data[i] = w.spawn_hidden(prism_mesh, bar_mat) }
+
+    let deck_ring = w.spawn_hidden(torus_mesh, holo_mat)
+    let deck_ring_b = w.spawn_hidden(torus_mesh, holo_mat)
+    let grid = w.spawn_hidden(grid_mesh, grid_mat)
+    let horizon_a = w.spawn_hidden(torus_mesh, holo_mat)
+    let horizon_b = w.spawn_hidden(torus_mesh, holo_mat)
+    let back_a = w.spawn_hidden(halo_mesh, halo_mat)
+    let back_b = w.spawn_hidden(halo_mesh, halo_mat)
+    let motes: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..MOTES { motes[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_ring[i] = w.spawn_hidden(torus_mesh, holo_mat)
+        hand_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+    let cursor_ring = w.spawn_hidden(torus_mesh, holo_mat)
+    let cursor_halo = w.spawn_hidden(halo_mesh, halo_mat)
+
+    // Fixed deck geometry is visible from the first frame; reticles, hands and VR dressing stay hidden
+    // until selected or switched into a non-AR mode.
+    w.set_shown(core, true)
+    w.set_shown(core_halo, true)
+    w.set_shown(ring_a, true)
+    w.set_shown(ring_b, true)
+    for i in 0..ORBIT_NODES { w.set_shown(orbit_node[i], true) }
+    for i in 0..BARS {
+        w.set_shown(bars[i], true)
+        w.set_shown(bar_caps[i], true)
+        w.set_shown(bar_ticks[i], true)
+    }
+    for s in 0..SLATES {
+        w.set_shown(slate_panels[s], true)
+        w.set_shown(slate_halos[s], true)
+        w.set_shown(slate_accents[s], true)
+    }
+    for i in 0..24u64 { w.set_shown(slate_data[i], true) }
+    w.set_shown(deck_ring, true)
+    w.set_shown(deck_ring_b, true)
+
+    let level: [f32; 16] = [
+        64.0f32, 52.0, 73.0, 41.0, 58.0, 84.0, 46.0, 69.0,
+        31.0, 77.0, 60.0, 88.0, 37.0, 66.0, 51.0, 72.0,
+    ]
+
+    let cyber = Cyber {
+        tracker: bxr.input.Tracker.new()
+        core, core_halo, ring_a, ring_b, orbit_node
+        bars, bar_caps, bar_ticks
+        slate_panels, slate_halos, slate_accents, slate_reticles, slate_data
+        deck_ring, deck_ring_b, grid, horizon_a, horizon_b, back_a, back_b, motes
+        hand_ring, hand_halo, hand_shown: [false; 2], pinch_was: [false; 2]
+        cursor_ring, cursor_halo, cursor_shown: false, cursor_was: false
+        dress_shown: false, motes_shown: false, reticle_shown: [false; 3]
+        theme: THEME_CRIMSON_OPS, selected: SELECT_NONE, selections: 0
+        focus: [0.0f32; 3], metrics: DEFAULT_METRICS, level
+        time: 0.0, frames: 0, yaw: 0.0, selection_flash: 0.0
+    }
+    (w, cyber)
+}
+
+fn Cyber.draw_core(mut c: Cyber, mut w: bxr.World, d: Corridor) {
+    let t = c.time
+    let prim = primary_of(c.theme)
+    let sec = secondary_of(c.theme)
+    let center = cpoint(d, 0.0, CORE_Y, CORE_D)
+    let beat = 0.5 + 0.5 * std.f32.sin(t * 2.4)
+    let pulse = 1.0 + 0.055 * std.f32.sin(t * 3.2) + 0.025 * std.f32.sin(t * 7.1)
+    let core_col = mix3(prim, WHITE, 0.22 + 0.26 * beat)
+    let core_rot = quat_y(d.yaw + t * 0.85).mul(math.Quat.from_rotation_x(t * 0.55))
+    place(mut w, c.core, center, core_rot, math.Vec3.splat(0.080 * pulse), tint(core_col, 0.86 + 0.14 * beat))
+    w.set_param(c.core, 0.95 + 0.32 * beat)
+
+    let halo_r = 0.30 + 0.05 * beat + 0.015 * std.f32.sin(t * 5.1)
+    place(
+        mut w, c.core_halo, center, math.Quat.IDENTITY, math.Vec3.new(halo_r, halo_r, 1.0),
+        tint(mix3(prim, sec, 0.35 + 0.25 * beat), 0.34 + 0.16 * beat),
+    )
+    w.set_param(c.core_halo, 0.2 + 0.18 * beat)
+
+    let base_a = quat_y(d.yaw).mul(math.Quat.from_rotation_x(0.42)).mul(math.Quat.from_rotation_y(0.28))
+    let base_b = quat_y(d.yaw).mul(math.Quat.from_rotation_x(-0.50)).mul(math.Quat.from_rotation_y(-0.34))
+    let spin_a = t * 1.15
+    let spin_b = -t * 0.86
+    place(
+        mut w, c.ring_a, center, base_a.mul(math.Quat.from_rotation_z(spin_a)),
+        math.Vec3.splat(RING_A_R * (1.0 + 0.025 * std.f32.sin(t * 2.7))),
+        tint(mix3(prim, WHITE, 0.14), 0.66 + 0.18 * beat),
+    )
+    place(
+        mut w, c.ring_b, center, base_b.mul(math.Quat.from_rotation_z(spin_b)),
+        math.Vec3.splat(RING_B_R * (1.0 + 0.025 * std.f32.sin(t * 3.1 + 1.2))),
+        tint(mix3(sec, WHITE, 0.14), 0.62 + 0.18 * (1.0 - beat)),
+    )
+
+    for i in 0..ORBIT_NODES {
+        let on_a = i < 8
+        let k = i % 8
+        let ring_r = if on_a { RING_A_R } else { RING_B_R }
+        let base = if on_a { base_a } else { base_b }
+        let spin = if on_a { spin_a } else { spin_b }
+        let ang = k.to_f32() * (std.f32.TAU / 8.0) + spin
+        let local = math.Vec3.new(std.f32.cos(ang) * ring_r * 0.93, std.f32.sin(ang) * ring_r * 0.93, 0.0)
+        let pos = center.add(base.mul_vec3(local))
+        let nf = i.to_f32()
+        let sz = 0.017 + 0.007 * (0.5 + 0.5 * std.f32.sin(t * 4.0 + nf * 1.7))
+        let col = if on_a { mix3(prim, WHITE, 0.28) } else { mix3(sec, WHITE, 0.28) }
+        place(mut w, c.orbit_node[i], pos, math.Quat.IDENTITY, math.Vec3.splat(sz), tint(col, 0.75 + 0.20 * std.f32.sin(t * 5.0 + nf)))
+        w.set_param(c.orbit_node[i], 0.95 + 0.30 * (0.5 + 0.5 * std.f32.sin(t * 4.0 + nf * 1.7)))
+    }
+}
+
+fn Cyber.draw_bars(mut c: Cyber, mut w: bxr.World, d: Corridor) {
+    let t = c.time
+    let prim = primary_of(c.theme)
+    let sec = secondary_of(c.theme)
+    for i in 0..BARS {
+        let u = i.to_f32() / 15.0
+        let ang = -BAR_SPAN * 0.5 + u * BAR_SPAN
+        let lvl = clampf(c.level[i] / 100.0, 0.0, 1.0)
+        let pulse = 0.5 + 0.5 * std.f32.sin(t * 2.6 + i.to_f32() * 0.72)
+        let h = 0.045 + lvl * 0.285 + 0.012 * pulse
+        let grad = mix3(prim, sec, clampf(u * 0.72 + lvl * 0.28, 0.0, 1.0))
+        let col = mix3(grad, WHITE, 0.06 + 0.14 * pulse)
+        let rot = quat_y(d.yaw - ang)
+        place(
+            mut w, c.bars[i], arc_point(d, ang, BAR_R, BAR_BASE + h * 0.5), rot,
+            math.Vec3.new(0.052, h, 0.032), tint(col, 0.72 + 0.24 * pulse),
+        )
+        w.set_param(c.bars[i], 0.84 + 0.36 * pulse)
+        let cap_r = 0.072 + 0.022 * pulse
+        place(
+            mut w, c.bar_caps[i], arc_point(d, ang, BAR_R, BAR_BASE + h + 0.008), math.Quat.IDENTITY,
+            math.Vec3.new(cap_r, cap_r, 1.0), tint(mix3(grad, WHITE, 0.34), 0.42 + 0.28 * pulse),
+        )
+        w.set_param(c.bar_caps[i], 0.16 + 0.20 * pulse)
+        place(
+            mut w, c.bar_ticks[i], arc_point(d, ang, BAR_R, BAR_BASE - 0.020), rot,
+            math.Vec3.new(0.058, 0.012, 0.030), tint(mix3(grad, WHITE, 0.22), 0.32 + 0.22 * pulse),
+        )
+        w.set_param(c.bar_ticks[i], 0.6 + 0.2 * pulse)
+    }
+}
+
+fn Cyber.draw_slates(mut c: Cyber, mut w: bxr.World, d: Corridor) {
+    let t = c.time
+    let prim = primary_of(c.theme)
+    let sec = secondary_of(c.theme)
+    let accent = accent_of(c.theme)
+    for s in 0..SLATES {
+        let focus = clampf(c.focus[s], 0.0, 1.0)
+        let si = s.to_u32()
+        let ang = slate_angle(s)
+        let base_center = slate_base_point(d, s)
+        let base_rot = quat_y(d.yaw - ang)
+        let to_eye = d.eye.sub(base_center).normalize_or_zero()
+        let center = base_center.add(to_eye.scale(0.105 * focus))
+        let inspect_rot = math.Quat.from_rotation_arc(math.Vec3.Z, to_eye)
+        let rot = base_rot.slerp(inspect_rot, focus)
+        let scale_k = 1.0 + 0.14 * focus
+        let pulse = 0.5 + 0.5 * std.f32.sin(t * 1.8 + s.to_f32() * 1.3)
+        let base_col = mix3(prim, sec, (s.to_f32() + 0.6) / 3.6)
+        let col = mix3(base_col, CYAN, 0.58 * focus + 0.14 * focus * pulse)
+        let panel_scale = scale_k
+        place(
+            mut w, c.slate_panels[s], center, rot, math.Vec3.splat(panel_scale),
+            tint(col, 0.18 + 0.07 * pulse + 0.44 * focus),
+        )
+        w.set_param(c.slate_panels[s], 0.0)
+
+        let halo_r = 0.64 + 0.28 * focus + 0.03 * pulse
+        place(
+            mut w, c.slate_halos[s], center.add(rot.mul_vec3(math.Vec3.new(0.0, 0.0, -0.03))),
+            math.Quat.IDENTITY, math.Vec3.new(halo_r, halo_r, 1.0),
+            tint(mix3(col, CYAN, 0.4 * focus), 0.10 + 0.04 * pulse + 0.26 * focus),
+        )
+        w.set_param(c.slate_halos[s], 0.16 + 0.18 * focus)
+
+        let accent_local = math.Vec3.new(0.0, SLATE_H * 0.5 + 0.018, 0.0)
+        let accent_col = mix3(accent, CYAN, 0.55 * focus)
+        place(
+            mut w, c.slate_accents[s], center.add(rot.mul_vec3(accent_local)), rot,
+            math.Vec3.new(SLATE_W * 0.84 * scale_k, 0.012 * scale_k, 0.018 * scale_k),
+            tint(accent_col, 0.58 + 0.22 * pulse + 0.15 * focus),
+        )
+        w.set_param(c.slate_accents[s], 0.7 + 0.25 * pulse)
+
+        let show_ring = focus > 0.02
+        if show_ring != c.reticle_shown[s] {
+            c.reticle_shown[s] = show_ring
+            w.set_shown(c.slate_reticles[s], show_ring)
+        }
+        if show_ring {
+            let ring_rot = rot.mul(math.Quat.from_rotation_x(std.f32.HALF_PI))
+            let ring_scale = 0.268 * scale_k * (1.0 + 0.02 * std.f32.sin(t * 5.0 + s.to_f32()))
+            place(
+                mut w, c.slate_reticles[s], center, ring_rot, math.Vec3.splat(ring_scale),
+                tint(mix3(CYAN, WHITE, 0.25), 0.62 + 0.28 * focus),
+            )
+        }
+
+        for k in 0..8u64 {
+            let idx = s * 8 + k
+            let kf = k.to_f32()
+            let lx: f32 = -0.145 + kf * (0.290 / 7.0)
+            let ly: f32 = 0.0
+            let hx: f32 = 0.022
+            let hy: f32 = 0.022
+            let hz: f32 = 0.014
+            let lrot = math.Quat.IDENTITY
+            let glyph_col = mix3(prim, sec, kf / 7.0)
+            if s == 0 {
+                let h = 0.028 + (c.level[k] / 100.0) * 0.092 + 0.008 * std.f32.sin(t * 3.0 + kf)
+                ly = -0.078 + h * 0.5
+                hx = 0.022
+                hy = h
+                hz = 0.014
+            } else if s == 1 {
+                let wave = 0.5 + 0.5 * std.f32.sin(t * 3.4 - kf * 0.65)
+                let lvl = c.level[8 + (k % 8)] / 100.0
+                ly = -0.028 + 0.058 * std.f32.sin(t * 2.1 + kf * 0.8)
+                hx = 0.028
+                hy = 0.020 + (0.032 + 0.040 * lvl) * wave
+                hz = 0.014
+                glyph_col = mix3(sec, prim, 0.35 + 0.4 * wave)
+            } else {
+                let row = k / 4
+                let col_i = k % 4
+                let bx = -0.105 + col_i.to_f32() * 0.070
+                let by = if row == 0 { 0.042 } else { -0.042 }
+                let bob = 0.012 * std.f32.sin(t * 2.6 + kf * 1.3)
+                lx = bx
+                ly = by + bob
+                let s_pulse = 0.5 + 0.5 * std.f32.sin(t * 4.0 + kf * 1.5)
+                let node_size = 0.018 + 0.011 * s_pulse + 0.006 * (c.level[8 + k] / 100.0)
+                hx = node_size
+                hy = node_size
+                hz = node_size
+                let twist = std.f32.PI * 0.25 + t * (0.35 + 0.25 * (k % 2).to_f32())
+                lrot = math.Quat.from_rotation_z(twist)
+                glyph_col = mix3(prim, sec, 0.25 + 0.5 * s_pulse)
+            }
+            let z = SLATE_BOW * (lx * 2.0 / SLATE_W) * (lx * 2.0 / SLATE_W) + 0.008
+            let local = math.Vec3.new(lx, ly, z)
+            let wp = center.add(rot.mul_vec3(local))
+            let wr = rot.mul(lrot)
+            let bright = 0.62 + 0.24 * (0.5 + 0.5 * std.f32.sin(t * 3.8 + kf * 0.9)) + 0.12 * focus
+            place(
+                mut w, c.slate_data[idx], wp, wr,
+                math.Vec3.new(hx * scale_k, hy * scale_k, hz * scale_k),
+                tint(mix3(glyph_col, CYAN, 0.35 * focus), clampf(bright, 0.0, 1.0)),
+            )
+            w.set_param(c.slate_data[idx], 0.78 + 0.34 * focus)
+        }
+    }
+}
+
+fn Cyber.draw_deck(mut c: Cyber, mut w: bxr.World, d: Corridor) {
+    let t = c.time
+    let prim = primary_of(c.theme)
+    let sec = secondary_of(c.theme)
+    let deck_y = d.eye.y - 0.62
+    place(
+        mut w, c.deck_ring, math.Vec3.new(d.eye.x, deck_y, d.eye.z), quat_y(d.yaw), math.Vec3.splat(0.98),
+        tint(mix3(prim, sec, 0.25), 0.28 + 0.08 * std.f32.sin(t * 1.4)),
+    )
+    place(
+        mut w, c.deck_ring_b, math.Vec3.new(d.eye.x, deck_y - 0.025, d.eye.z), quat_y(d.yaw + t * 0.03), math.Vec3.splat(1.36),
+        tint(mix3(prim, sec, 0.65), 0.18 + 0.06 * std.f32.sin(t * 1.1 + 1.0)),
+    )
+}
+
+fn Cyber.draw_hands(
+    mut c: Cyber, mut w: bxr.World, d: Corridor,
+    hand_ok: [bool; 2], hand_pos: [math.Vec3; 2],
+    cursor: math.Vec3, pointer_mode: bool,
+) {
+    let t = c.time
+    let prim = primary_of(c.theme)
+    let sec = secondary_of(c.theme)
+    let front = face_rot(d.yaw)
+    for i in 0..2u64 {
+        let show = !pointer_mode && hand_ok[i]
+        if show != c.hand_shown[i] {
+            c.hand_shown[i] = show
+            w.set_shown(c.hand_ring[i], show)
+            w.set_shown(c.hand_halo[i], show)
+        }
+        if !show { continue }
+        let base = if i == 0 { mix3(sec, WHITE, 0.15) } else { mix3(prim, WHITE, 0.15) }
+        let pinched = c.tracker.hands[i].select.held || c.tracker.hands[i].grab.held
+        let pulse = if pinched { 1.0 } else { 0.0 }
+        let pos = hand_pos[i]
+        let rr = 0.086 + 0.010 * std.f32.sin(t * 5.0 + i.to_f32() * 2.0) + 0.030 * pulse
+        let twist = if i == 0 { 1.3 } else { -1.3 }
+        place(
+            mut w, c.hand_ring[i], pos, front.mul(math.Quat.from_rotation_z(t * twist)),
+            math.Vec3.splat(rr), tint(mix3(base, WHITE, 0.16 + 0.32 * pulse), 0.72 + 0.22 * pulse),
+        )
+        let hr = 0.17 + 0.05 * pulse
+        place(
+            mut w, c.hand_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0),
+            tint(base, 0.22 + 0.24 * pulse),
+        )
+        w.set_param(c.hand_halo[i], 0.2 + 0.24 * pulse)
+    }
+
+    if pointer_mode != c.cursor_shown {
+        c.cursor_shown = pointer_mode
+        w.set_shown(c.cursor_ring, pointer_mode)
+        w.set_shown(c.cursor_halo, pointer_mode)
+    }
+    if pointer_mode {
+        let tap = c.cursor_was
+        let base = mix3(sec, WHITE, 0.35)
+        let cr = 0.080 + 0.012 * std.f32.sin(t * 7.0) + (if tap { 0.020 } else { 0.0 })
+        place(
+            mut w, c.cursor_ring, cursor, front.mul(math.Quat.from_rotation_z(t * 1.8 + 0.6)),
+            math.Vec3.splat(cr), tint(mix3(base, WHITE, if tap { 0.25 } else { 0.10 }), 0.70 + (if tap { 0.18 } else { 0.0 })),
+        )
+        let hr = 0.18 + (if tap { 0.05 } else { 0.0 })
+        place(
+            mut w, c.cursor_halo, cursor, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0),
+            tint(base, 0.24 + (if tap { 0.16 } else { 0.0 })),
+        )
+        w.set_param(c.cursor_halo, 0.24)
+    }
+}
+
+/// Themed midnight preview dressing: only in VR or flat preview, never over additive AR passthrough.
+fn Cyber.draw_dressing(mut c: Cyber, mut w: bxr.World, f: bxr.input.Frame, d: Corridor) {
+    let show = f.mode != bxr.abi.MODE_AR
+    if show != c.dress_shown {
+        c.dress_shown = show
+        w.set_shown(c.grid, show)
+        w.set_shown(c.horizon_a, show)
+        w.set_shown(c.horizon_b, show)
+        w.set_shown(c.back_a, show)
+        w.set_shown(c.back_b, show)
+    }
+    if show != c.motes_shown {
+        c.motes_shown = show
+        for i in 0..MOTES { w.set_shown(c.motes[i], show) }
+    }
+    if !show { return }
+    let eye = d.eye
+    let t = c.time
+    let prim = primary_of(c.theme)
+    let sec = secondary_of(c.theme)
+    let ground = math.Vec3.new(eye.x, 0.0, eye.z)
+    place(
+        mut w, c.grid, ground, math.Quat.IDENTITY, math.Vec3.new(64.0, 1.0, 64.0),
+        tint(mix3(prim, sec, 0.5), 0.20),
+    )
+    let hpulse = 0.5 + 0.5 * std.f32.sin(t * 0.7)
+    place(
+        mut w, c.horizon_a, math.Vec3.new(eye.x, 0.035, eye.z), quat_y(t * 0.025), math.Vec3.splat(21.0),
+        tint(mix3(prim, sec, 0.5), 0.20 + 0.06 * hpulse),
+    )
+    place(
+        mut w, c.horizon_b, math.Vec3.new(eye.x, 0.09, eye.z), quat_y(-t * 0.018), math.Vec3.splat(33.0),
+        tint(sec, 0.11 + 0.05 * (1.0 - hpulse)),
+    )
+    let bg_a = cpoint(d, -2.3, 1.1, 11.5)
+    let bg_b = cpoint(d, 2.4, 1.5, 12.0)
+    place(
+        mut w, c.back_a, bg_a, math.Quat.IDENTITY, math.Vec3.new(6.5, 6.5, 1.0),
+        tint(prim, 0.075 + 0.03 * std.f32.sin(t * 0.5)),
+    )
+    place(
+        mut w, c.back_b, bg_b, math.Quat.IDENTITY, math.Vec3.new(7.0, 7.0, 1.0),
+        tint(sec, 0.065 + 0.03 * std.f32.sin(t * 0.43 + 1.4)),
+    )
+    w.set_param(c.back_a, 0.1)
+    w.set_param(c.back_b, 0.1)
+    for i in 0..MOTES {
+        let k = i.to_f32()
+        let ang = t * (0.05 + 0.014 * (i % 4).to_f32()) + k * 2.399
+        let (sn, cs) = std.f32.sin_cos(ang)
+        let rad = 2.3 + (i % 5).to_f32() * 0.62
+        let h = 0.55 + (i % 7).to_f32() * 0.33 + 0.10 * std.f32.sin(t * 0.6 + k)
+        let pos = math.Vec3.new(eye.x + rad * sn, h, eye.z + rad * cs)
+        let size = (0.055 + 0.024 * (i % 4).to_f32()) * (0.8 + 0.3 * std.f32.sin(t * 1.7 + k))
+        let col = if i % 2 == 0 { mix3(sec, WHITE, 0.15) } else { mix3(prim, WHITE, 0.15) }
+        let kk = clampf(0.22 + 0.12 * std.f32.sin(t * 1.3 + k), 0.0, 1.0)
+        place(mut w, c.motes[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, kk))
+        w.set_param(c.motes[i], 0.1)
+    }
+}
+
+/// Additive AR: pure black environment. VR and flat show a themed midnight war-room sky.
+fn Cyber.draw_env(mut c: Cyber, mut w: bxr.World, f: bxr.input.Frame, d: Corridor) {
+    w.env.exposure = 1.0
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.lamp.reach = 0.0
+        return
+    }
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.fog_start = 11.0
+    w.env.fog_end = 58.0
+    w.env.lamp.pos = cpoint(d, 0.0, 0.0, 1.2)
+    w.env.lamp.reach = 7.0
+    if c.theme == THEME_PRISM_CYAN {
+        w.env.sun_color = math.Vec3.new(0.22, 0.34, 0.62)
+        w.env.sky_top = math.Vec3.new(0.006, 0.025, 0.060)
+        w.env.sky_horizon = math.Vec3.new(0.020, 0.090, 0.150)
+        w.env.sky_ground = math.Vec3.new(0.006, 0.012, 0.022)
+        w.env.lamp.color = mix3(CYAN, VIOLET, 0.4).scale(0.55)
+    } else if c.theme == THEME_EMERALD_MATRIX {
+        w.env.sun_color = math.Vec3.new(0.20, 0.46, 0.30)
+        w.env.sky_top = math.Vec3.new(0.004, 0.035, 0.020)
+        w.env.sky_horizon = math.Vec3.new(0.015, 0.120, 0.070)
+        w.env.sky_ground = math.Vec3.new(0.004, 0.015, 0.010)
+        w.env.lamp.color = mix3(EMERALD, MINT, 0.4).scale(0.55)
+    } else {
+        w.env.sun_color = math.Vec3.new(0.46, 0.18, 0.28)
+        w.env.sky_top = math.Vec3.new(0.040, 0.008, 0.022)
+        w.env.sky_horizon = math.Vec3.new(0.150, 0.020, 0.055)
+        w.env.sky_ground = math.Vec3.new(0.010, 0.008, 0.016)
+        w.env.lamp.color = mix3(CRIMSON, CYAN, 0.5).scale(0.55)
+    }
+}
+
+/// Advances, resolves bare-hand slate pinches and draws one frame of the workstation.
+pub fn Cyber.step(mut c: Cyber, mut w: bxr.World, f: bxr.input.Frame) {
+    c.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    c.tracker.update(f)
+    c.yaw = head_yaw(f, c.yaw)
+    if dt > 0.0 {
+        c.time += dt
+        c.selection_flash = fmax(0.0, c.selection_flash - dt * 2.6)
+    }
+    let corr = corridor_of(f.head.pos, c.yaw)
+
+    let k = if dt > 0.0 { clampf(dt * 7.0, 0.0, 1.0) } else { 0.0 }
+    for i in 0..METRICS {
+        let target = c.metrics[i].to_f32()
+        let cur = c.level[i]
+        c.level[i] = cur + (target - cur) * k
+    }
+    let focus_k = if dt > 0.0 { clampf(dt * 10.0, 0.0, 1.0) } else { 0.0 }
+    for s in 0..SLATES {
+        let target: f32 = if c.selected == s.to_u32() { 1.0 } else { 0.0 }
+        let cur = c.focus[s]
+        c.focus[s] = cur + (target - cur) * focus_k
+    }
+
+    let pointer_mode = is_pointer_mode(f)
+    let hand_ok: [bool; 2] = [false; 2]
+    let hand_pos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    let pinch_on: [bool; 2] = [false; 2]
+    for i in 0..2u64 {
+        let hs = c.tracker.hands[i]
+        let ok = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hand_ok[i] = ok
+        if ok {
+            hand_pos[i] = hs.pinch_point
+            pinch_on[i] = hs.select.down || hs.select.held || hand_geometric_pinch(f, i)
+        } else {
+            let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+            hand_pos[i] = cpoint(corr, side * 0.34, -0.36, 0.52)
+        }
+    }
+    let cursor = cursor_point(f, corr)
+    let pointer_tap = (f.desktop.buttons & 1) != 0
+
+    let picked: u32 = SELECT_NONE
+    let picked_hand: u32 = 2
+    for i in 0..2u64 {
+        if pinch_on[i] && !c.pinch_was[i] {
+            let hit = pick_slate_at(hand_pos[i], corr)
+            if hit != SELECT_NONE {
+                picked = hit
+                picked_hand = i.to_u32()
+            }
+        }
+        c.pinch_was[i] = pinch_on[i]
+    }
+    if picked == SELECT_NONE && pointer_mode && pointer_tap && !c.cursor_was {
+        let hit = pick_slate_at(cursor, corr)
+        if hit != SELECT_NONE {
+            picked = hit
+            picked_hand = 2
+        }
+    }
+    c.cursor_was = pointer_tap
+
+    if picked != SELECT_NONE {
+        c.selected = picked
+        c.selections += 1
+        c.selection_flash = 1.0
+        let at = slate_base_point(corr, picked.to_u64())
+        w.sound(bxr.abi.SND_CLICK, at, 0.22, 1.04, 2.5)
+        if picked_hand < 2 { w.haptic(picked_hand, 0.26, 10.0) }
+    }
+
+    c.draw_core(mut w, corr)
+    c.draw_bars(mut w, corr)
+    c.draw_slates(mut w, corr)
+    c.draw_deck(mut w, corr)
+    c.draw_hands(mut w, corr, hand_ok, hand_pos, cursor, pointer_mode)
+    c.draw_dressing(mut w, f, corr)
+    c.draw_env(mut w, f, corr)
+}
+
+/// Writes the summary words and all sixteen telemetry percentages into `out`.
+pub fn Cyber.fill_state(c: Cyber, mut out: [u32]) -> u32 {
+    let sum: u32 = 0
+    let peak: u32 = 0
+    for i in 0..METRICS {
+        let v = c.metrics[i]
+        sum += v
+        if v > peak { peak = v }
+    }
+    let avg = sum / METRICS.to_u32()
+    let sel_focus = if c.selected < SLATES.to_u32() { c.focus[c.selected.to_u64()] } else { 0.0 }
+    let focus_permille = (clampf(sel_focus, 0.0, 1.0) * 1000.0).to_u32()
+    let swarm = 8 + (c.metrics[15] * 16) / 100
+    let ms = ((c.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let phase = ((c.time * 72.0).to_u64() % 360).to_u32()
+    let summary: [u32; 16] = [
+        c.theme, c.selected, c.selections, (c.frames & 0xffff_ffff).to_u32(), ms, TARGET_HZ,
+        THEME_COUNT, SLATES.to_u32(), BARS.to_u32(), bxr.abi.VERSION, sum, avg, peak,
+        focus_permille, swarm, phase,
+    ]
+    let n = std.num.min(out.len, STATE_WORDS)
+    for i in 0..n {
+        if i < 16 { out[i] = summary[i] } else { out[i] = c.metrics[i - 16] }
+    }
+    n.to_u32()
+}
+
+pub fn Cyber.set_theme(mut c: Cyber, theme: u32) {
+    c.theme = if theme > THEME_COUNT - 1 { THEME_COUNT - 1 } else { theme }
+}
+
+pub fn Cyber.set_metric(mut c: Cyber, idx: u32, pct: u32) {
+    if idx >= METRICS.to_u32() { return }
+    c.metrics[idx.to_u64()] = if pct > 100 { 100 } else { pct }
+}

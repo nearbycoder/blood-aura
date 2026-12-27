@@ -830,7 +830,7 @@ class VoiceAppActionBridge(
                     spokenFeedback = feedback,
                     resolvedNode = resolved.node,
                     targetNumber = number,
-                    error = if (ok) null else "click action failed",
+                    error = if (ok) null else if (long) "long click action failed" else "click action failed",
                 )
             }
             is ResolvedTarget.Ambiguous -> {

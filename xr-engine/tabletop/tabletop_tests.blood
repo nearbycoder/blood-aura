@@ -1,0 +1,103 @@
+namespace aura_tabletop
+
+struct Rig {
+    world: bxr.World
+    tabletop: Tabletop
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, tabletop) = setup()
+    Rig {
+        world, tabletop
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 1024, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 128, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 90.0
+    f.mode = bxr.abi.MODE_VR
+    f.blend = bxr.abi.BLEND_OPAQUE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.tabletop.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while moves, captures and resets run" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..40u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for i in 0..720u64 {
+        if i % 120 == 0 { r.tabletop.reset(mut r.world) }
+        if i % 30 == 0 { let _ = r.tabletop.try_move(mut r.world, 12, 28, 3) }
+        if i % 30 == 5 { let _ = r.tabletop.try_move(mut r.world, 51, 35, 3) }
+        if i % 30 == 10 { let _ = r.tabletop.try_move(mut r.world, 28, 35, 3) }
+        step(mut r, f)
+    }
+    assert std.perf.heap_allocs() == before
+    assert r.tabletop.moves >= 0
+    assert r.world.count() == 147
+    assert r.world.mesh_count() == 12
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+    let out: [u32; 24] = [0; 24]
+    let n = r.tabletop.fill_state(mut out)
+    assert n == 24
+    assert out[STATE_TARGET_HZ] == 90
+    assert out[STATE_MODE] == MODE_CHESS || out[STATE_MODE] == MODE_CHECKERS
+}
+
+test "opening move, capture and checkers mode switch" {
+    let r = rig()
+    let f = heading()
+    step(mut r, f)
+    assert r.tabletop.pieces_cyan == 16
+    assert r.tabletop.pieces_crimson == 16
+    assert r.tabletop.try_move(mut r.world, 12, 28, 3) == 1
+    assert r.tabletop.turn == SIDE_CRIMSON
+    assert r.tabletop.try_move(mut r.world, 51, 35, 3) == 1
+    assert r.tabletop.try_move(mut r.world, 28, 35, 3) == 1
+    assert r.tabletop.captured_crimson == 1
+    assert r.tabletop.pieces_crimson == 15
+    assert r.tabletop.last_status == 3
+    r.tabletop.set_mode(mut r.world, MODE_CHECKERS)
+    assert r.tabletop.mode == MODE_CHECKERS
+    assert r.tabletop.pieces_cyan == 12
+    assert r.tabletop.pieces_crimson == 12
+    assert r.tabletop.try_move(mut r.world, 17, 24, 3) == 1
+    assert r.tabletop.turn == SIDE_CRIMSON
+}
+
+test "AR environment is pure black and VR carries the midnight preview" {
+    let r = rig()
+    let f = heading()
+    f.mode = bxr.abi.MODE_AR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+    f.mode = bxr.abi.MODE_VR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] > 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] > 0.0
+    assert r.env[bxr.abi.ENV_FOG_END] > r.env[bxr.abi.ENV_FOG_START]
+}

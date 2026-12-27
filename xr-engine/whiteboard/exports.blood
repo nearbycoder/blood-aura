@@ -1,0 +1,113 @@
+/// The wasm boundary for Aura Whiteboard 3D (bxr.abi version 1), matching the Blood Aura stage
+/// exports plus `wb_state`, `wb_set_color`, `wb_undo` and `wb_clear` for the page HUD, simulators
+/// and tests.
+namespace aura_whiteboard
+
+struct State {
+    world: bxr.World
+    board: Whiteboard
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+/// Starts the canvas: 120 Hz, VR + AR + bare hands, all 192 stroke prisms pre-allocated hidden.
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 1024
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 64
+    cfg[bxr.abi.CFG_MAX_EVENTS] = 128
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_AR | bxr.abi.WANT_HANDS
+    cfg[bxr.abi.CFG_TARGET_HZ] = TARGET_HZ
+    let (world, board) = setup()
+    std.hot.box_new<State>(State { world, board })
+}
+
+/// One host frame: decode input, track hands, draw or interact, write instances and events.
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    s.board.step(mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = 0
+    out[bxr.abi.OUT_HOLDS] = 0
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+/// Writes the live whiteboard state words; see `STATE_*` in `whiteboard.blood`. Returns the count written.
+@export("wb_state")
+pub fn wb_state(h: u64, mut out: [u32]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.board.fill_state(mut out)
+    close(move lease, move s)
+    n
+}
+
+/// Selects one of the five luminous ink orbs (0 Crimson, 1 Cyan, 2 Amber, 3 Emerald, 4 White).
+@export("wb_set_color")
+pub fn wb_set_color(h: u64, color_idx: u32) {
+    let (lease, s) = open(h)
+    s.board.set_color(mut s.world, color_idx)
+    close(move lease, move s)
+}
+
+/// Removes the most recently drawn stroke (including the opening signature emblem).
+@export("wb_undo")
+pub fn wb_undo(h: u64) {
+    let (lease, s) = open(h)
+    s.board.undo(mut s.world)
+    close(move lease, move s)
+}
+
+/// Hides every stroke node, leaving a clean canvas.
+@export("wb_clear")
+pub fn wb_clear(h: u64) {
+    let (lease, s) = open(h)
+    s.board.clear(mut s.world)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }

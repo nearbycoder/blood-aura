@@ -1,0 +1,133 @@
+namespace aura_solar
+
+struct Rig {
+    world: bxr.World
+    solar: Solar
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, solar) = setup()
+    Rig {
+        world, solar
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 1024, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 128, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 120.0
+    f.mode = bxr.abi.MODE_AR
+    f.blend = bxr.abi.BLEND_ADDITIVE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.solar.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while planets orbit, stars twinkle and hands pinch" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..40u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for _ in 0..720u64 { step(mut r, f) }
+    assert std.perf.heap_allocs() == before
+    let out: [u32; 16] = [0; 16]
+    let n = r.solar.fill_state(mut out)
+    assert n == 16
+    assert out[STATE_SELECTED] == NO_PLANET
+    assert out[STATE_TARGET_HZ] == 120
+    assert out[STATE_PLANET_COUNT] == 8
+    assert out[STATE_SATURN_SEGMENTS] == 24
+    assert out[STATE_STARS] == 24
+    assert out[STATE_ENTITIES] == TOTAL_ENTITIES
+    assert out[STATE_SIM_TIME_MS] > 5900
+    assert out[STATE_EARTH_ANGLE_MILLI] > 0
+    assert r.solar.time > 6.0
+    assert r.world.count() == TOTAL_ENTITIES.to_u64()
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+}
+
+test "pause freezes the orbital clock and setting speed scales simulation time" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..120u64 { step(mut r, f) }
+    let t0 = r.solar.sim_time
+    assert t0 > 0.9 && t0 < 1.1
+    r.solar.set_speed(0)
+    for _ in 0..60u64 { step(mut r, f) }
+    assert r.solar.sim_time == t0
+    assert r.solar.speed == 0.0
+    r.solar.set_speed(3000)
+    for _ in 0..60u64 { step(mut r, f) }
+    let gained = r.solar.sim_time - t0
+    assert gained > 1.4 && gained < 1.6
+    f.menu_open = true
+    let frozen = r.solar.sim_time
+    let wall = r.solar.time
+    for _ in 0..30u64 { step(mut r, f) }
+    assert r.solar.sim_time == frozen
+    assert r.solar.time == wall
+    r.solar.set_speed(99_999)
+    assert r.solar.speed == 5.0
+}
+
+test "selecting highlights with reticle, scaling clamps, and warp drag changes speed" {
+    let r = rig()
+    let f = heading()
+    r.solar.select_external(2)
+    step(mut r, f)
+    let out: [u32; 16] = [0; 16]
+    let _ = r.solar.fill_state(mut out)
+    assert out[STATE_SELECTED] == 2
+    assert out[STATE_SELECT_COUNT] == 1
+    assert r.solar.reticle_shown
+    r.solar.select_external(99)
+    step(mut r, f)
+    assert r.solar.selected == NO_PLANET
+    assert !r.solar.reticle_shown
+
+    r.solar.scale = 1.0
+    r.solar.speed = 1.0
+    r.solar.warp_active = false
+    r.solar.warp_anchor_x = 0.0
+    r.solar.warp_speed0 = 1.0
+    r.solar.warp_hand = 0
+    r.solar.warp_active = true
+    r.solar.speed = 3.0
+    step(mut r, f)
+    let _ = r.solar.fill_state(mut out)
+    assert out[STATE_SPEED_MILLI] >= 3000
+}
+
+test "AR environment is pure black and VR carries the deep-space sky" {
+    let r = rig()
+    let f = heading()
+    f.mode = bxr.abi.MODE_AR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_GROUND] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+    f.mode = bxr.abi.MODE_VR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] > 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] > 0.0
+}

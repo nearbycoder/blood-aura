@@ -1,0 +1,14 @@
+/// Aura Whiteboard 3D — a 120 Hz spatial air-sculpting and glowing holographic drawing canvas for
+/// XREAL Aura, written in Blood XR.
+Package {
+    name: "aura_whiteboard"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr", source: .Path { path: "engine/world" } }
+        Dep { name: "bxr.abi", source: .Path { path: "engine/abi" } }
+        Dep { name: "bxr.geo", source: .Path { path: "engine/geo" } }
+        Dep { name: "bxr.input", source: .Path { path: "engine/input" } }
+    ]
+    caps: []
+    ffi: Ffi { symbols: ["bxr_*", "wb_*"] }
+}

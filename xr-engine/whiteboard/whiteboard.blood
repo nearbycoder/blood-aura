@@ -1,0 +1,815 @@
+/// Aura Whiteboard 3D — a 120 Hz spatial air-sculpting and glowing holographic drawing canvas for
+/// XREAL Aura.
+///
+/// A pre-allocated fixed pool of 192 glowing 3D stroke-node prisms turns right-hand pinch trails into
+/// additive-optics air ribbons in 6DoF space. A floating Brush Palette Dock on the left holds five
+/// luminous ink orbs (Blood Crimson, Prism Cyan, Solar Amber, Neon Emerald, Pure White) plus Undo
+/// and Clear pedestals. Everything is spawned hidden once in `setup`, so warm frames only borrow the
+/// world and write transforms, tints and instance parameters.
+namespace aura_whiteboard
+
+pub const TARGET_HZ: u32 = 120
+pub const POOL: u64 = 192
+pub const BRUSHES: u64 = 5
+/// Metres the right pinch must travel from the last bead before another pooled node spawns.
+pub const BEAD_STEP: f32 = 0.025
+pub const EMBLEM_STROKE: u32 = 1
+const DEG: f32 = 0.017453292519943295
+
+/// Brush palette order: Blood Crimson, Prism Cyan, Solar Amber, Neon Emerald, Pure White.
+pub const COLOR_CRIMSON: u8 = 0
+pub const COLOR_CYAN: u8 = 1
+pub const COLOR_AMBER: u8 = 2
+pub const COLOR_EMERALD: u8 = 3
+pub const COLOR_WHITE: u8 = 4
+
+/// Indices written by `wb_state`.
+pub const STATE_COLOR: u64 = 0
+pub const STATE_ACTIVE_NODES: u64 = 1
+pub const STATE_ACTIVE_STROKES: u64 = 2
+pub const STATE_UNDOS: u64 = 3
+pub const STATE_CLEARS: u64 = 4
+pub const STATE_POOL_SIZE: u64 = 5
+pub const STATE_TARGET_HZ: u64 = 6
+pub const STATE_FRAMES: u64 = 7
+pub const STATE_DRAWING: u64 = 8
+pub const STATE_TIME_MS: u64 = 9
+pub const STATE_LAST_STROKE: u64 = 10
+pub const STATE_TOTAL_NODES: u64 = 11
+pub const STATE_PALETTE_HITS: u64 = 12
+pub const STATE_EMBLEM_NODES: u64 = 13
+pub const STATE_STROKES_ISSUED: u64 = 14
+pub const STATE_BRUSHES: u64 = 15
+pub const STATE_WORDS: u64 = 16
+
+/// Linear light of the five ink colours.
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const AMBER: math.Vec3 = math.Vec3.new(1.0, 0.4564, 0.0887)
+const EMERALD: math.Vec3 = math.Vec3.new(0.0220, 0.9700, 0.2400)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+/// Floating dock layout, in metres relative to the eye along the head's flattened corridor.
+const DOCK_X: f32 = -0.44
+const DOCK_D: f32 = 0.62
+const ORB_Y: [f32; 5] = [0.22f32, 0.12, 0.02, -0.08, -0.18]
+const ORB_HIT: f32 = 0.044
+const UNDO_X: f32 = -0.50
+const CLEAR_X: f32 = -0.38
+const PED_Y: f32 = -0.32
+const PED_D: f32 = 0.60
+const PED_HIT: f32 = 0.052
+const NO_HOVER: u8 = 255
+
+/// Where the signature Aura prism emblem hangs in the room at boot.
+const EMBLEM_Y: f32 = 1.6
+const EMBLEM_Z: f32 = -1.15
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+/// Faces a ring or soft-disc card (local +Z) back toward the eye at this head yaw.
+@inline(always)
+fn face_rot(yaw: f32) -> math.Quat { quat_y(yaw).mul(math.Quat.from_rotation_x(std.f32.HALF_PI)) }
+
+@inline(always)
+fn palette_color(idx: u8) -> math.Vec3 {
+    if idx == COLOR_CRIMSON { CRIMSON }
+    else if idx == COLOR_CYAN { CYAN }
+    else if idx == COLOR_AMBER { AMBER }
+    else if idx == COLOR_EMERALD { EMERALD }
+    else { WHITE }
+}
+
+/// The band of the room the player is facing, flattened to a yaw so the dock stays upright.
+@derive(Copy)
+struct Corridor {
+    eye: math.Vec3
+    fwd: math.Vec3
+    right: math.Vec3
+    yaw: f32
+}
+
+fn corridor_of(eye: math.Vec3, yaw: f32) -> Corridor {
+    let (s, c) = std.f32.sin_cos(yaw)
+    Corridor { eye, fwd: math.Vec3.new(-s, 0.0, -c), right: math.Vec3.new(c, 0.0, -s), yaw }
+}
+
+@inline(always)
+fn dock_at(c: Corridor, x: f32, y: f32, d: f32) -> math.Vec3 {
+    c.eye.add(c.right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(c.fwd.scale(d))
+}
+
+fn head_yaw(f: bxr.input.Frame, previous: f32) -> f32 {
+    let dir = f.head.rot.mul_vec3(math.Vec3.new(0.0, 0.0, -1.0))
+    let flat = dir.x * dir.x + dir.z * dir.z
+    if flat < 0.01 { previous } else { std.f32.atan2(-dir.x, -dir.z) }
+}
+
+/// Whether this input is a flat page, desktop pointer or phone touch rather than tracked XR hands.
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// The whole whiteboard and its pre-allocated pools.
+pub struct Whiteboard {
+    tracker: bxr.input.Tracker
+
+    node_ent: [bxr.Entity; 192]
+    node_live: [bool; 192]
+    node_stroke: [u32; 192]
+    node_color: [u8; 192]
+    node_pos: [math.Vec3; 192]
+    node_rot: [math.Quat; 192]
+    node_scale: [math.Vec3; 192]
+    cursor: u64
+    next_stroke: u32
+    cur_stroke: u32
+    total_drawn: u32
+    emblem_nodes: u32
+
+    orb_core: [bxr.Entity; 5]
+    orb_halo: [bxr.Entity; 5]
+    orb_ring: [bxr.Entity; 5]
+    orb_flash: [f32; 5]
+
+    undo_base: bxr.Entity
+    clear_base: bxr.Entity
+    undo_glow: bxr.Entity
+    clear_glow: bxr.Entity
+    undo_tail: bxr.Entity
+    undo_head_a: bxr.Entity
+    undo_head_b: bxr.Entity
+    clear_x_a: bxr.Entity
+    clear_x_b: bxr.Entity
+    dock_rail: bxr.Entity
+    dock_base: bxr.Entity
+    dock_top: bxr.Entity
+    dock_aura: bxr.Entity
+    dock_shown: bool
+
+    right_halo: bxr.Entity
+    right_ring: bxr.Entity
+    right_tip: bxr.Entity
+    right_shown: bool
+    left_halo: bxr.Entity
+    left_ring: bxr.Entity
+    left_shown: bool
+
+    grid: bxr.Entity
+    back_a: bxr.Entity
+    back_b: bxr.Entity
+    motes: [bxr.Entity; 6]
+    dress_shown: bool
+    motes_shown: bool
+
+    color: u8
+    drawing: bool
+    right_pinching: bool
+    hand_prev: [bool; 2]
+    hand_latch: [bool; 2]
+    last_point: math.Vec3
+    hover_orb: u8
+    hover_undo: bool
+    hover_clear: bool
+    hit_flash: f32
+    undo_flash: f32
+    clear_flash: f32
+    palette_hits: u32
+    undo_count: u32
+    clear_count: u32
+    time: f32
+    frames: u64
+    yaw: f32
+}
+
+/// Builds the world and every pool member once, for `bxr_boot`, then pre-draws the Aura emblem.
+pub fn setup() -> (bxr.World, Whiteboard) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let prism_mesh = w.mesh(bxr.geo.cylinder(0.5, 1.0, 6))
+    let sphere_mesh = w.mesh(bxr.geo.sphere(1.0, 14, 9))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+    let ring_mesh = w.mesh(bxr.geo.torus(1.0, 0.055, 24, 5))
+    let grid_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+
+    let stroke_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.2, 1.8, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.62, emissive: math.Vec3.new(0.040, 0.060, 0.120),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let node_ent: [bxr.Entity; 192] = [zero; 192]
+    for i in 0..POOL { node_ent[i] = w.spawn_hidden(prism_mesh, stroke_mat) }
+
+    let orb_core: [bxr.Entity; 5] = [zero; 5]
+    let orb_halo: [bxr.Entity; 5] = [zero; 5]
+    let orb_ring: [bxr.Entity; 5] = [zero; 5]
+    for i in 0..BRUSHES {
+        orb_core[i] = w.spawn_hidden(sphere_mesh, stroke_mat)
+        orb_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        orb_ring[i] = w.spawn_hidden(ring_mesh, ring_mat)
+    }
+    let undo_base = w.spawn_hidden(prism_mesh, stroke_mat)
+    let clear_base = w.spawn_hidden(prism_mesh, stroke_mat)
+    let undo_glow = w.spawn_hidden(halo_mesh, halo_mat)
+    let clear_glow = w.spawn_hidden(halo_mesh, halo_mat)
+    let undo_tail = w.spawn_hidden(prism_mesh, stroke_mat)
+    let undo_head_a = w.spawn_hidden(prism_mesh, stroke_mat)
+    let undo_head_b = w.spawn_hidden(prism_mesh, stroke_mat)
+    let clear_x_a = w.spawn_hidden(prism_mesh, stroke_mat)
+    let clear_x_b = w.spawn_hidden(prism_mesh, stroke_mat)
+    let dock_rail = w.spawn_hidden(prism_mesh, stroke_mat)
+    let dock_base = w.spawn_hidden(prism_mesh, stroke_mat)
+    let dock_top = w.spawn_hidden(prism_mesh, stroke_mat)
+    let dock_aura = w.spawn_hidden(halo_mesh, halo_mat)
+
+    let right_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    let right_ring = w.spawn_hidden(ring_mesh, ring_mat)
+    let right_tip = w.spawn_hidden(sphere_mesh, stroke_mat)
+    let left_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    let left_ring = w.spawn_hidden(ring_mesh, ring_mat)
+
+    let grid = w.spawn_hidden(grid_mesh, grid_mat)
+    let back_a = w.spawn_hidden(halo_mesh, halo_mat)
+    let back_b = w.spawn_hidden(halo_mesh, halo_mat)
+    let motes: [bxr.Entity; 6] = [zero; 6]
+    for i in 0..6u64 { motes[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let board = Whiteboard {
+        tracker: bxr.input.Tracker.new()
+        node_ent
+        node_live: [false; 192], node_stroke: [0u32; 192], node_color: [0u8; 192]
+        node_pos: [math.Vec3.ZERO; 192], node_rot: [math.Quat.IDENTITY; 192], node_scale: [math.Vec3.ONE; 192]
+        cursor: 0, next_stroke: 1, cur_stroke: 0, total_drawn: 0, emblem_nodes: 0
+        orb_core, orb_halo, orb_ring, orb_flash: [0.0f32; 5]
+        undo_base, clear_base, undo_glow, clear_glow, undo_tail, undo_head_a, undo_head_b
+        clear_x_a, clear_x_b, dock_rail, dock_base, dock_top, dock_aura, dock_shown: false
+        right_halo, right_ring, right_tip, right_shown: false, left_halo, left_ring, left_shown: false
+        grid, back_a, back_b, motes, dress_shown: false, motes_shown: false
+        color: COLOR_CYAN, drawing: false, right_pinching: false, hand_prev: [false; 2]
+        hand_latch: [false; 2]
+        last_point: math.Vec3.ZERO, hover_orb: NO_HOVER, hover_undo: false, hover_clear: false
+        hit_flash: 0.0, undo_flash: 0.0, clear_flash: 0.0
+        palette_hits: 0, undo_count: 0, clear_count: 0
+        time: 0.0, frames: 0, yaw: 0.0
+    }
+    board.seed_emblem(mut w)
+    (w, board)
+}
+
+/// Places one pooled stroke-node prism, recycling the oldest slot when the 192-node ring is full.
+fn Whiteboard.place_node(
+    mut p: Whiteboard, mut w: bxr.World, center: math.Vec3, dir: math.Vec3, len: f32,
+    radius: f32, color_idx: u8, stroke: u32, bright: f32,
+) {
+    let i = p.cursor
+    p.cursor = (i + 1) % POOL
+    let rot = math.Quat.from_rotation_arc(math.Vec3.Y, dir)
+    let sc = math.Vec3.new(radius * 2.0, len, radius * 2.0)
+    p.node_live[i] = true
+    p.node_stroke[i] = stroke
+    p.node_color[i] = color_idx
+    p.node_pos[i] = center
+    p.node_rot[i] = rot
+    p.node_scale[i] = sc
+    p.total_drawn += 1
+    let e = p.node_ent[i]
+    w.set_shown(e, true)
+    w.set_pos(e, center)
+    w.set_rot(e, rot)
+    w.set_scale(e, sc)
+    w.set_color(e, tint(palette_color(color_idx), 1.0))
+    w.set_param(e, bright)
+}
+
+/// Subdivides one straight emblem segment into overlapping prism beads in the plane in front of boot.
+fn Whiteboard.seed_seg(
+    mut p: Whiteboard, mut w: bxr.World, ax: f32, ay: f32, bx: f32, by: f32, color: u8, stroke: u32,
+) {
+    let dx = bx - ax
+    let dy = by - ay
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    let n = (len / 0.095).to_u64() + 1
+    let dir = math.Vec3.new(dx, dy, 0.0).normalize_or_zero()
+    for i in 0..n {
+        let t0 = i.to_f32() / n.to_f32()
+        let t1 = (i + 1).to_f32() / n.to_f32()
+        let x0 = ax + dx * t0
+        let y0 = ay + dy * t0
+        let x1 = ax + dx * t1
+        let y1 = ay + dy * t1
+        let mid = math.Vec3.new((x0 + x1) * 0.5, EMBLEM_Y + (y0 + y1) * 0.5, EMBLEM_Z)
+        p.place_node(mut w, mid, dir, len / n.to_f32() * 1.16, 0.0125, color, stroke, 0.86)
+    }
+}
+
+/// The pre-drawn Aura prism signature emblem: a diamond aura frame around a prismatic "A".
+fn Whiteboard.seed_emblem(mut p: Whiteboard, mut w: bxr.World) {
+    p.next_stroke = EMBLEM_STROKE
+    p.seed_seg(mut w, 0.0, 0.28, 0.30, 0.015, COLOR_CYAN, EMBLEM_STROKE)
+    p.seed_seg(mut w, 0.30, 0.015, 0.0, -0.26, COLOR_EMERALD, EMBLEM_STROKE)
+    p.seed_seg(mut w, 0.0, -0.26, -0.30, 0.015, COLOR_AMBER, EMBLEM_STROKE)
+    p.seed_seg(mut w, -0.30, 0.015, 0.0, 0.28, COLOR_CRIMSON, EMBLEM_STROKE)
+    p.seed_seg(mut w, -0.14, -0.16, 0.0, 0.17, COLOR_CYAN, EMBLEM_STROKE)
+    p.seed_seg(mut w, 0.0, 0.17, 0.14, -0.16, COLOR_CRIMSON, EMBLEM_STROKE)
+    p.seed_seg(mut w, -0.08, -0.025, 0.08, -0.025, COLOR_WHITE, EMBLEM_STROKE)
+    p.next_stroke = EMBLEM_STROKE + 1
+    p.emblem_nodes = p.total_drawn
+}
+
+/// Removes every node belonging to the most recently drawn stroke.
+pub fn Whiteboard.undo(mut p: Whiteboard, mut w: bxr.World) {
+    let last: u32 = 0
+    for i in 0..POOL {
+        if p.node_live[i] && p.node_stroke[i] > last { last = p.node_stroke[i] }
+    }
+    p.drawing = false
+    if last == 0 { return }
+    for i in 0..POOL {
+        if p.node_live[i] && p.node_stroke[i] == last {
+            p.node_live[i] = false
+            w.set_shown(p.node_ent[i], false)
+        }
+    }
+    p.undo_count += 1
+}
+
+/// Hides every stroke node, leaving a clean canvas while the palette stays live.
+pub fn Whiteboard.clear(mut p: Whiteboard, mut w: bxr.World) {
+    for i in 0..POOL {
+        if p.node_live[i] {
+            p.node_live[i] = false
+            w.set_shown(p.node_ent[i], false)
+        }
+    }
+    p.drawing = false
+    p.clear_count += 1
+}
+
+/// Selects one of the five brush colours programmatically.
+pub fn Whiteboard.set_color(mut p: Whiteboard, mut w: bxr.World, color_idx: u32) {
+    let _ = w
+    if color_idx < BRUSHES.to_u32() {
+        p.color = color_idx.to_u8()
+        p.orb_flash[color_idx.to_u64()] = 1.0
+    }
+}
+
+fn Whiteboard.update(
+    mut p: Whiteboard, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor, dt: f32, active: bool,
+) {
+    p.hit_flash = fmax(0.0, p.hit_flash - dt * 3.2)
+    p.undo_flash = fmax(0.0, p.undo_flash - dt * 2.8)
+    p.clear_flash = fmax(0.0, p.clear_flash - dt * 2.8)
+    for i in 0..BRUSHES { p.orb_flash[i] = fmax(0.0, p.orb_flash[i] - dt * 3.4) }
+
+    let pointer_mode = is_pointer_mode(f)
+    let hlive: [bool; 2] = [false; 2]
+    let held: [bool; 2] = [false; 2]
+    let rising: [bool; 2] = [false; 2]
+    let hpos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    for i in 0..2u64 {
+        let hs = p.tracker.hands[i]
+        let ok = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hlive[i] = ok
+        if ok {
+            hpos[i] = hs.pinch_point
+            // Trust the tracker's index pinch, and fall back to the measured fingertip pinch for
+            // rigs whose joints report a slightly looser touch.
+            let raw = hs.select.held || hs.shape.pinch >= 0.55 || (p.hand_latch[i] && hs.shape.pinch >= 0.35)
+            p.hand_latch[i] = raw
+            held[i] = raw
+            rising[i] = raw && !p.hand_prev[i]
+        } else {
+            p.hand_latch[i] = false
+        }
+    }
+
+    // Hover highlights stay live even while the host menu pauses the board.
+    p.hover_orb = NO_HOVER
+    p.hover_undo = false
+    p.hover_clear = false
+    for i in 0..2u64 {
+        if !hlive[i] { continue }
+        let at = hpos[i]
+        for c in 0..BRUSHES {
+            if at.distance(dock_at(corr, DOCK_X, ORB_Y[c], DOCK_D)) <= ORB_HIT {
+                p.hover_orb = c.to_u8()
+            }
+        }
+        if at.distance(dock_at(corr, UNDO_X, PED_Y, PED_D)) <= PED_HIT { p.hover_undo = true }
+        if at.distance(dock_at(corr, CLEAR_X, PED_Y, PED_D)) <= PED_HIT { p.hover_clear = true }
+    }
+
+    if !active {
+        p.hand_prev = held
+        p.drawing = false
+        p.right_pinching = false
+        return
+    }
+
+    let ui_hit: [bool; 2] = [false; 2]
+    for i in 0..2u64 {
+        if !rising[i] { continue }
+        let at = hpos[i]
+        for c in 0..BRUSHES {
+            let pos = dock_at(corr, DOCK_X, ORB_Y[c], DOCK_D)
+            if at.distance(pos) <= ORB_HIT {
+                p.color = c.to_u8()
+                p.orb_flash[c] = 1.0
+                p.palette_hits += 1
+                p.hit_flash = fmax(p.hit_flash, 0.6)
+                ui_hit[i] = true
+                w.sound(bxr.abi.SND_CLICK, pos, 0.24, 0.94 + 0.055 * c.to_f32(), 2.5)
+                w.haptic(i.to_u32(), 0.20, 8.0)
+                break
+            }
+        }
+        if ui_hit[i] { continue }
+        let upos = dock_at(corr, UNDO_X, PED_Y, PED_D)
+        if at.distance(upos) <= PED_HIT {
+            p.undo(mut w)
+            p.undo_flash = 1.0
+            ui_hit[i] = true
+            w.sound(bxr.abi.SND_DROP, upos, 0.24, 0.82, 2.5)
+            w.haptic(i.to_u32(), 0.24, 10.0)
+            continue
+        }
+        let cpos = dock_at(corr, CLEAR_X, PED_Y, PED_D)
+        if at.distance(cpos) <= PED_HIT {
+            p.clear(mut w)
+            p.clear_flash = 1.0
+            ui_hit[i] = true
+            w.sound(bxr.abi.SND_WHOOSH, cpos, 0.24, 0.72, 3.0)
+            w.haptic(i.to_u32(), 0.28, 12.0)
+        }
+    }
+
+    // Right-hand pinch air-sculpts a glowing 3D ribbon in 6DoF space.
+    let right_held = held[1]
+    if right_held && !p.right_pinching {
+        p.right_pinching = true
+        if ui_hit[1] {
+            p.drawing = false
+        } else {
+            p.drawing = true
+            let sid = p.next_stroke
+            p.next_stroke += 1
+            p.cur_stroke = sid
+            let v = p.tracker.hands[1].velocity
+            let dir = if v.length_sq() > 0.012 { v.normalize_or_zero() } else { math.Vec3.Y }
+            p.place_node(mut w, hpos[1], dir, 0.030, 0.014, p.color, sid, 0.92)
+            p.last_point = hpos[1]
+        }
+    } else if right_held && p.right_pinching {
+        if p.drawing {
+            let delta = hpos[1].sub(p.last_point)
+            let dist = delta.length()
+            if dist > BEAD_STEP {
+                let dir = delta.scale(1.0 / dist)
+                let mid = p.last_point.add(hpos[1]).scale(0.5)
+                let radius = clampf(0.0135 + 0.0015 * std.f32.sin(p.time * 11.0 + p.total_drawn.to_f32()), 0.012, 0.016)
+                p.place_node(mut w, mid, dir, dist * 1.14, radius, p.color, p.cur_stroke, 0.92)
+                p.last_point = hpos[1]
+            }
+        }
+    } else if !right_held {
+        p.right_pinching = false
+        p.drawing = false
+    }
+    p.hand_prev = held
+}
+
+fn draw_rod(
+    mut w: bxr.World, e: bxr.Entity, corr: Corridor, base_x: f32, base_y: f32, d: f32,
+    ox: f32, oy: f32, dx: f32, dy: f32, len: f32, radius: f32, col: u32,
+) {
+    let dir = corr.right.scale(dx).add(math.Vec3.new(0.0, dy, 0.0)).normalize_or_zero()
+    let pos = dock_at(corr, base_x + ox, base_y + oy, d)
+    let rot = math.Quat.from_rotation_arc(math.Vec3.Y, dir)
+    place(mut w, e, pos, rot, math.Vec3.new(radius * 2.0, len, radius * 2.0), col)
+    w.set_param(e, 0.92)
+}
+
+fn Whiteboard.draw(mut p: Whiteboard, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    let t = p.time
+    let yaw = corr.yaw
+    let front = face_rot(yaw)
+
+    // Gentle shared shimmer across every live stroke prism.
+    let shimmer = 0.82 + 0.10 * std.f32.sin(t * 2.6)
+    for i in 0..POOL {
+        if p.node_live[i] { w.set_param(p.node_ent[i], shimmer) }
+    }
+
+    if !p.dock_shown {
+        p.dock_shown = true
+        for c in 0..BRUSHES {
+            w.set_shown(p.orb_core[c], true)
+            w.set_shown(p.orb_halo[c], true)
+            w.set_shown(p.orb_ring[c], true)
+        }
+        w.set_shown(p.undo_base, true)
+        w.set_shown(p.clear_base, true)
+        w.set_shown(p.undo_glow, true)
+        w.set_shown(p.clear_glow, true)
+        w.set_shown(p.undo_tail, true)
+        w.set_shown(p.undo_head_a, true)
+        w.set_shown(p.undo_head_b, true)
+        w.set_shown(p.clear_x_a, true)
+        w.set_shown(p.clear_x_b, true)
+        w.set_shown(p.dock_rail, true)
+        w.set_shown(p.dock_base, true)
+        w.set_shown(p.dock_top, true)
+        w.set_shown(p.dock_aura, true)
+    }
+
+    // ── Floating additive-optics Brush Palette Dock ───────────────────────────────────────────
+    let frame_col = mix3(CYAN, WHITE, 0.22)
+    let frame_k = 0.36 + 0.06 * std.f32.sin(t * 1.8)
+    let along_x = math.Quat.from_rotation_arc(math.Vec3.Y, corr.right)
+    place(mut w, p.dock_rail, dock_at(corr, DOCK_X, 0.02, DOCK_D + 0.03), math.Quat.IDENTITY,
+        math.Vec3.new(0.010, 0.60, 0.010), tint(frame_col, frame_k))
+    w.set_param(p.dock_rail, 0.75)
+    place(mut w, p.dock_base, dock_at(corr, DOCK_X, -0.255, DOCK_D + 0.03), along_x,
+        math.Vec3.new(0.012, 0.30, 0.012), tint(mix3(CYAN, CRIMSON, 0.4), frame_k))
+    w.set_param(p.dock_base, 0.75)
+    place(mut w, p.dock_top, dock_at(corr, DOCK_X, 0.305, DOCK_D + 0.03), along_x,
+        math.Vec3.new(0.012, 0.26, 0.012), tint(mix3(CYAN, EMERALD, 0.4), frame_k))
+    w.set_param(p.dock_top, 0.75)
+    place(mut w, p.dock_aura, dock_at(corr, DOCK_X, 0.01, DOCK_D + 0.08), math.Quat.IDENTITY,
+        math.Vec3.new(0.36, 0.43, 1.0), tint(mix3(CYAN, CRIMSON, 0.45), 0.055 + 0.015 * std.f32.sin(t * 1.7)))
+    w.set_param(p.dock_aura, 0.12)
+
+    for c in 0..BRUSHES {
+        let idx = c.to_u8()
+        let base = palette_color(idx)
+        let is_active = p.color == idx
+        let is_hover = p.hover_orb == idx
+        let flash = p.orb_flash[c]
+        let pos = dock_at(corr, DOCK_X, ORB_Y[c], DOCK_D)
+        let breathe = 0.5 + 0.5 * std.f32.sin(t * 3.2 + c.to_f32() * 1.1)
+        let core_r = 0.026 + (if is_active { 0.009 } else { 0.0 }) + (if is_hover { 0.004 } else { 0.0 })
+            + 0.006 * flash + 0.0015 * breathe
+        let core_k = clampf(
+            (if is_active { 0.95 } else { 0.48 + 0.12 * breathe })
+            + (if is_hover { 0.18 } else { 0.0 }) + 0.25 * flash, 0.0, 1.0,
+        )
+        place(mut w, p.orb_core[c], pos, math.Quat.IDENTITY, math.Vec3.splat(core_r),
+            tint(mix3(base, WHITE, 0.16 + 0.25 * flash), core_k))
+        w.set_param(p.orb_core[c], if is_active { 1.0 } else { 0.72 })
+        let halo_r = 0.115 + (if is_active { 0.065 } else { 0.0 }) + (if is_hover { 0.035 } else { 0.0 })
+            + 0.060 * flash + 0.012 * breathe
+        let halo_k = clampf(
+            (if is_active { 0.40 } else { 0.18 }) + (if is_hover { 0.16 } else { 0.0 })
+            + 0.26 * flash + 0.04 * breathe, 0.0, 1.0,
+        )
+        place(mut w, p.orb_halo[c], pos, math.Quat.IDENTITY, math.Vec3.new(halo_r, halo_r, 1.0),
+            tint(base, halo_k))
+        w.set_param(p.orb_halo[c], 0.25)
+        let ring_r = 0.044 + (if is_active { 0.012 } else { 0.0 }) + 0.006 * flash
+            + 0.002 * std.f32.sin(t * 5.0 + c.to_f32())
+        let spin = t * (if is_active { 1.6 } else { 0.35 }) + c.to_f32() * 0.7
+        let ring_white = 0.20 + 0.45 * (if is_active { 1.0 } else { 0.0 }) + 0.30 * flash
+        let ring_k = clampf(
+            (if is_active { 0.90 } else { 0.32 + 0.10 * breathe })
+            + (if is_hover { 0.30 } else { 0.0 }) + 0.40 * flash, 0.0, 1.0,
+        )
+        place(mut w, p.orb_ring[c], pos, front.mul(math.Quat.from_rotation_z(spin)),
+            math.Vec3.splat(ring_r), tint(mix3(base, WHITE, ring_white), ring_k))
+    }
+
+    // Undo pedestal — amber tile with a left-pointing prism arrow.
+    let undo_pos = dock_at(corr, UNDO_X, PED_Y, PED_D)
+    let clear_pos = dock_at(corr, CLEAR_X, PED_Y, PED_D)
+    let undo_hot = clampf((if p.hover_undo { 0.55 } else { 0.0 }) + p.undo_flash, 0.0, 1.0)
+    let clear_hot = clampf((if p.hover_clear { 0.55 } else { 0.0 }) + p.clear_flash, 0.0, 1.0)
+    place(mut w, p.undo_base, undo_pos, front, math.Vec3.new(0.112, 0.020, 0.112),
+        tint(mix3(AMBER, WHITE, 0.25 * undo_hot), 0.34 + 0.45 * undo_hot))
+    w.set_param(p.undo_base, 0.70 + 0.25 * undo_hot)
+    place(mut w, p.undo_glow, undo_pos, math.Quat.IDENTITY,
+        math.Vec3.new(0.16 + 0.09 * undo_hot, 0.16 + 0.09 * undo_hot, 1.0),
+        tint(AMBER, 0.16 + 0.26 * undo_hot))
+    w.set_param(p.undo_glow, 0.22)
+    let icon_col_u = tint(mix3(AMBER, WHITE, 0.25 + 0.35 * undo_hot), 0.82 + 0.18 * undo_hot)
+    let icon_d = PED_D - 0.018
+    draw_rod(mut w, p.undo_tail, corr, UNDO_X, PED_Y, icon_d,
+        0.001, 0.0, 1.0, 0.0, 0.040, 0.0042, icon_col_u)
+    draw_rod(mut w, p.undo_head_a, corr, UNDO_X, PED_Y, icon_d,
+        -0.009, 0.009, 0.020, 0.018, 0.027, 0.0042, icon_col_u)
+    draw_rod(mut w, p.undo_head_b, corr, UNDO_X, PED_Y, icon_d,
+        -0.009, -0.009, 0.020, -0.018, 0.027, 0.0042, icon_col_u)
+
+    // Clear pedestal — crimson tile with a crossed prism X.
+    place(mut w, p.clear_base, clear_pos, front, math.Vec3.new(0.112, 0.020, 0.112),
+        tint(mix3(CRIMSON, WHITE, 0.25 * clear_hot), 0.36 + 0.45 * clear_hot))
+    w.set_param(p.clear_base, 0.70 + 0.25 * clear_hot)
+    place(mut w, p.clear_glow, clear_pos, math.Quat.IDENTITY,
+        math.Vec3.new(0.16 + 0.09 * clear_hot, 0.16 + 0.09 * clear_hot, 1.0),
+        tint(CRIMSON, 0.16 + 0.26 * clear_hot))
+    w.set_param(p.clear_glow, 0.22)
+    let icon_col_c = tint(mix3(CRIMSON, WHITE, 0.32 + 0.35 * clear_hot), 0.84 + 0.16 * clear_hot)
+    draw_rod(mut w, p.clear_x_a, corr, CLEAR_X, PED_Y, icon_d,
+        0.0, 0.0, 0.7071, 0.7071, 0.058, 0.0045, icon_col_c)
+    draw_rod(mut w, p.clear_x_b, corr, CLEAR_X, PED_Y, icon_d,
+        0.0, 0.0, 0.7071, -0.7071, 0.058, 0.0045, icon_col_c)
+
+    // ── Bare-hand cursors ─────────────────────────────────────────────────────────────────────
+    let pointer_mode = is_pointer_mode(f)
+    let rh = p.tracker.hands[1]
+    let r_live = !pointer_mode && rh.live && (rh.source == .Hand || rh.source == .Controller)
+    if r_live != p.right_shown {
+        p.right_shown = r_live
+        w.set_shown(p.right_halo, r_live)
+        w.set_shown(p.right_ring, r_live)
+        w.set_shown(p.right_tip, r_live)
+    }
+    if r_live {
+        let pos = rh.pinch_point
+        let held_r = p.hand_prev[1]
+        let base = palette_color(p.color)
+        let pulse = if held_r { 1.0 } else { 0.0 }
+        let rr = 0.060 + 0.020 * pulse + 0.006 * std.f32.sin(t * 6.0)
+        place(mut w, p.right_ring, pos, front.mul(math.Quat.from_rotation_z(t * 1.9)),
+            math.Vec3.splat(rr), tint(mix3(base, WHITE, 0.25 + 0.25 * pulse), 0.62 + 0.34 * pulse))
+        let hr = 0.17 + 0.10 * pulse + 0.02 * std.f32.sin(t * 4.2)
+        place(mut w, p.right_halo, pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0),
+            tint(base, 0.22 + 0.22 * pulse))
+        w.set_param(p.right_halo, 0.22 + 0.25 * pulse)
+        let tr = 0.013 + 0.007 * pulse
+        place(mut w, p.right_tip, pos, math.Quat.IDENTITY, math.Vec3.splat(tr),
+            tint(mix3(base, WHITE, 0.35), 0.95))
+        w.set_param(p.right_tip, 1.0)
+    }
+
+    let lh = p.tracker.hands[0]
+    let l_live = !pointer_mode && lh.live && (lh.source == .Hand || lh.source == .Controller)
+    if l_live != p.left_shown {
+        p.left_shown = l_live
+        w.set_shown(p.left_halo, l_live)
+        w.set_shown(p.left_ring, l_live)
+    }
+    if l_live {
+        let pos = lh.pinch_point
+        let held_l = p.hand_prev[0]
+        let pulse = if held_l { 1.0 } else { 0.0 }
+        let lc = mix3(CYAN, WHITE, 0.35)
+        let lr = 0.050 + 0.014 * pulse + 0.004 * std.f32.sin(t * 5.0 + 1.7)
+        place(mut w, p.left_ring, pos, front.mul(math.Quat.from_rotation_z(-t * 1.4 + 0.5)),
+            math.Vec3.splat(lr), tint(lc, 0.42 + 0.28 * pulse))
+        let lhr = 0.13 + 0.06 * pulse
+        place(mut w, p.left_halo, pos, math.Quat.IDENTITY, math.Vec3.new(lhr, lhr, 1.0),
+            tint(CYAN, 0.14 + 0.14 * pulse))
+        w.set_param(p.left_halo, 0.18 + 0.15 * pulse)
+    }
+
+    p.draw_dressing(mut w, f, corr)
+    p.draw_env(mut w, f, corr)
+}
+
+/// Midnight studio preview dressing: only in VR or flat preview, never in passthrough AR.
+fn Whiteboard.draw_dressing(mut p: Whiteboard, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    let show = f.mode != bxr.abi.MODE_AR
+    if show != p.dress_shown {
+        p.dress_shown = show
+        w.set_shown(p.grid, show)
+        w.set_shown(p.back_a, show)
+        w.set_shown(p.back_b, show)
+    }
+    if show != p.motes_shown {
+        p.motes_shown = show
+        for i in 0..6u64 { w.set_shown(p.motes[i], show) }
+    }
+    if !show { return }
+    let eye = corr.eye
+    let t = p.time
+    let ground = math.Vec3.new(eye.x, 0.0, eye.z)
+    place(mut w, p.grid, ground, math.Quat.IDENTITY, math.Vec3.new(48.0, 1.0, 48.0),
+        bxr.rgba(0.30, 0.40, 0.92, 1.0))
+    let bp = 0.5 + 0.5 * std.f32.sin(t * 0.7)
+    let bg_a = dock_at(corr, -2.4, 1.35, 10.5)
+    let bg_b = dock_at(corr, 2.5, 1.60, 11.0)
+    place(mut w, p.back_a, bg_a, math.Quat.IDENTITY, math.Vec3.new(6.4, 6.4, 1.0),
+        tint(CRIMSON, 0.080 + 0.030 * bp))
+    place(mut w, p.back_b, bg_b, math.Quat.IDENTITY, math.Vec3.new(6.8, 6.8, 1.0),
+        tint(CYAN, 0.075 + 0.030 * (1.0 - bp)))
+    w.set_param(p.back_a, 0.1)
+    w.set_param(p.back_b, 0.1)
+    for i in 0..6u64 {
+        let k = i.to_f32()
+        let ang = t * (0.05 + 0.015 * (i % 3).to_f32()) + k * 2.399
+        let (s, c) = std.f32.sin_cos(ang)
+        let rad = 2.2 + (i % 3).to_f32() * 0.72
+        let h = 0.60 + (i % 4).to_f32() * 0.42 + 0.10 * std.f32.sin(t * 0.6 + k)
+        let pos = math.Vec3.new(eye.x + rad * s, h, eye.z + rad * c)
+        let size = (0.05 + 0.02 * (i % 3).to_f32()) * (0.8 + 0.3 * std.f32.sin(t * 1.7 + k))
+        let col = if i % 2 == 0 { CYAN } else { CRIMSON }
+        let kk = clampf(0.22 + 0.12 * std.f32.sin(t * 1.3 + k), 0.0, 1.0)
+        place(mut w, p.motes[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, kk))
+        w.set_param(p.motes[i], 0.1)
+    }
+}
+
+/// Additive optics in AR: pure black environment. VR and flat previews get a glowing midnight studio.
+fn Whiteboard.draw_env(mut p: Whiteboard, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    w.env.exposure = 1.0
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.lamp.reach = 0.0
+        return
+    }
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.new(0.30, 0.34, 0.62)
+    w.env.sky_top = math.Vec3.new(0.010, 0.014, 0.048)
+    w.env.sky_horizon = math.Vec3.new(0.080, 0.034, 0.125)
+    w.env.sky_ground = math.Vec3.new(0.008, 0.008, 0.024)
+    w.env.fog_start = 9.0
+    w.env.fog_end = 48.0
+    w.env.lamp.pos = dock_at(corr, 0.0, 0.0, 1.1)
+    w.env.lamp.reach = 7.0
+    w.env.lamp.color = mix3(CYAN, CRIMSON, 0.5).scale(0.55)
+}
+
+/// Advances and draws one frame. `tracker` follows the hands every frame, even while paused.
+pub fn Whiteboard.step(mut p: Whiteboard, mut w: bxr.World, f: bxr.input.Frame) {
+    p.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    p.tracker.update(f)
+    p.yaw = head_yaw(f, p.yaw)
+    let corr = corridor_of(f.head.pos, p.yaw)
+    let active = !f.menu_open && dt > 0.0
+    if active {
+        p.time += dt
+        p.update(mut w, f, corr, dt, true)
+    } else {
+        p.update(mut w, f, corr, 0.0, false)
+    }
+    p.draw(mut w, f, corr)
+}
+
+/// Writes the live whiteboard state into `out`; see `STATE_*`. Returns how many words were written (up to 16).
+pub fn Whiteboard.fill_state(p: Whiteboard, mut out: [u32]) -> u32 {
+    let nodes: u32 = 0
+    let last: u32 = 0
+    let strokes: u32 = 0
+    for i in 0..POOL {
+        if !p.node_live[i] { continue }
+        nodes += 1
+        let sid = p.node_stroke[i]
+        if sid > last { last = sid }
+        let seen = false
+        for j in 0..i {
+            if p.node_live[j] && p.node_stroke[j] == sid { seen = true; break }
+        }
+        if !seen { strokes += 1 }
+    }
+    let ms = ((p.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let values: [u32; 16] = [
+        p.color.to_u32(), nodes, strokes, p.undo_count, p.clear_count,
+        POOL.to_u32(), TARGET_HZ, (p.frames & 0xffff_ffff).to_u32(),
+        (if p.drawing { 1u32 } else { 0u32 }), ms, last, p.total_drawn,
+        p.palette_hits, p.emblem_nodes, p.next_stroke,
+        BRUSHES.to_u32(),
+    ]
+    let n = std.num.min(out.len, 16)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

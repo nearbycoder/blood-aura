@@ -1,0 +1,1351 @@
+/// Aura Tabletop — a 90 Hz floating holographic 8x8 spatial Chess & Checkers board for XREAL Aura.
+///
+/// A floating additive-optics board sits ergonomically at tabletop height (y = 0.95 m, z = -1.1 m).
+/// All 64 tiles, 32 etched frames, border rims, capture trays, three reticles and a pool of 32
+/// holographic pieces are spawned hidden once in `setup`. Warm frames only borrow the world and write
+/// transforms, tints and instance parameters.
+namespace aura_tabletop
+
+pub const TARGET_HZ: u32 = 90
+
+pub const MODE_CHESS: u32 = 0
+pub const MODE_CHECKERS: u32 = 1
+
+pub const SIDE_CYAN: u8 = 0
+pub const SIDE_CRIMSON: u8 = 1
+
+/// Piece kinds in the 32-piece pool.
+pub const KIND_NONE: u8 = 0
+pub const KIND_PAWN: u8 = 1
+pub const KIND_ROOK: u8 = 2
+pub const KIND_KNIGHT: u8 = 3
+pub const KIND_BISHOP: u8 = 4
+pub const KIND_QUEEN: u8 = 5
+pub const KIND_KING: u8 = 6
+pub const KIND_DISC: u8 = 7
+
+pub const PIECES: u64 = 32
+pub const SQUARES: u64 = 64
+const NO_SQ: u32 = 64
+const NO_PIECE: u8 = 32
+const NO_TRAY: u8 = 255
+
+/// Board origin: a floating tabletop plane 0.95 m above the floor and 1.1 m ahead of the player.
+const BOARD_Y: f32 = 0.95
+const BOARD_Z: f32 = -1.1
+const SQ: f32 = 0.08
+const HALF_BOARD: f32 = 0.32
+const TRAY_X: f32 = 0.455
+const TRAY_W: f32 = 0.15
+const TRAY_D: f32 = 0.48
+/// Metres from a pinned piece to its target square for magnetic snap.
+const SNAP_RADIUS: f32 = 0.068
+/// Metres from a hand to a friendly piece for a pinch pickup.
+const PICK_RADIUS: f32 = 0.080
+const PIECE_SCALE: f32 = 1.0
+const CHECKERS_KING_SCALE: f32 = 1.16
+const TRAY_PIECE_SCALE: f32 = 0.62
+
+/// Indices written by `tabletop_state`.
+pub const STATE_MODE: u64 = 0
+pub const STATE_TURN: u64 = 1
+pub const STATE_LIFTED: u64 = 2
+pub const STATE_HELD_FROM: u64 = 3
+pub const STATE_HOVER_SQ: u64 = 4
+pub const STATE_TARGET_SQ: u64 = 5
+pub const STATE_SELECTED_SQ: u64 = 6
+pub const STATE_PIECES_CYAN: u64 = 7
+pub const STATE_PIECES_CRIMSON: u64 = 8
+pub const STATE_CAPTURED_CYAN: u64 = 9
+pub const STATE_CAPTURED_CRIMSON: u64 = 10
+pub const STATE_MOVES: u64 = 11
+pub const STATE_CHECK: u64 = 12
+pub const STATE_CHECKMATE: u64 = 13
+pub const STATE_GAME_OVER: u64 = 14
+pub const STATE_TIME_MS: u64 = 15
+pub const STATE_TARGET_HZ: u64 = 16
+pub const STATE_FRAMES: u64 = 17
+pub const STATE_ACTIVE_PIECES: u64 = 18
+pub const STATE_TRAY_COUNT: u64 = 19
+pub const STATE_LAST_FROM: u64 = 20
+pub const STATE_LAST_TO: u64 = 21
+pub const STATE_LAST_CAPTURE: u64 = 22
+pub const STATE_STATUS: u64 = 23
+pub const STATE_WORDS: u64 = 24
+
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const GOLD: math.Vec3 = math.Vec3.new(1.0, 0.5600, 0.0900)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const CYAN_SIDE: math.Vec3 = math.Vec3.new(0.1600, 0.6400, 1.0)
+const CRIMSON_SIDE: math.Vec3 = math.Vec3.new(1.0, 0.1900, 0.1000)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn iabs(v: i32) -> i32 { if v < 0 { -v } else { v } }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn side_color(side: u8) -> math.Vec3 { if side == SIDE_CYAN { CYAN_SIDE } else { CRIMSON_SIDE } }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+// ── Geometry helpers ──────────────────────────────────────────────────────────────────────────
+
+fn rect_xz(mut m: bxr.geo.Mesh, x0: f32, z0: f32, x1: f32, z1: f32, y: f32) {
+    let a = m.vertex(math.Vec3.new(x0, y, z0), math.Vec3.Y, 0.0, 0.0)
+    let b = m.vertex(math.Vec3.new(x0, y, z1), math.Vec3.Y, 0.0, 1.0)
+    let c = m.vertex(math.Vec3.new(x1, y, z1), math.Vec3.Y, 1.0, 1.0)
+    let d = m.vertex(math.Vec3.new(x1, y, z0), math.Vec3.Y, 1.0, 0.0)
+    m.triangle(a, b, c)
+    m.triangle(a, c, d)
+}
+
+/// A flat square frame in the XZ plane, outer width 1, with the given inner opening.
+fn frame_mesh(inner: f32) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let o: f32 = 0.5
+    let i: f32 = inner * 0.5
+    rect_xz(mut m, -o, -o, o, -i, 0.0)
+    rect_xz(mut m, -o, i, o, o, 0.0)
+    rect_xz(mut m, -o, -i, -i, i, 0.0)
+    rect_xz(mut m, i, -i, o, i, 0.0)
+    m
+}
+
+fn part(mut m: bxr.geo.Mesh, other: bxr.geo.Mesh, x: f32, y: f32, z: f32) {
+    m.append(other, math.Transform.from_translation(math.Vec3.new(x, y, z)))
+}
+
+fn part_rot(
+    mut m: bxr.geo.Mesh, other: bxr.geo.Mesh, x: f32, y: f32, z: f32, rot: math.Quat,
+) {
+    m.append(other, math.Transform.from_rotation_translation(rot, math.Vec3.new(x, y, z)))
+}
+
+/// Pawn: short pedestal, slim neck and a round head (~5.7 cm).
+fn pawn_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0150, 0.020, 12), 0.0, 0.010, 0.0)
+    part(mut m, bxr.geo.cylinder(0.0085, 0.020, 10), 0.0, 0.030, 0.0)
+    part(mut m, bxr.geo.sphere(0.0130, 12, 6), 0.0, 0.046, 0.0)
+    m
+}
+
+/// Rook: broad tower with a crenellated crown (~6.8 cm).
+fn rook_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0175, 0.012, 12), 0.0, 0.006, 0.0)
+    part(mut m, bxr.geo.cylinder(0.0130, 0.038, 12), 0.0, 0.031, 0.0)
+    part(mut m, bxr.geo.cylinder(0.0190, 0.009, 12), 0.0, 0.054, 0.0)
+    part(mut m, bxr.geo.cuboid(math.Vec3.new(0.007, 0.010, 0.007)), 0.013, 0.064, 0.0)
+    part(mut m, bxr.geo.cuboid(math.Vec3.new(0.007, 0.010, 0.007)), -0.013, 0.064, 0.0)
+    part(mut m, bxr.geo.cuboid(math.Vec3.new(0.007, 0.010, 0.007)), 0.0, 0.064, 0.013)
+    part(mut m, bxr.geo.cuboid(math.Vec3.new(0.007, 0.010, 0.007)), 0.0, 0.064, -0.013)
+    m
+}
+
+/// Knight: leaning neck and forward muzzle for a distinct horse-head silhouette (~6.6 cm).
+fn knight_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0165, 0.011, 12), 0.0, 0.0055, 0.0)
+    part_rot(
+        mut m, bxr.geo.cuboid(math.Vec3.new(0.017, 0.042, 0.018)),
+        0.0, 0.032, 0.0, math.Quat.from_rotation_z(-0.28),
+    )
+    part_rot(
+        mut m, bxr.geo.cuboid(math.Vec3.new(0.030, 0.013, 0.016)),
+        0.006, 0.056, 0.0, math.Quat.from_rotation_z(-0.42),
+    )
+    m
+}
+
+/// Bishop: tapered body, sphere head and pointed mitre (~7.5 cm).
+fn bishop_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0175, 0.010, 12), 0.0, 0.005, 0.0)
+    part(mut m, bxr.geo.cylinder(0.0105, 0.034, 12), 0.0, 0.027, 0.0)
+    part(mut m, bxr.geo.sphere(0.0115, 12, 6), 0.0, 0.051, 0.0)
+    part(mut m, bxr.geo.cone(0.0065, 0.016, 10), 0.0, 0.066, 0.0)
+    m
+}
+
+/// Queen: tall flared body and a wide jewelled crown (~8.2 cm).
+fn queen_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0190, 0.010, 12), 0.0, 0.005, 0.0)
+    part(mut m, bxr.geo.cone(0.0170, 0.052, 12), 0.0, 0.036, 0.0)
+    part(mut m, bxr.geo.torus(0.0140, 0.0042, 14, 5), 0.0, 0.062, 0.0)
+    part(mut m, bxr.geo.sphere(0.0085, 10, 5), 0.0, 0.070, 0.0)
+    m
+}
+
+/// King: tallest piece with a glowing cross finial (~9.0 cm).
+fn king_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0200, 0.012, 12), 0.0, 0.006, 0.0)
+    part(mut m, bxr.geo.cylinder(0.0130, 0.044, 12), 0.0, 0.034, 0.0)
+    part(mut m, bxr.geo.torus(0.0150, 0.0044, 16, 5), 0.0, 0.060, 0.0)
+    part(mut m, bxr.geo.cuboid(math.Vec3.new(0.0065, 0.026, 0.0065)), 0.0, 0.077, 0.0)
+    part(mut m, bxr.geo.cuboid(math.Vec3.new(0.0200, 0.0065, 0.0065)), 0.0, 0.080, 0.0)
+    m
+}
+
+/// Checkers disc: low cylinder with a raised rim (~1.5 cm).
+fn disc_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    part(mut m, bxr.geo.cylinder(0.0300, 0.010, 18), 0.0, 0.005, 0.0)
+    part(mut m, bxr.geo.torus(0.0235, 0.0040, 18, 5), 0.0, 0.011, 0.0)
+    m
+}
+
+// ── Board coordinates ─────────────────────────────────────────────────────────────────────────
+
+fn sq_pos(sq: u32) -> math.Vec3 {
+    let file = (sq % 8).to_f32()
+    let rank = (sq / 8).to_f32()
+    math.Vec3.new((file - 3.5) * SQ, BOARD_Y, BOARD_Z + (3.5 - rank) * SQ)
+}
+
+/// The square whose centre is nearest to an XZ point, or `NO_SQ` outside the board bounds.
+fn square_at(x: f32, z: f32) -> u32 {
+    if x < -HALF_BOARD || x > HALF_BOARD || z < BOARD_Z - HALF_BOARD || z > BOARD_Z + HALF_BOARD {
+        return NO_SQ
+    }
+    let fx = x / SQ + 3.5
+    let rz = 3.5 - (z - BOARD_Z) / SQ
+    let file_i = std.f32.floor(fx + 0.5).to_i32()
+    let rank_i = std.f32.floor(rz + 0.5).to_i32()
+    let file = std.f32.clamp(file_i.to_f32(), 0.0, 7.0).to_u32()
+    let rank = std.f32.clamp(rank_i.to_f32(), 0.0, 7.0).to_u32()
+    rank * 8 + file
+}
+
+fn tray_center(captured_side: u8) -> math.Vec3 {
+    let x = if captured_side == SIDE_CYAN { -TRAY_X } else { TRAY_X }
+    math.Vec3.new(x, BOARD_Y - 0.004, BOARD_Z)
+}
+
+fn tray_pos(captured_side: u8, slot: u8) -> math.Vec3 {
+    let c = tray_center(captured_side)
+    let s = slot.to_u32()
+    let col = (s / 8).to_f32()
+    let row = (s % 8).to_f32()
+    math.Vec3.new(c.x + (col - 0.5) * 0.060, BOARD_Y + 0.001, c.z - 0.180 + row * 0.052)
+}
+
+fn is_light_square(sq: u64) -> bool {
+    ((sq % 8) + (sq / 8)) % 2 == 1
+}
+
+fn side_at(t: Tabletop, sq: u32) -> Option<u8> {
+    let code = t.board[sq.to_u64()]
+    if code == 0 { .None } else { .Some(t.piece_side[(code - 1).to_u64()]) }
+}
+
+// ── Game state ────────────────────────────────────────────────────────────────────────────────
+
+pub struct Tabletop {
+    tracker: bxr.input.Tracker
+
+    board: [u8; 64]
+    piece_ent: [bxr.Entity; 32]
+    piece_kind: [u8; 32]
+    piece_side: [u8; 32]
+    piece_sq: [u8; 32]
+    piece_on_board: [bool; 32]
+    piece_captured: [bool; 32]
+    piece_promoted: [bool; 32]
+    piece_tray_slot: [u8; 32]
+
+    tile_ent: [bxr.Entity; 64]
+    etch_ent: [bxr.Entity; 32]
+    rim_ent: bxr.Entity
+    tray_base: [bxr.Entity; 2]
+    tray_rim: [bxr.Entity; 2]
+    hover_ent: bxr.Entity
+    target_ent: bxr.Entity
+    select_ent: bxr.Entity
+    hover_shown: bool
+    target_shown: bool
+    select_shown: bool
+
+    grid_ent: bxr.Entity
+    back_a: bxr.Entity
+    back_b: bxr.Entity
+    motes: [bxr.Entity; 8]
+    dress_shown: bool
+    motes_shown: bool
+
+    mesh_pawn: bxr.MeshId
+    mesh_rook: bxr.MeshId
+    mesh_knight: bxr.MeshId
+    mesh_bishop: bxr.MeshId
+    mesh_queen: bxr.MeshId
+    mesh_king: bxr.MeshId
+    mesh_disc: bxr.MeshId
+
+    mode: u32
+    turn: u8
+    held_piece: u8
+    held_from: u32
+    held_hand: u32
+    held_pos: math.Vec3
+    held_lift: f32
+    desktop_prev: bool
+    hover_sq: u32
+    target_sq: u32
+    selected_sq: u32
+    last_from: u32
+    last_to: u32
+    last_capture: u8
+    last_status: u32
+    pieces_cyan: u32
+    pieces_crimson: u32
+    captured_cyan: u32
+    captured_crimson: u32
+    moves: u32
+    check: bool
+    checkmate: bool
+    game_over: bool
+    time: f32
+    frames: u64
+    hover_sound_sq: u32
+}
+
+fn mesh_for_kind(t: Tabletop, kind: u8) -> bxr.MeshId {
+    if kind == KIND_PAWN { t.mesh_pawn }
+    else if kind == KIND_ROOK { t.mesh_rook }
+    else if kind == KIND_KNIGHT { t.mesh_knight }
+    else if kind == KIND_BISHOP { t.mesh_bishop }
+    else if kind == KIND_QUEEN { t.mesh_queen }
+    else if kind == KIND_KING { t.mesh_king }
+    else { t.mesh_disc }
+}
+
+fn Tabletop.piece_scale(t: Tabletop, pi: u64, captured: bool) -> f32 {
+    if captured { return TRAY_PIECE_SCALE }
+    if t.mode == MODE_CHECKERS {
+        let s = if t.piece_promoted[pi] { CHECKERS_KING_SCALE } else { 1.0 }
+        s
+    } else {
+        PIECE_SCALE
+    }
+}
+
+fn Tabletop.place_piece(mut t: Tabletop, mut w: bxr.World, idx: u64, kind: u8, side: u8, sq: u32) {
+    t.piece_kind[idx] = kind
+    t.piece_side[idx] = side
+    t.piece_sq[idx] = sq.to_u8()
+    t.piece_on_board[idx] = true
+    t.piece_captured[idx] = false
+    t.piece_promoted[idx] = false
+    t.piece_tray_slot[idx] = NO_TRAY
+    t.board[sq.to_u64()] = (idx + 1).to_u8()
+    if side == SIDE_CYAN { t.pieces_cyan += 1 } else { t.pieces_crimson += 1 }
+    let e = t.piece_ent[idx]
+    w.set_mesh(e, mesh_for_kind(t, kind))
+    let p = sq_pos(sq)
+    w.set_pos(e, math.Vec3.new(p.x, BOARD_Y + 0.003, p.z))
+    w.set_rot(e, math.Quat.IDENTITY)
+    w.set_scale(e, math.Vec3.splat(1.0))
+    w.set_color(e, tint(side_color(side), 0.95))
+    w.set_shown(e, true)
+}
+
+/// Clears the board, pools and captures, then lays out the current mode.
+pub fn Tabletop.reset(mut t: Tabletop, mut w: bxr.World) {
+    for i in 0..SQUARES { t.board[i] = 0 }
+    for i in 0..PIECES {
+        t.piece_kind[i] = KIND_NONE
+        t.piece_side[i] = if i < 16 { SIDE_CYAN } else { SIDE_CRIMSON }
+        t.piece_sq[i] = NO_SQ.to_u8()
+        t.piece_on_board[i] = false
+        t.piece_captured[i] = false
+        t.piece_promoted[i] = false
+        t.piece_tray_slot[i] = NO_TRAY
+        w.set_shown(t.piece_ent[i], false)
+    }
+    t.turn = SIDE_CYAN
+    t.held_piece = NO_PIECE
+    t.held_from = NO_SQ
+    t.held_hand = 3
+    t.held_pos = math.Vec3.new(0.0, BOARD_Y + 0.06, BOARD_Z)
+    t.held_lift = 0.0
+    t.desktop_prev = false
+    t.hover_sq = NO_SQ
+    t.target_sq = NO_SQ
+    t.selected_sq = NO_SQ
+    t.last_from = NO_SQ
+    t.last_to = NO_SQ
+    t.last_capture = 0
+    t.last_status = 0
+    t.pieces_cyan = 0
+    t.pieces_crimson = 0
+    t.captured_cyan = 0
+    t.captured_crimson = 0
+    t.moves = 0
+    t.check = false
+    t.checkmate = false
+    t.game_over = false
+    t.time = 0.0
+    t.hover_sound_sq = NO_SQ
+    if t.hover_shown { t.hover_shown = false; w.set_shown(t.hover_ent, false) }
+    if t.target_shown { t.target_shown = false; w.set_shown(t.target_ent, false) }
+    if t.select_shown { t.select_shown = false; w.set_shown(t.select_ent, false) }
+
+    if t.mode == MODE_CHESS {
+        let back: [u8; 8] = [KIND_ROOK, KIND_KNIGHT, KIND_BISHOP, KIND_QUEEN, KIND_KING, KIND_BISHOP, KIND_KNIGHT, KIND_ROOK]
+        for f in 0..8u64 {
+            t.place_piece(mut w, f, back[f], SIDE_CYAN, f.to_u32())
+            t.place_piece(mut w, 8 + f, KIND_PAWN, SIDE_CYAN, (8 + f).to_u32())
+            t.place_piece(mut w, 16 + f, back[f], SIDE_CRIMSON, (56 + f).to_u32())
+            t.place_piece(mut w, 24 + f, KIND_PAWN, SIDE_CRIMSON, (48 + f).to_u32())
+        }
+    } else {
+        let cidx: u64 = 0
+        let ridx: u64 = 16
+        for r in 0..3u64 {
+            for f in 0..8u64 {
+                if (f + r) % 2 == 1 {
+                    t.place_piece(mut w, cidx, KIND_DISC, SIDE_CYAN, (r * 8 + f).to_u32())
+                    cidx += 1
+                }
+            }
+        }
+        for r in 5..8u64 {
+            for f in 0..8u64 {
+                if (f + r) % 2 == 1 {
+                    t.place_piece(mut w, ridx, KIND_DISC, SIDE_CRIMSON, (r * 8 + f).to_u32())
+                    ridx += 1
+                }
+            }
+        }
+    }
+    t.turn = SIDE_CYAN
+    t.evaluate();
+}
+
+/// Switches between Chess (0) and Checkers (1), resetting the board for the new mode.
+pub fn Tabletop.set_mode(mut t: Tabletop, mut w: bxr.World, mode: u32) {
+    if mode <= MODE_CHECKERS {
+        t.mode = mode
+        t.reset(mut w)
+    }
+}
+
+// ── Rules ─────────────────────────────────────────────────────────────────────────────────────
+
+fn Tabletop.path_clear(t: Tabletop, ff: i32, fr: i32, tf: i32, tr: i32) -> bool {
+    let df = tf - ff
+    let dr = tr - fr
+    let steps = fmax(iabs(df).to_f32(), iabs(dr).to_f32()).to_i32()
+    if steps <= 1 { return true }
+    let sf = if df > 0 { 1 } else if df < 0 { -1 } else { 0 }
+    let sr = if dr > 0 { 1 } else if dr < 0 { -1 } else { 0 }
+    let k: i32 = 1
+    while k < steps {
+        let f = ff + sf * k
+        let r = fr + sr * k
+        if t.board[(r * 8 + f).to_u32().to_u64()] != 0 { return false }
+        k += 1
+    }
+    true
+}
+
+fn at_file_rank(t: Tabletop, f: i32, r: i32) -> u8 {
+    if f < 0 || f > 7 || r < 0 || r > 7 { return 0 }
+    t.board[(r * 8 + f).to_u32().to_u64()]
+}
+
+/// Direct attack geometry for check detection (ignores turn and target occupancy).
+fn Tabletop.attacks(t: Tabletop, from: u32, to: u32) -> bool {
+    if from == to || from >= 64 || to >= 64 { return false }
+    let code = t.board[from.to_u64()]
+    if code == 0 || t.board[to.to_u64()] == 0 { return false }
+    let pi = (code - 1).to_u64()
+    let kind = t.piece_kind[pi]
+    let side = t.piece_side[pi]
+    let ff = (from % 8).to_i32()
+    let fr = (from / 8).to_i32()
+    let tf = (to % 8).to_i32()
+    let tr = (to / 8).to_i32()
+    let df = tf - ff
+    let dr = tr - fr
+    let adf = iabs(df)
+    let adr = iabs(dr)
+    if kind == KIND_PAWN {
+        let fwd: i32 = if side == SIDE_CYAN { 1 } else { -1 }
+        return adf == 1 && dr == fwd
+    }
+    if kind == KIND_KNIGHT { return (adf == 1 && adr == 2) || (adf == 2 && adr == 1) }
+    if kind == KIND_KING { return adf <= 1 && adr <= 1 }
+    if kind == KIND_BISHOP { return adf == adr && adf > 0 && t.path_clear(ff, fr, tf, tr) }
+    if kind == KIND_ROOK { return ((df == 0) != (dr == 0)) && t.path_clear(ff, fr, tf, tr) }
+    if kind == KIND_QUEEN {
+        let straight = ((df == 0) != (dr == 0))
+        let diag = adf == adr && adf > 0
+        return (straight || diag) && t.path_clear(ff, fr, tf, tr)
+    }
+    false
+}
+
+fn Tabletop.in_check(t: Tabletop, side: u8) -> bool {
+    let king_sq: u32 = NO_SQ
+    for i in 0..SQUARES {
+        let code = t.board[i]
+        if code != 0 {
+            let pi = (code - 1).to_u64()
+            if t.piece_side[pi] == side && t.piece_kind[pi] == KIND_KING {
+                king_sq = i.to_u32()
+                break
+            }
+        }
+    }
+    if king_sq >= 64 { return false }
+    let other = 1 - side
+    for i in 0..SQUARES {
+        let code = t.board[i]
+        if code == 0 { continue }
+        let pi = (code - 1).to_u64()
+        if t.piece_side[pi] != other { continue }
+        if t.attacks(i.to_u32(), king_sq) { return true }
+    }
+    false
+}
+
+fn Tabletop.pseudo_legal(t: Tabletop, from: u32, to: u32, side: u8) -> bool {
+    if from == to || from >= 64 || to >= 64 { return false }
+    let code = t.board[from.to_u64()]
+    if code == 0 { return false }
+    let pi = (code - 1).to_u64()
+    if t.piece_side[pi] != side { return false }
+    let kind = t.piece_kind[pi]
+    let target = t.board[to.to_u64()]
+    if target != 0 {
+        let tpi = (target - 1).to_u64()
+        if t.piece_side[tpi] == side { return false }
+        if t.piece_kind[tpi] == KIND_KING { return false }
+    }
+    let ff = (from % 8).to_i32()
+    let fr = (from / 8).to_i32()
+    let tf = (to % 8).to_i32()
+    let tr = (to / 8).to_i32()
+    let df = tf - ff
+    let dr = tr - fr
+    let adf = iabs(df)
+    let adr = iabs(dr)
+
+    if t.mode == MODE_CHECKERS {
+        if kind != KIND_DISC { return false }
+        let fwd: i32 = if side == SIDE_CYAN { 1 } else { -1 }
+        if target == 0 {
+            if adf == 1 {
+                if t.piece_promoted[pi] { return iabs(dr) == 1 }
+                return dr == fwd
+            }
+            if adf == 2 {
+                if !t.piece_promoted[pi] && dr != 2 * fwd { return false }
+                if t.piece_promoted[pi] && adr != 2 { return false }
+                let mf = ff + df / 2
+                let mr = fr + dr / 2
+                let mid = at_file_rank(t, mf, mr)
+                if mid == 0 { return false }
+                let mpi = (mid - 1).to_u64()
+                return t.piece_side[mpi] != side
+            }
+            return false
+        }
+        return false
+    }
+
+    if kind == KIND_PAWN {
+        let fwd: i32 = if side == SIDE_CYAN { 1 } else { -1 }
+        let start: i32 = if side == SIDE_CYAN { 1 } else { 6 }
+        if df == 0 {
+            if dr == fwd && target == 0 { return true }
+            if dr == 2 * fwd && fr == start && target == 0 && at_file_rank(t, ff, fr + fwd) == 0 { return true }
+            return false
+        }
+        return adf == 1 && dr == fwd && target != 0
+    }
+    if kind == KIND_KNIGHT { return (adf == 1 && adr == 2) || (adf == 2 && adr == 1) }
+    if kind == KIND_BISHOP { return adf == adr && adf > 0 && t.path_clear(ff, fr, tf, tr) }
+    if kind == KIND_ROOK { return ((df == 0) != (dr == 0)) && t.path_clear(ff, fr, tf, tr) }
+    if kind == KIND_QUEEN {
+        let straight = ((df == 0) != (dr == 0))
+        let diag = adf == adr && adf > 0
+        return (straight || diag) && t.path_clear(ff, fr, tf, tr)
+    }
+    if kind == KIND_KING { return adf <= 1 && adr <= 1 }
+    false
+}
+
+fn Tabletop.legal_move(mut t: Tabletop, from: u32, to: u32, side: u8) -> bool {
+    if !t.pseudo_legal(from, to, side) { return false }
+    if t.mode != MODE_CHESS { return true }
+    let code = t.board[from.to_u64()]
+    let target = t.board[to.to_u64()]
+    t.board[from.to_u64()] = 0
+    t.board[to.to_u64()] = code
+    let bad = t.in_check(side)
+    t.board[from.to_u64()] = code
+    t.board[to.to_u64()] = target
+    !bad
+}
+
+fn Tabletop.has_any_legal(mut t: Tabletop, side: u8) -> bool {
+    for from in 0..SQUARES {
+        let code = t.board[from]
+        if code == 0 { continue }
+        let pi = (code - 1).to_u64()
+        if t.piece_side[pi] != side { continue }
+        for to in 0..SQUARES {
+            if t.legal_move(from.to_u32(), to.to_u32(), side) { return true }
+        }
+    }
+    false
+}
+
+fn Tabletop.evaluate(mut t: Tabletop) {
+    if t.mode == MODE_CHESS {
+        t.check = t.in_check(t.turn)
+        let any = t.has_any_legal(t.turn)
+        t.game_over = !any
+        t.checkmate = !any && t.check
+    } else {
+        t.check = false
+        t.checkmate = false
+        t.game_over = !t.has_any_legal(t.turn)
+    }
+}
+
+fn Tabletop.capture_piece(mut t: Tabletop, mut w: bxr.World, ci: u8) {
+    let idx = ci.to_u64()
+    let side = t.piece_side[idx]
+    t.piece_on_board[idx] = false
+    t.piece_captured[idx] = true
+    let slot: u32 = if side == SIDE_CYAN {
+        let s = t.captured_cyan
+        t.captured_cyan += 1
+        if t.pieces_cyan > 0 { t.pieces_cyan -= 1 }
+        s
+    } else {
+        let s = t.captured_crimson
+        t.captured_crimson += 1
+        if t.pieces_crimson > 0 { t.pieces_crimson -= 1 }
+        s
+    }
+    t.piece_tray_slot[idx] = slot.to_u8()
+    let p = tray_pos(side, slot.to_u8())
+    w.set_pos(t.piece_ent[idx], p)
+    w.set_scale(t.piece_ent[idx], math.Vec3.splat(TRAY_PIECE_SCALE))
+    w.set_color(t.piece_ent[idx], tint(side_color(side), 0.72))
+}
+
+/// Executes a legal move, handling captures into the floating tray, promotion, check and turn toggle.
+/// `source`: 0 left hand, 1 right hand, 2 desktop pointer, 3 API call.
+pub fn Tabletop.try_move(mut t: Tabletop, mut w: bxr.World, from: u32, to: u32, source: u32) -> u32 {
+    if t.game_over || from >= 64 || to >= 64 || from == to {
+        t.last_status = 4
+        return 0
+    }
+    if source == 3 && t.held_piece != NO_PIECE {
+        t.last_status = 4
+        return 0
+    }
+    let code = t.board[from.to_u64()]
+    if code == 0 {
+        t.last_status = 4
+        return 0
+    }
+    let pi = (code - 1).to_u64()
+    if t.piece_side[pi] != t.turn {
+        t.last_status = 4
+        return 0
+    }
+    if !t.legal_move(from, to, t.turn) {
+        t.last_status = 4
+        w.sound(bxr.abi.SND_FAIL, sq_pos(to), 0.20, 0.82, 3.0)
+        return 0
+    }
+
+    let cap_sq = if t.mode == MODE_CHECKERS && t.piece_kind[pi] == KIND_DISC {
+        let ff = (from % 8).to_i32()
+        let fr = (from / 8).to_i32()
+        let tf = (to % 8).to_i32()
+        let tr = (to / 8).to_i32()
+        if iabs(tf - ff) == 2 {
+            let mf = (ff + tf) / 2
+            let mr = (fr + tr) / 2
+            (mr * 8 + mf).to_u32()
+        } else {
+            to
+        }
+    } else {
+        to
+    }
+    let cap_code = t.board[cap_sq.to_u64()]
+    let captured_kind: u8 = 0
+    if cap_code != 0 {
+        let ci = cap_code - 1
+        captured_kind = t.piece_kind[ci.to_u64()]
+        t.capture_piece(mut w, ci)
+    }
+
+    t.board[from.to_u64()] = 0
+    t.board[to.to_u64()] = code
+    t.piece_sq[pi] = to.to_u8()
+
+    let promoted = false
+    let side = t.piece_side[pi]
+    let rank = to / 8
+    if t.mode == MODE_CHESS && t.piece_kind[pi] == KIND_PAWN {
+        if (side == SIDE_CYAN && rank == 7) || (side == SIDE_CRIMSON && rank == 0) {
+            t.piece_kind[pi] = KIND_QUEEN
+            w.set_mesh(t.piece_ent[pi], t.mesh_queen)
+            promoted = true
+        }
+    }
+    if t.mode == MODE_CHECKERS && t.piece_kind[pi] == KIND_DISC {
+        if (side == SIDE_CYAN && rank == 7) || (side == SIDE_CRIMSON && rank == 0) {
+            if !t.piece_promoted[pi] {
+                t.piece_promoted[pi] = true
+                promoted = true
+            }
+        }
+    }
+
+    t.last_from = from
+    t.last_to = to
+    t.last_capture = captured_kind
+    t.moves += 1
+    t.turn = 1 - t.turn
+    t.evaluate();
+
+    let at = sq_pos(to)
+    if source == 2 {
+        w.haptic(1, 0.16, 10.0)
+    } else if source < 2 {
+        w.haptic(source, 0.24, 13.0)
+    }
+    if t.checkmate {
+        t.last_status = 6
+        w.sound(bxr.abi.SND_CHIME, at, 0.34, 1.28, 4.0)
+    } else if t.game_over {
+        t.last_status = 5
+        w.sound(bxr.abi.SND_CHIME, at, 0.26, 0.92, 4.0)
+    } else if promoted {
+        t.last_status = 5
+        w.sound(bxr.abi.SND_CHIME, at, 0.30, 1.12, 3.0)
+    } else if captured_kind != 0 {
+        t.last_status = 3
+        w.sound(bxr.abi.SND_IMPACT, at, 0.34, 0.96, 4.0)
+    } else {
+        t.last_status = 2
+        w.sound(bxr.abi.SND_DROP, at, 0.28, 1.0, 3.0)
+    }
+    1
+}
+
+// ── Input and hand interaction ────────────────────────────────────────────────────────────────
+
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+fn cursor_board(f: bxr.input.Frame) -> (bool, math.Vec3) {
+    let origin = f.head.pos
+    let dir = f.through(f.desktop.cursor)
+    if dir.y < -0.03 {
+        let t = (BOARD_Y - origin.y) / dir.y
+        if t > 0.05 && t < 8.0 {
+            let p = origin.add(dir.scale(t))
+            if p.x >= -HALF_BOARD - 0.05 && p.x <= HALF_BOARD + 0.05
+                && p.z >= BOARD_Z - HALF_BOARD - 0.05 && p.z <= BOARD_Z + HALF_BOARD + 0.05 {
+                return (true, p)
+            }
+            return (false, p)
+        }
+    }
+    // Horizontal flat preview: map the cursor directly across the board plane.
+    let p = math.Vec3.new(
+        f.desktop.cursor.x * HALF_BOARD,
+        BOARD_Y,
+        BOARD_Z - f.desktop.cursor.y * HALF_BOARD,
+    )
+    (true, p)
+}
+
+fn Tabletop.pick_square(t: Tabletop, point: math.Vec3) -> u32 {
+    if point.y < BOARD_Y - 0.40 || point.y > BOARD_Y + 1.10 { return NO_SQ }
+    let direct = square_at(point.x, point.z)
+    if direct < 64 {
+        let code = t.board[direct.to_u64()]
+        if code != 0 {
+            let pi = (code - 1).to_u64()
+            if t.piece_side[pi] == t.turn { return direct }
+            return NO_SQ
+        }
+    }
+    let best: u32 = NO_SQ
+    let best_d = PICK_RADIUS * PICK_RADIUS
+    for i in 0..SQUARES {
+        let code = t.board[i]
+        if code == 0 { continue }
+        let pi = (code - 1).to_u64()
+        if t.piece_side[pi] != t.turn { continue }
+        let p = sq_pos(i.to_u32())
+        let dx = p.x - point.x
+        let dz = p.z - point.z
+        let d = dx * dx + dz * dz
+        if d <= best_d {
+            best_d = d
+            best = i.to_u32()
+        }
+    }
+    best
+}
+
+fn Tabletop.try_grab(mut t: Tabletop, mut w: bxr.World, point: math.Vec3, hand: u32) -> bool {
+    if t.game_over { return false }
+    let sq = t.pick_square(point)
+    if sq >= 64 { return false }
+    let code = t.board[sq.to_u64()]
+    let pi = code - 1
+    t.held_piece = pi
+    t.held_from = sq
+    t.held_hand = hand
+    t.selected_sq = sq
+    t.hover_sq = sq
+    t.target_sq = NO_SQ
+    let sp = sq_pos(sq)
+    t.held_pos = math.Vec3.new(sp.x, BOARD_Y + 0.004, sp.z)
+    t.held_lift = 0.0
+    t.last_status = 1
+    w.sound(bxr.abi.SND_GRAB, sp, 0.28, 1.0, 3.0)
+    if hand == 2 { w.haptic(1, 0.14, 8.0) } else if hand < 2 { w.haptic(hand, 0.24, 12.0) }
+    true
+}
+
+fn Tabletop.update_held(mut t: Tabletop, dt: f32, point: math.Vec3, pointer: bool) {
+    if t.held_piece >= NO_PIECE { return }
+    let sq = square_at(point.x, point.z)
+    t.hover_sq = sq
+    let from = t.held_from
+    let side = t.turn
+    let best: u32 = NO_SQ
+    let best_d: f32 = 1.0e9
+    for to in 0..SQUARES {
+        if !t.legal_move(from, to.to_u32(), side) { continue }
+        let p = sq_pos(to.to_u32())
+        let dx = p.x - point.x
+        let dz = p.z - point.z
+        let d = dx * dx + dz * dz
+        if d < best_d {
+            best_d = d
+            best = to.to_u32()
+        }
+    }
+    t.target_sq = best
+    let goal_y = if pointer { BOARD_Y + 0.105 } else { fmax(BOARD_Y + 0.085, point.y) }
+    let goal = math.Vec3.new(point.x, goal_y, point.z)
+    let k = clampf(dt * 16.0, 0.0, 1.0)
+    t.held_pos = mix3(t.held_pos, goal, k)
+    t.held_lift = clampf(t.held_lift + dt * 7.0, 0.0, 1.0)
+}
+
+fn Tabletop.release_held(mut t: Tabletop, mut w: bxr.World, point: math.Vec3, valid_input: bool) {
+    let from = t.held_from
+    let target = t.target_sq
+    let source: u32 = if t.held_hand == 2 { 2 } else { 1 }
+    let hand = t.held_hand
+    let snap = false
+    if valid_input && target < 64 && from < 64 {
+        let p = sq_pos(target)
+        let dx = p.x - point.x
+        let dz = p.z - point.z
+        snap = dx * dx + dz * dz <= SNAP_RADIUS * SNAP_RADIUS
+    }
+    t.held_piece = NO_PIECE
+    t.held_from = NO_SQ
+    t.held_hand = 3
+    t.target_sq = NO_SQ
+    t.selected_sq = NO_SQ
+    t.held_lift = 0.0
+    if snap {
+        let ok = t.try_move(mut w, from, target, source)
+        if ok != 0 { return }
+    }
+    t.last_status = 4
+    w.sound(bxr.abi.SND_DROP, sq_pos(from), 0.16, 0.78, 2.0)
+    if hand == 2 { w.haptic(1, 0.08, 6.0) } else if hand < 2 { w.haptic(hand, 0.10, 6.0) }
+}
+
+fn Tabletop.tick(mut t: Tabletop, mut w: bxr.World, f: bxr.input.Frame, dt: f32) {
+    let pm = is_pointer_mode(f)
+    let hand_ok: [bool; 2] = [false; 2]
+    let hand_pos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    for i in 0..2u64 {
+        let hs = t.tracker.hands[i]
+        let ok = !pm && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hand_ok[i] = ok
+        if ok { hand_pos[i] = hs.pinch_point } else { hand_pos[i] = math.Vec3.new(0.0, BOARD_Y + 0.18, BOARD_Z) }
+    }
+
+    let ptr_ok = pm && cursor_board(f).0
+    let ptr_p = cursor_board(f).1
+    let ptr_down = pm && ptr_ok && (f.desktop.buttons & 1) != 0
+    let ptr_just = ptr_down && !t.desktop_prev
+    t.desktop_prev = ptr_down
+
+    // Hover point while no piece is held.
+    let look_ok = false
+    let look_pos = math.Vec3.new(0.0, BOARD_Y, BOARD_Z)
+    if t.held_piece >= NO_PIECE {
+        if pm {
+            look_ok = ptr_ok
+            look_pos = ptr_p
+        } else {
+            let best_d: f32 = 1.0e9
+            for i in 0..2u64 {
+                if !hand_ok[i] { continue }
+                let hp = hand_pos[i]
+                let dx = hp.x
+                let dz = hp.z - BOARD_Z
+                let d = dx * dx + dz * dz
+                if !look_ok || d < best_d {
+                    look_ok = true
+                    look_pos = hp
+                    best_d = d
+                }
+            }
+        }
+    }
+
+    // Begin a pinch/drag.
+    if t.held_piece >= NO_PIECE {
+        if pm {
+            if ptr_just && ptr_ok { let _ = t.try_grab(mut w, ptr_p, 2) }
+        } else {
+            for i in 0..2u64 {
+                if !hand_ok[i] { continue }
+                let hs = t.tracker.hands[i]
+                if hs.select.down || hs.grab.down {
+                    if t.try_grab(mut w, hand_pos[i], i.to_u32()) { break }
+                }
+            }
+        }
+    }
+
+    // Follow the hand or pointer and release to snap.
+    if t.held_piece < NO_PIECE {
+        if pm {
+            if ptr_ok && ptr_down {
+                t.update_held(dt, ptr_p, true)
+            } else {
+                t.release_held(mut w, ptr_p, ptr_ok)
+            }
+        } else {
+            let hi = if t.held_hand < 2 { t.held_hand.to_u64() } else { 0u64 }
+            let hs = t.tracker.hands[hi]
+            let let_go = hs.select.up || hs.grab.up
+            let held = !let_go && hand_ok[hi] && (hs.select.held || hs.grab.held)
+            if held {
+                t.update_held(dt, hand_pos[hi], false)
+            } else {
+                t.release_held(mut w, hand_pos[hi], hand_ok[hi])
+            }
+        }
+    }
+
+    // Hover square and optional quiet hover tick.
+    if t.held_piece >= NO_PIECE {
+        if look_ok {
+            t.hover_sq = square_at(look_pos.x, look_pos.z)
+        } else {
+            t.hover_sq = NO_SQ
+        }
+        if t.hover_sq != t.hover_sound_sq {
+            t.hover_sound_sq = t.hover_sq
+            if t.hover_sq < 64 && !t.game_over {
+                w.sound(bxr.abi.SND_HOVER, sq_pos(t.hover_sq), 0.06, 1.0 + 0.02 * (t.hover_sq % 8).to_f32(), 2.0)
+            }
+        }
+    }
+}
+
+// ── Rendering ─────────────────────────────────────────────────────────────────────────────────
+
+fn Tabletop.draw_pieces(mut t: Tabletop, mut w: bxr.World) {
+    let time = t.time
+    for i in 0..PIECES {
+        let idx = i.to_u32()
+        let held = t.held_piece != NO_PIECE && t.held_piece.to_u32() == idx
+        let on_board = t.piece_on_board[i]
+        let captured = t.piece_captured[i]
+        if !held && !on_board && !captured { continue }
+        let e = t.piece_ent[i]
+        let side = t.piece_side[i]
+        let base = side_color(side)
+        if held {
+            let s = 1.08 + 0.05 * t.held_lift + 0.012 * std.f32.sin(time * 9.0)
+            place(
+                mut w, e, t.held_pos, quat_y(time * 1.8 + i.to_f32()),
+                math.Vec3.splat(s), tint(mix3(base, WHITE, 0.18 + 0.08 * t.held_lift), 1.0),
+            )
+        } else if on_board {
+            let sq = t.piece_sq[i].to_u32()
+            let p = sq_pos(sq)
+            let bob = 0.0015 * std.f32.sin(time * 2.4 + i.to_f32() * 0.9)
+            let sc = t.piece_scale(i, false) * (1.0 + 0.012 * std.f32.sin(time * 1.8 + i.to_f32()))
+            place(
+                mut w, e, math.Vec3.new(p.x, BOARD_Y + 0.003 + bob, p.z), math.Quat.IDENTITY,
+                math.Vec3.splat(sc), tint(base, 0.92 + 0.06 * std.f32.sin(time * 2.1 + i.to_f32())),
+            )
+        } else if captured {
+            let slot = t.piece_tray_slot[i]
+            let p = tray_pos(side, slot)
+            let sc = TRAY_PIECE_SCALE * (if t.mode == MODE_CHECKERS && t.piece_promoted[i] { 1.12 } else { 1.0 })
+            place(
+                mut w, e, p, quat_y(i.to_f32() * 0.35), math.Vec3.splat(sc),
+                tint(base, 0.66),
+            )
+        }
+    }
+}
+
+fn Tabletop.draw_rings(mut t: Tabletop, mut w: bxr.World) {
+    let time = t.time
+    let holding = t.held_piece < NO_PIECE
+    let hover_on = t.hover_sq < 64 && !holding
+    if hover_on != t.hover_shown {
+        t.hover_shown = hover_on
+        w.set_shown(t.hover_ent, hover_on)
+    }
+    if hover_on {
+        let p = sq_pos(t.hover_sq)
+        let sc = 0.0375 * (1.0 + 0.06 * std.f32.sin(time * 6.0))
+        let col = mix3(CYAN, WHITE, 0.34 + 0.10 * std.f32.sin(time * 4.0))
+        place(
+            mut w, t.hover_ent, math.Vec3.new(p.x, BOARD_Y + 0.005, p.z),
+            quat_y(time * 0.7), math.Vec3.splat(sc), tint(col, 0.82),
+        )
+    }
+    let target_on = holding && t.target_sq < 64
+    if target_on != t.target_shown {
+        t.target_shown = target_on
+        w.set_shown(t.target_ent, target_on)
+    }
+    if target_on {
+        let p = sq_pos(t.target_sq)
+        let occupied = t.board[t.target_sq.to_u64()] != 0
+        let sc = 0.039 * (1.0 + 0.07 * std.f32.sin(time * 8.5))
+        let base = if occupied { GOLD } else { mix3(CYAN, WHITE, 0.55) }
+        place(
+            mut w, t.target_ent, math.Vec3.new(p.x, BOARD_Y + 0.007, p.z),
+            quat_y(-time * 1.4), math.Vec3.splat(sc), tint(base, 0.98),
+        )
+    }
+    let select_on = holding && t.held_from < 64
+    if select_on != t.select_shown {
+        t.select_shown = select_on
+        w.set_shown(t.select_ent, select_on)
+    }
+    if select_on {
+        let p = sq_pos(t.held_from)
+        let base = side_color(t.turn)
+        place(
+            mut w, t.select_ent, math.Vec3.new(p.x, BOARD_Y + 0.004, p.z),
+            quat_y(time * 0.5), math.Vec3.splat(0.036), tint(base, 0.46),
+        )
+    }
+}
+
+fn Tabletop.draw_board(mut t: Tabletop, mut w: bxr.World) {
+    let pulse = 0.86 + 0.12 * std.f32.sin(t.time * 2.2)
+    w.set_color(t.rim_ent, tint(mix3(CYAN, WHITE, 0.14), pulse))
+    w.set_color(t.tray_rim[0], tint(mix3(CYAN, WHITE, 0.10), 0.48 + 0.06 * std.f32.sin(t.time * 1.7)))
+    w.set_color(t.tray_rim[1], tint(mix3(CRIMSON, GOLD, 0.35), 0.48 + 0.06 * std.f32.sin(t.time * 1.9 + 1.2)))
+}
+
+/// Midnight preview dressing: only in VR or flat preview, never in passthrough AR where black is clear air.
+fn Tabletop.draw_dressing(mut t: Tabletop, mut w: bxr.World, f: bxr.input.Frame) {
+    let show = f.mode != bxr.abi.MODE_AR
+    if show != t.dress_shown {
+        t.dress_shown = show
+        w.set_shown(t.grid_ent, show)
+        w.set_shown(t.back_a, show)
+        w.set_shown(t.back_b, show)
+    }
+    if show != t.motes_shown {
+        t.motes_shown = show
+        for i in 0..8u64 { w.set_shown(t.motes[i], show) }
+    }
+    if !show { return }
+    let eye = f.head.pos
+    let t0 = t.time
+    place(
+        mut w, t.grid_ent, math.Vec3.new(eye.x, 0.0, eye.z), math.Quat.IDENTITY,
+        math.Vec3.new(64.0, 1.0, 64.0), bxr.rgba(0.32, 0.40, 0.90, 1.0),
+    )
+    let a_k = 0.08 + 0.03 * std.f32.sin(t0 * 0.5)
+    let b_k = 0.075 + 0.03 * std.f32.sin(t0 * 0.43 + 1.4)
+    place(
+        mut w, t.back_a, math.Vec3.new(eye.x - 2.3, 1.5, eye.z - 11.0), math.Quat.IDENTITY,
+        math.Vec3.new(6.5, 6.5, 1.0), tint(CYAN_SIDE, a_k),
+    )
+    place(
+        mut w, t.back_b, math.Vec3.new(eye.x + 2.4, 1.8, eye.z - 11.5), math.Quat.IDENTITY,
+        math.Vec3.new(7.0, 7.0, 1.0), tint(CRIMSON_SIDE, b_k),
+    )
+    w.set_param(t.back_a, 0.1)
+    w.set_param(t.back_b, 0.1)
+    for i in 0..8u64 {
+        let k = i.to_f32()
+        let x = eye.x + ((i % 4).to_f32() - 1.5) * 0.95 + 0.18 * std.f32.sin(t0 * 0.35 + k)
+        let z = eye.z - 1.5 - (i / 4).to_f32() * 1.25 - 0.28 * std.f32.sin(t0 * 0.27 + k * 1.7)
+        let h = 0.72 + (i % 3).to_f32() * 0.52 + 0.10 * std.f32.sin(t0 * 0.7 + k)
+        let pos = math.Vec3.new(x, h, z)
+        let size = (0.16 + 0.06 * (i % 3).to_f32()) * (0.8 + 0.3 * std.f32.sin(t0 * 1.6 + k))
+        let col = if i % 2 == 0 { CYAN } else { CRIMSON }
+        let kk = clampf(0.20 + 0.10 * std.f32.sin(t0 * 1.3 + k), 0.0, 1.0)
+        place(mut w, t.motes[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, kk))
+        w.set_param(t.motes[i], 0.1)
+    }
+}
+
+/// Additive optics in AR: pure black environment. VR and flat previews get a midnight sky.
+fn Tabletop.draw_env(mut t: Tabletop, mut w: bxr.World, f: bxr.input.Frame) {
+    w.env.exposure = 1.0
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.lamp.reach = 0.0
+        return
+    }
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.new(0.30, 0.34, 0.62)
+    w.env.sky_top = math.Vec3.new(0.010, 0.012, 0.045)
+    w.env.sky_horizon = math.Vec3.new(0.085, 0.030, 0.120)
+    w.env.sky_ground = math.Vec3.new(0.008, 0.008, 0.024)
+    w.env.fog_start = 11.0
+    w.env.fog_end = 58.0
+    w.env.lamp.pos = math.Vec3.new(0.0, BOARD_Y + 0.35, BOARD_Z + 0.35)
+    w.env.lamp.reach = 3.5
+    w.env.lamp.color = mix3(CYAN, CRIMSON, 0.35).scale(0.55)
+}
+
+/// Advances and draws one frame. `tracker` follows hands every frame, even while paused.
+pub fn Tabletop.step(mut t: Tabletop, mut w: bxr.World, f: bxr.input.Frame) {
+    t.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    t.tracker.update(f)
+    if !f.menu_open && dt > 0.0 {
+        t.time += dt
+        t.tick(mut w, f, dt)
+    }
+    t.draw_board(mut w)
+    t.draw_pieces(mut w)
+    t.draw_rings(mut w)
+    t.draw_dressing(mut w, f)
+    t.draw_env(mut w, f)
+}
+
+/// Writes the live game state words; see `STATE_*`. Returns how many words were written (up to 24).
+pub fn Tabletop.fill_state(t: Tabletop, mut out: [u32]) -> u32 {
+    let lifted: u32 = if t.held_piece < NO_PIECE { 1 } else { 0 }
+    let ms = ((t.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let values: [u32; 24] = [
+        t.mode, t.turn.to_u32(), lifted, t.held_from, t.hover_sq, t.target_sq, t.selected_sq,
+        t.pieces_cyan, t.pieces_crimson, t.captured_cyan, t.captured_crimson, t.moves,
+        if t.check { 1 } else { 0 }, if t.checkmate { 1 } else { 0 }, if t.game_over { 1 } else { 0 },
+        ms, TARGET_HZ, (t.frames & 0xffff_ffff).to_u32(), t.pieces_cyan + t.pieces_crimson,
+        t.captured_cyan + t.captured_crimson, t.last_from, t.last_to, t.last_capture.to_u32(),
+        t.last_status,
+    ]
+    let n = std.num.min(out.len, 24)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}
+
+/// Builds the world, meshes, materials and all pre-allocated pools once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Tabletop) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let tile_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+    let etch_mesh = w.mesh(frame_mesh(0.86))
+    let rim_mesh = w.mesh(frame_mesh(0.91))
+    let ring_mesh = w.mesh(bxr.geo.ring(0.78, 1.0, 24))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+
+    let mesh_pawn = w.mesh(pawn_mesh())
+    let mesh_rook = w.mesh(rook_mesh())
+    let mesh_knight = w.mesh(knight_mesh())
+    let mesh_bishop = w.mesh(bishop_mesh())
+    let mesh_queen = w.mesh(queen_mesh())
+    let mesh_king = w.mesh(king_mesh())
+    let mesh_disc = w.mesh(disc_mesh())
+
+    let tile_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE,
+    })
+    let line_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE,
+    })
+    let piece_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.8, 1.25, 0.0, 0.0),
+    })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.56, emissive: math.Vec3.new(0.045, 0.055, 0.10),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let tile_ent: [bxr.Entity; 64] = [zero; 64]
+    let dark_col = bxr.rgba(0.034, 0.052, 0.100, 0.88)
+    let light_col = bxr.rgba(0.040, 0.255, 0.420, 0.88)
+    for i in 0..SQUARES {
+        let e = w.spawn_hidden(tile_mesh, tile_mat)
+        tile_ent[i] = e
+        let p = sq_pos(i.to_u32())
+        w.set_pos(e, math.Vec3.new(p.x, BOARD_Y, p.z))
+        w.set_scale(e, math.Vec3.new(SQ, 1.0, SQ))
+        w.set_color(e, if is_light_square(i) { light_col } else { dark_col })
+        w.set_shown(e, true)
+    }
+    let etch_ent: [bxr.Entity; 32] = [zero; 32]
+    let etch_col = tint(mix3(CYAN, WHITE, 0.22), 0.78)
+    let ek: u64 = 0
+    for i in 0..SQUARES {
+        if !is_light_square(i) { continue }
+        let e = w.spawn_hidden(etch_mesh, line_mat)
+        etch_ent[ek] = e
+        let p = sq_pos(i.to_u32())
+        w.set_pos(e, math.Vec3.new(p.x, BOARD_Y + 0.0012, p.z))
+        w.set_scale(e, math.Vec3.new(SQ, 1.0, SQ))
+        w.set_color(e, etch_col)
+        w.set_shown(e, true)
+        ek += 1
+    }
+
+    let rim_ent = w.spawn_hidden(rim_mesh, line_mat)
+    place(
+        mut w, rim_ent, math.Vec3.new(0.0, BOARD_Y + 0.002, BOARD_Z), math.Quat.IDENTITY,
+        math.Vec3.new(HALF_BOARD * 2.0 + 0.06, 1.0, HALF_BOARD * 2.0 + 0.06), tint(CYAN, 0.9),
+    )
+    w.set_shown(rim_ent, true)
+
+    let tray_base: [bxr.Entity; 2] = [zero; 2]
+    let tray_rim: [bxr.Entity; 2] = [zero; 2]
+    for h in 0..2u64 {
+        let side: u8 = if h == 0 { SIDE_CYAN } else { SIDE_CRIMSON }
+        let c = tray_center(side)
+        let base = w.spawn_hidden(tile_mesh, tile_mat)
+        tray_base[h] = base
+        place(
+            mut w, base, math.Vec3.new(c.x, BOARD_Y - 0.006, c.z), math.Quat.IDENTITY,
+            math.Vec3.new(TRAY_W, 1.0, TRAY_D),
+            if side == SIDE_CYAN { bxr.rgba(0.028, 0.14, 0.24, 0.82) } else { bxr.rgba(0.24, 0.045, 0.08, 0.82) },
+        )
+        w.set_shown(base, true)
+        let rim = w.spawn_hidden(rim_mesh, line_mat)
+        tray_rim[h] = rim
+        place(
+            mut w, rim, math.Vec3.new(c.x, BOARD_Y + 0.001, c.z), math.Quat.IDENTITY,
+            math.Vec3.new(TRAY_W + 0.03, 1.0, TRAY_D + 0.03), tint(side_color(side), 0.5),
+        )
+        w.set_shown(rim, true)
+    }
+
+    let hover_ent = w.spawn_hidden(ring_mesh, line_mat)
+    let target_ent = w.spawn_hidden(ring_mesh, line_mat)
+    let select_ent = w.spawn_hidden(ring_mesh, line_mat)
+
+    let piece_ent: [bxr.Entity; 32] = [zero; 32]
+    for i in 0..PIECES {
+        piece_ent[i] = w.spawn_hidden(mesh_pawn, piece_mat)
+    }
+    // Create every (piece mesh, material) group up front so warm play never grows the group table.
+    for i in 0..PIECES {
+        let e = piece_ent[i]
+        w.set_mesh(e, mesh_pawn)
+        w.set_mesh(e, mesh_rook)
+        w.set_mesh(e, mesh_knight)
+        w.set_mesh(e, mesh_bishop)
+        w.set_mesh(e, mesh_queen)
+        w.set_mesh(e, mesh_king)
+        w.set_mesh(e, mesh_disc)
+        w.set_shown(e, false)
+    }
+
+    let grid_ent = w.spawn_hidden(tile_mesh, grid_mat)
+    let back_a = w.spawn_hidden(halo_mesh, halo_mat)
+    let back_b = w.spawn_hidden(halo_mesh, halo_mat)
+    let motes: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..8u64 { motes[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let tabletop = Tabletop {
+        tracker: bxr.input.Tracker.new()
+        board: [0u8; 64]
+        piece_ent
+        piece_kind: [KIND_NONE; 32]
+        piece_side: [SIDE_CYAN; 32]
+        piece_sq: [NO_SQ.to_u8(); 32]
+        piece_on_board: [false; 32]
+        piece_captured: [false; 32]
+        piece_promoted: [false; 32]
+        piece_tray_slot: [NO_TRAY; 32]
+        tile_ent, etch_ent, rim_ent, tray_base, tray_rim
+        hover_ent, target_ent, select_ent
+        hover_shown: false, target_shown: false, select_shown: false
+        grid_ent, back_a, back_b, motes, dress_shown: false, motes_shown: false
+        mesh_pawn, mesh_rook, mesh_knight, mesh_bishop, mesh_queen, mesh_king, mesh_disc
+        mode: MODE_CHESS
+        turn: SIDE_CYAN
+        held_piece: NO_PIECE
+        held_from: NO_SQ
+        held_hand: 3
+        held_pos: math.Vec3.new(0.0, BOARD_Y + 0.06, BOARD_Z)
+        held_lift: 0.0
+        desktop_prev: false
+        hover_sq: NO_SQ, target_sq: NO_SQ, selected_sq: NO_SQ
+        last_from: NO_SQ, last_to: NO_SQ, last_capture: 0, last_status: 0
+        pieces_cyan: 0, pieces_crimson: 0, captured_cyan: 0, captured_crimson: 0
+        moves: 0, check: false, checkmate: false, game_over: false
+        time: 0.0, frames: 0, hover_sound_sq: NO_SQ
+    }
+    tabletop.reset(mut w)
+    (w, tabletop)
+}

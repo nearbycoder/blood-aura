@@ -8,8 +8,8 @@ Orchestrated by **Gemini Neon**, built in **10 Waves × 20 parallel OpenCode Go 
 | **Wave 4** | 021–040 | Next-Gen Cinema, Watch Party Sync, 3D LUTs & Spatial Audio Expansion | Done ✓ (20/20) |
 | **Wave 5** | 041–060 | Ultimate 120Hz Gaming, Cloud Play, Retro CRT & 6DoF Head-Track Sim Suite | Done ✓ (20/20) |
 | **Wave 6** | 061–080 | On-Device Whisper STT, Wake-Word, NeuTTS Pro & Agentic OpenAI Workflows | Done ✓ (20/20) |
-| **Wave 7** | 081–100 | 6 New Playable Blood 0.0.22 XR Worlds & Engine Optimizers | In Progress |
-| **Wave 8** | 101–120 | Pro Productivity, Multi-Monitor Remote Desktop, GitHub & Spatial DevTools | Queued |
+| **Wave 7** | 081–100 | 6 New Playable Blood 0.0.22 XR Worlds & Engine Optimizers | Done ✓ (20/20) |
+| **Wave 8** | 101–120 | Pro Productivity, Multi-Monitor Remote Desktop, GitHub & Spatial DevTools | In Progress |
 | **Wave 9** | 121–140 | Travel/Airplane Stabilization, Smart Home 6DoF, Multi-Device & Biometrics | Queued |
 | **Wave 10** | 141–160 | Live Playable WebXR Arcade, PWA Offline & Ultimate GitHub Pages Showcase | Queued |
 | **Wave 11** | 161–180 | Stress Testing, Fuzzing, R8/ProGuard, Security & Performance Benchmarks | Queued |

@@ -1,0 +1,793 @@
+/// Aura Beat Grid — a spatial step-sequencer and holographic hand-drum instrument for XREAL Aura.
+///
+/// A curved 8-step x 4-track holographic grid floats 1 m ahead of the player: Kick crimson, Snare
+/// cyan, Hi-Hat gold and Synth Lead violet. A playhead sweeps across the eight eighth-note steps
+/// (one 4/4 bar), active steps bloom, and four spectrum pillars above the grid bounce whenever
+/// their track fires. Bare hands poke pads to toggle steps; a desktop pointer can click them too.
+/// Everything is spawned hidden once in `setup`, so warm frames never allocate or grow memory.
+namespace aura_beats
+
+pub const TARGET_HZ: u32 = 120
+pub const DEFAULT_BPM: u32 = 124
+pub const MIN_BPM: u32 = 60
+pub const MAX_BPM: u32 = 180
+pub const TRACKS: u64 = 4
+pub const STEPS: u64 = 8
+pub const PADS: u64 = 32
+pub const MOTES: u64 = 12
+
+/// Indices written by `beats_state`.
+pub const STATE_PLAYING: u64 = 0
+pub const STATE_BPM: u64 = 1
+pub const STATE_STEP: u64 = 2
+pub const STATE_MASK_KICK: u64 = 3
+pub const STATE_MASK_SNARE: u64 = 4
+pub const STATE_MASK_HAT: u64 = 5
+pub const STATE_MASK_LEAD: u64 = 6
+pub const STATE_TRIGGERS: u64 = 7
+pub const STATE_WORDS: u64 = 8
+
+/// Default groove: four-on-the-floor kick, backbeat snare, offbeat hats and a rising lead motif.
+pub const DEF_KICK: u32 = 0x55
+pub const DEF_SNARE: u32 = 0x44
+pub const DEF_HAT: u32 = 0xaa
+pub const DEF_LEAD: u32 = 0xa9
+
+/// Metres ahead of the eye where the grid floats.
+const GRID_D: f32 = 1.02
+/// Vertical offset of the grid centre from the eye.
+const GRID_Y: f32 = -0.05
+const PAD_DX: f32 = 0.175
+const PAD_DY: f32 = 0.14
+const PAD_W: f32 = 0.15
+const PAD_H: f32 = 0.11
+/// How far the outer columns curve toward the player.
+const CURVE: f32 = 0.16
+const HALF_W: f32 = 3.5 * PAD_DX
+/// Pillars float this far above grid centre.
+const EQ_Y: f32 = 0.30
+const TOUCH_MARGIN: f32 = 0.03
+const TOUCH_DEPTH: f32 = 0.13
+const HAND_DEBOUNCE: f32 = 0.18
+const PTR_DEBOUNCE: f32 = 0.25
+const NO_PAD: u32 = 0xffff_ffff
+const DEG: f32 = 0.017453292519943295
+
+/// Linear light of the four track families.
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const GOLD: math.Vec3 = math.Vec3.new(1.0, 0.584, 0.031)
+const VIOLET: math.Vec3 = math.Vec3.new(0.392, 0.0908, 0.929)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const AMBER: math.Vec3 = math.Vec3.new(1.0, 0.4564, 0.0887)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+/// A-minor pentatonic ratios for the synth lead across the eight steps.
+const LEAD_PITCH: [f32; 8] = [1.0f32, 1.189, 1.335, 1.498, 1.682, 2.0, 1.682, 1.498]
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn fabs(a: f32) -> f32 { if a < 0.0 { -a } else { a } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+/// Faces a ring or disc mesh (local +Y/facing plane) back toward the eye at this head yaw.
+@inline(always)
+fn face_rot(yaw: f32) -> math.Quat { quat_y(yaw).mul(math.Quat.from_rotation_x(std.f32.HALF_PI)) }
+
+@inline(always)
+fn track_color(track: u64) -> math.Vec3 {
+    if track == 0 { CRIMSON } else if track == 1 { CYAN } else if track == 2 { GOLD } else { VIOLET }
+}
+
+/// The band the player faces, flattened to yaw so the instrument stays upright.
+@derive(Copy)
+struct Corridor {
+    eye: math.Vec3
+    fwd: math.Vec3
+    right: math.Vec3
+    yaw: f32
+}
+
+fn corridor_of(eye: math.Vec3, yaw: f32) -> Corridor {
+    let (s, c) = std.f32.sin_cos(yaw)
+    Corridor { eye, fwd: math.Vec3.new(-s, 0.0, -c), right: math.Vec3.new(c, 0.0, -s), yaw }
+}
+
+@inline(always)
+fn cpoint(c: Corridor, x: f32, y: f32, d: f32) -> math.Vec3 {
+    c.eye.add(c.right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(c.fwd.scale(d))
+}
+
+fn head_yaw(f: bxr.input.Frame, previous: f32) -> f32 {
+    let dir = f.head.rot.mul_vec3(math.Vec3.NEG_Z)
+    let flat = dir.x * dir.x + dir.z * dir.z
+    if flat < 0.01 { previous } else { std.f32.atan2(-dir.x, -dir.z) }
+}
+
+/// Local X of a column on the curved grid.
+@inline(always)
+fn col_x(step: u64) -> f32 { (step.to_f32() - 3.5) * PAD_DX }
+
+/// Local Y of a track row (Kick top, Synth Lead bottom).
+@inline(always)
+fn row_y(track: u64) -> f32 { GRID_Y + (1.5 - track.to_f32()) * PAD_DY }
+
+/// Curved forward depth of a column: outer columns sit nearer the player.
+@inline(always)
+fn curve_depth(x: f32) -> f32 {
+    let u = x / HALF_W
+    GRID_D - CURVE * u * u
+}
+
+/// Yaw tilt of a column so its normal points toward the eye along the curve.
+@inline(always)
+fn curve_tilt(x: f32) -> f32 {
+    -std.f32.atan2(2.0 * CURVE * x / (HALF_W * HALF_W), 1.0)
+}
+
+fn pad_pos(c: Corridor, track: u64, step: u64) -> math.Vec3 {
+    let x = col_x(step)
+    cpoint(c, x, row_y(track), curve_depth(x))
+}
+
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+/// Where the desktop cursor or touch ray meets the grid plane.
+fn cursor_point(f: bxr.input.Frame, corr: Corridor) -> math.Vec3 {
+    let dir = f.through(f.desktop.cursor)
+    let denom = dir.dot(corr.fwd)
+    if denom < 0.05 { return cpoint(corr, 0.0, 0.0, GRID_D) }
+    let t = GRID_D / denom
+    if t < 0.05 || t > 6.0 { return cpoint(corr, 0.0, 0.0, GRID_D) }
+    f.head.pos.add(dir.scale(t))
+}
+
+/// Converts a world point to corridor-local (x, y offset from eye, forward depth).
+fn local_point(p: math.Vec3, corr: Corridor) -> math.Vec3 {
+    let rel = p.sub(corr.eye)
+    math.Vec3.new(rel.dot(corr.right), rel.y, rel.dot(corr.fwd))
+}
+
+/// The pad under a hand or pointer point, or `NO_PAD`.
+fn pad_at_point(p: math.Vec3, corr: Corridor) -> u32 {
+    let local = local_point(p, corr)
+    let hw = PAD_W * 0.5 + TOUCH_MARGIN
+    let hh = PAD_H * 0.5 + TOUCH_MARGIN
+    for t in 0..TRACKS {
+        let py = row_y(t)
+        if fabs(local.y - py) > hh { continue }
+        let ty = local.z
+        for s in 0..STEPS {
+            let px = col_x(s)
+            if fabs(local.x - px) > hw { continue }
+            let pd = curve_depth(px)
+            if fabs(ty - pd) <= TOUCH_DEPTH {
+                return (t * STEPS + s).to_u32()
+            }
+        }
+    }
+    NO_PAD
+}
+
+/// Curved backing panel mesh: x spans the grid, z lifts edges toward the eye.
+fn panel_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let segs: u64 = 16
+    let half_w = HALF_W + 0.10
+    let half_h = 2.0 * PAD_DY + PAD_H * 0.5 + 0.10
+    for i in 0..=segs {
+        let x = -half_w + (i.to_f32() / segs.to_f32()) * 2.0 * half_w
+        let u = x / HALF_W
+        let z = CURVE * u * u
+        let slope = 2.0 * CURVE * x / (HALF_W * HALF_W)
+        let n = math.Vec3.new(-slope, 0.0, 1.0).normalize_or_zero()
+        let _ = m.vertex(math.Vec3.new(x, -half_h, z), n, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(x, half_h, z), n, 0.0, 1.0)
+    }
+    for i in 0..segs.to_u32() {
+        let a = i * 2
+        let b = a + 1
+        let c = a + 2
+        let d = a + 3
+        m.triangle(a, b, d)
+        m.triangle(a, d, c)
+    }
+    m
+}
+
+/// The whole instrument and its pre-allocated pools.
+pub struct Beat {
+    tracker: bxr.input.Tracker
+
+    pad_body: [bxr.Entity; 32]
+    pad_glow: [bxr.Entity; 32]
+    playhead: bxr.Entity
+    playhead_glow: bxr.Entity
+    eq_bar: [bxr.Entity; 4]
+    eq_glow: [bxr.Entity; 4]
+    panel: bxr.Entity
+
+    hand_ring: [bxr.Entity; 2]
+    hand_halo: [bxr.Entity; 2]
+    hand_pulse: [f32; 2]
+    hand_shown: [bool; 2]
+    cursor_ring: bxr.Entity
+    cursor_halo: bxr.Entity
+    cursor_pulse: f32
+    cursor_shown: bool
+
+    grid: bxr.Entity
+    horizon_a: bxr.Entity
+    horizon_b: bxr.Entity
+    back_a: bxr.Entity
+    back_b: bxr.Entity
+    motes: [bxr.Entity; 12]
+    dress_shown: bool
+    motes_shown: bool
+
+    masks: [u32; 4]
+    pad_flash: [f32; 32]
+    track_trig: [f32; 4]
+    bpm: u32
+    playing: bool
+    step: u32
+    phase: f32
+    time: f32
+    frames: u64
+    yaw: f32
+    hand_pad: [u32; 2]
+    hand_last: [u32; 2]
+    hand_cool: [f32; 2]
+    ptr_down: bool
+    ptr_cool: f32
+    toggle_count: u32
+    trigger_count: u32
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+fn trigger_sound(mut w: bxr.World, track: u64, pos: math.Vec3, step: u64) {
+    if track == 0 {
+        w.sound(bxr.abi.SND_IMPACT, pos, 0.34, 0.55, 4.0)
+    } else if track == 1 {
+        w.sound(bxr.abi.SND_SLICE, pos, 0.28, 0.92, 4.0)
+    } else if track == 2 {
+        w.sound(bxr.abi.SND_CLICK, pos, 0.18, 1.90, 4.0)
+    } else {
+        let pitch = LEAD_PITCH[step % STEPS]
+        w.sound(bxr.abi.SND_CHIME, pos, 0.24, pitch, 4.0)
+    }
+}
+
+/// Builds the world and every pool member once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Beat) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let body_mesh = w.mesh(bxr.geo.rounded_box(math.Vec3.ONE, 0.16, 1))
+    let glow_mesh = w.mesh(bxr.geo.soft_disc(0.0, 12))
+    let ring_mesh = w.mesh(bxr.geo.torus(1.0, 0.055, 24, 5))
+    let panel_geo = w.mesh(panel_mesh())
+    let grid_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+
+    let body_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.9, 1.5, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.62, emissive: math.Vec3.new(0.045, 0.035, 0.10),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let pad_body: [bxr.Entity; 32] = [zero; 32]
+    let pad_glow: [bxr.Entity; 32] = [zero; 32]
+    for i in 0..PADS {
+        pad_body[i] = w.spawn_hidden(body_mesh, body_mat)
+        pad_glow[i] = w.spawn_hidden(glow_mesh, halo_mat)
+        w.set_shown(pad_body[i], true)
+        w.set_shown(pad_glow[i], true)
+    }
+    let playhead = w.spawn_hidden(body_mesh, body_mat)
+    let playhead_glow = w.spawn_hidden(glow_mesh, halo_mat)
+    w.set_shown(playhead, true)
+    w.set_shown(playhead_glow, true)
+
+    let eq_bar: [bxr.Entity; 4] = [zero; 4]
+    let eq_glow: [bxr.Entity; 4] = [zero; 4]
+    for i in 0..4u64 {
+        eq_bar[i] = w.spawn_hidden(body_mesh, body_mat)
+        eq_glow[i] = w.spawn_hidden(glow_mesh, halo_mat)
+        w.set_shown(eq_bar[i], true)
+        w.set_shown(eq_glow[i], true)
+    }
+    let panel = w.spawn_hidden(panel_geo, ring_mat)
+    w.set_shown(panel, true)
+
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_ring[i] = w.spawn_hidden(ring_mesh, ring_mat)
+        hand_halo[i] = w.spawn_hidden(glow_mesh, halo_mat)
+    }
+    let cursor_ring = w.spawn_hidden(ring_mesh, ring_mat)
+    let cursor_halo = w.spawn_hidden(glow_mesh, halo_mat)
+    let grid = w.spawn_hidden(grid_mesh, grid_mat)
+    let horizon_a = w.spawn_hidden(ring_mesh, ring_mat)
+    let horizon_b = w.spawn_hidden(ring_mesh, ring_mat)
+    let back_a = w.spawn_hidden(glow_mesh, halo_mat)
+    let back_b = w.spawn_hidden(glow_mesh, halo_mat)
+    let motes: [bxr.Entity; 12] = [zero; 12]
+    for i in 0..MOTES { motes[i] = w.spawn_hidden(glow_mesh, halo_mat) }
+
+    let beat = Beat {
+        tracker: bxr.input.Tracker.new()
+        pad_body, pad_glow, playhead, playhead_glow, eq_bar, eq_glow, panel
+        hand_ring, hand_halo, hand_pulse: [0.0f32; 2], hand_shown: [false; 2]
+        cursor_ring, cursor_halo, cursor_pulse: 0.0, cursor_shown: false
+        grid, horizon_a, horizon_b, back_a, back_b, motes, dress_shown: false, motes_shown: false
+        masks: [DEF_KICK, DEF_SNARE, DEF_HAT, DEF_LEAD]
+        pad_flash: [0.0f32; 32], track_trig: [0.0f32; 4]
+        bpm: DEFAULT_BPM, playing: true, step: 0, phase: 0.0, time: 0.0, frames: 0, yaw: 0.0
+        hand_pad: [NO_PAD; 2], hand_last: [NO_PAD; 2], hand_cool: [0.0f32; 2]
+        ptr_down: false, ptr_cool: 0.0, toggle_count: 0, trigger_count: 0
+    }
+    beat.prime_visuals()
+    (w, beat)
+}
+
+/// Lights the current column at boot without firing audible notes.
+fn Beat.prime_visuals(mut p: Beat) {
+    for t in 0..TRACKS {
+        if ((p.masks[t] >> p.step) & 1) != 0 {
+            p.track_trig[t] = 0.85
+            let idx = t * STEPS + p.step.to_u64()
+            p.pad_flash[idx] = 0.85
+        }
+    }
+}
+
+/// Toggles one pad. Returns true if the step is now on. Out-of-range indices are ignored.
+pub fn Beat.toggle(mut p: Beat, track: u32, step: u32) -> bool {
+    if track >= 4 || step >= 8 { return false }
+    let ti = track.to_u64()
+    let si = step.to_u64()
+    let bit = 1u32 << step
+    let was_on = (p.masks[ti] & bit) != 0
+    p.masks[ti] = p.masks[ti] ^ bit
+    p.pad_flash[ti * STEPS + si] = 1.0
+    p.track_trig[ti] = 1.0
+    p.toggle_count += 1
+    !was_on
+}
+
+/// Sets the tempo, clamped to 60..180 BPM, keeping the current phase fraction continuous.
+pub fn Beat.set_bpm(mut p: Beat, bpm: u32) {
+    let clamped = if bpm < MIN_BPM { MIN_BPM } else if bpm > MAX_BPM { MAX_BPM } else { bpm }
+    if clamped == p.bpm { return }
+    let old_len = 30.0 / p.bpm.to_f32()
+    let new_len = 30.0 / clamped.to_f32()
+    let frac = clampf(p.phase / old_len, 0.0, 1.0)
+    p.bpm = clamped
+    p.phase = frac * new_len
+}
+
+/// Starts or stops the sequencer clock. Pattern editing stays live while stopped.
+pub fn Beat.set_playing(mut p: Beat, playing: bool) { p.playing = playing }
+
+fn Beat.toggle_with_fx(
+    mut p: Beat, mut w: bxr.World, track: u64, step: u64, corr: Corridor, source: u32,
+) {
+    let on = p.toggle(track.to_u32(), step.to_u32())
+    let pos = pad_pos(corr, track, step)
+    trigger_sound(mut w, track, pos, step)
+    if !on {
+        // A soft low click marks a step switched off so the player hears the edit too.
+        w.sound(bxr.abi.SND_CLICK, pos, 0.08, 0.7, 3.0)
+    }
+    if source < 2 { w.haptic(source, 0.24, 10.0) }
+}
+
+fn Beat.fire_step(mut p: Beat, mut w: bxr.World, corr: Corridor) {
+    p.trigger_count += 1
+    let s = p.step.to_u64()
+    for t in 0..TRACKS {
+        if ((p.masks[t] >> p.step) & 1) != 0 {
+            p.track_trig[t] = 1.0
+            p.pad_flash[t * STEPS + s] = fmax(p.pad_flash[t * STEPS + s], 0.9)
+            trigger_sound(mut w, t, pad_pos(corr, t, s), s)
+        }
+    }
+}
+
+/// Interaction and decay tick, run every active frame whether or not the transport is rolling.
+fn Beat.tick(mut p: Beat, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor, dt: f32) {
+    for i in 0..PADS { p.pad_flash[i] = fmax(0.0, p.pad_flash[i] - dt * 3.0) }
+    for t in 0..TRACKS { p.track_trig[t] = fmax(0.0, p.track_trig[t] - dt * 4.0) }
+    for i in 0..2u64 {
+        p.hand_pulse[i] = fmax(0.0, p.hand_pulse[i] - dt * 4.2)
+        p.hand_cool[i] = fmax(0.0, p.hand_cool[i] - dt)
+    }
+    p.cursor_pulse = fmax(0.0, p.cursor_pulse - dt * 4.6)
+    p.ptr_cool = fmax(0.0, p.ptr_cool - dt)
+
+    let pointer_mode = is_pointer_mode(f)
+    for i in 0..2u64 {
+        if pointer_mode {
+            p.hand_pad[i] = NO_PAD
+            continue
+        }
+        let hs = p.tracker.hands[i]
+        let ok = hs.live && (hs.source == .Hand || hs.source == .Controller)
+        if !ok {
+            p.hand_pad[i] = NO_PAD
+            continue
+        }
+        let hit = pad_at_point(hs.pinch_point, corr)
+        if hit != NO_PAD {
+            // Entering a different pad fires at once; bouncing back onto the same pad waits out the debounce.
+            if hit != p.hand_pad[i] && (hit != p.hand_last[i] || p.hand_cool[i] <= 0.0) {
+                p.toggle_with_fx(mut w, hit.to_u64() / STEPS, hit.to_u64() % STEPS, corr, i.to_u32())
+                p.hand_last[i] = hit
+                p.hand_cool[i] = HAND_DEBOUNCE
+                p.hand_pulse[i] = 1.0
+            }
+            p.hand_pad[i] = hit
+        } else {
+            p.hand_pad[i] = NO_PAD
+        }
+    }
+
+    let tap = (f.desktop.buttons & 1) != 0
+        || p.tracker.hands[0].select.held || p.tracker.hands[1].select.held
+    if pointer_mode {
+        let cursor = cursor_point(f, corr)
+        let hit = pad_at_point(cursor, corr)
+        if tap && !p.ptr_down && hit != NO_PAD {
+            p.toggle_with_fx(mut w, hit.to_u64() / STEPS, hit.to_u64() % STEPS, corr, 2)
+            p.ptr_cool = PTR_DEBOUNCE
+            p.cursor_pulse = 1.0
+        }
+    }
+    p.ptr_down = tap
+
+    if p.playing {
+        let step_len = 30.0 / p.bpm.to_f32()
+        p.phase += dt
+        let guard: u32 = 0
+        while p.phase >= step_len && guard < 8 {
+            p.phase -= step_len
+            p.step = (p.step + 1) % 8
+            p.fire_step(mut w, corr)
+            guard += 1
+        }
+        if p.phase >= step_len { p.phase = 0.0 }
+    }
+}
+
+/// Draws the curved pad grid, active-step bloom and sweeping playhead.
+fn Beat.draw_grid(mut p: Beat, mut w: bxr.World, corr: Corridor) {
+    let t_now = p.time
+    let n = quat_y(corr.yaw)
+
+    // Curved backing panel.
+    place(mut w, p.panel, cpoint(corr, 0.0, GRID_Y, GRID_D), n, math.Vec3.ONE,
+        tint(mix3(CYAN, VIOLET, 0.55), 0.115 + 0.025 * std.f32.sin(t_now * 0.9)))
+    w.set_param(p.panel, 0.2)
+
+    for t in 0..TRACKS {
+        let base = track_color(t)
+        let py = row_y(t)
+        for s in 0..STEPS {
+            let idx = t * STEPS + s
+            let x = col_x(s)
+            let depth = curve_depth(x)
+            let bob = 0.0035 * std.f32.sin(t_now * 1.4 + s.to_f32() * 0.7 + t.to_f32() * 0.9)
+            let pos = cpoint(corr, x, py + bob, depth)
+            let rot = quat_y(corr.yaw + curve_tilt(x))
+            let on = ((p.masks[t] >> s.to_u32()) & 1) != 0
+            let active = s == p.step.to_u64()
+            let flash = p.pad_flash[idx]
+            let breathe = 0.5 + 0.5 * std.f32.sin(t_now * 2.1 + idx.to_f32() * 0.61)
+            let step_pulse = if active { 0.62 + 0.38 * std.f32.sin(t_now * 11.0) } else { 0.0 }
+
+            let grow = 1.0 + 0.10 * flash + (if active { 0.055 } else { 0.0 })
+            let body_col = if on {
+                mix3(base, WHITE, clampf(0.16 + 0.36 * flash + 0.12 * step_pulse, 0.0, 0.8))
+            } else {
+                mix3(base, WHITE, 0.05 + 0.04 * step_pulse)
+            }
+            let body_k = if on {
+                clampf(0.58 + 0.14 * breathe + 0.22 * step_pulse + 0.30 * flash, 0.0, 1.0)
+            } else {
+                clampf(0.12 + 0.04 * breathe + 0.10 * step_pulse, 0.0, 1.0)
+            }
+            place(mut w, p.pad_body[idx], pos, rot,
+                math.Vec3.new(PAD_W * grow, PAD_H * grow, 0.022), tint(body_col, body_k))
+            w.set_param(p.pad_body[idx], 0.65 + 0.85 * flash + 0.35 * step_pulse)
+
+            let glow_r = if on {
+                PAD_W * (0.84 + 0.24 * flash) + 0.025 * step_pulse
+            } else {
+                PAD_W * 0.58 + 0.045 * step_pulse
+            }
+            let glow_k = if on {
+                clampf(0.19 + 0.30 * flash + 0.20 * step_pulse + 0.05 * breathe, 0.0, 1.0)
+            } else {
+                clampf(0.025 + 0.055 * step_pulse, 0.0, 1.0)
+            }
+            let gcol = if on { mix3(base, WHITE, 0.10 + 0.20 * flash) } else { base }
+            place(mut w, p.pad_glow[idx], pos, face_rot(corr.yaw),
+                math.Vec3.new(glow_r, glow_r, 1.0), tint(gcol, glow_k))
+            w.set_param(p.pad_glow[idx], 0.25 + 0.35 * flash)
+        }
+    }
+
+    // Sweeping playhead column slides smoothly across the curved grid during each step.
+    let step_len = 30.0 / p.bpm.to_f32()
+    let frac = clampf(p.phase / step_len, 0.0, 1.0)
+    let x0 = col_x(p.step.to_u64())
+    let x1 = x0 + PAD_DX
+    let hx = x0 + (x1 - x0) * frac
+    let hd = curve_depth(hx) + 0.028
+    let hpos = cpoint(corr, hx, GRID_Y, hd)
+    let hrot = quat_y(corr.yaw + curve_tilt(hx))
+    let hh = 4.0 * PAD_DY + 0.075
+    let pulse = 0.86 + 0.14 * std.f32.sin(t_now * 13.0)
+    let hcol = mix3(CYAN, WHITE, 0.55)
+    place(mut w, p.playhead, hpos, hrot, math.Vec3.new(0.022, hh, 0.018), tint(hcol, 0.78 * pulse))
+    w.set_param(p.playhead, 1.2)
+    place(mut w, p.playhead_glow, hpos, face_rot(corr.yaw),
+        math.Vec3.new(0.13, hh * 0.62, 1.0), tint(mix3(CYAN, VIOLET, 0.35), 0.26 * pulse))
+    w.set_param(p.playhead_glow, 0.35)
+}
+
+/// Four floating spectrum pillars above the grid that bounce when their track triggers.
+fn Beat.draw_eq(mut p: Beat, mut w: bxr.World, corr: Corridor) {
+    let t_now = p.time
+    let n = quat_y(corr.yaw)
+    for t in 0..TRACKS {
+        let base = track_color(t)
+        let trig = p.track_trig[t]
+        let wobble = 0.85 + 0.15 * std.f32.sin(t_now * 19.0 + t.to_f32() * 1.7)
+        let height = 0.055 + 0.27 * trig * wobble + 0.012 * std.f32.sin(t_now * 2.4 + t.to_f32())
+        let x = (t.to_f32() - 1.5) * 0.22
+        let depth = curve_depth(x) - 0.03
+        let y = GRID_Y + EQ_Y + height * 0.5
+        let pos = cpoint(corr, x, y, depth)
+        let col = mix3(base, WHITE, clampf(0.10 + 0.45 * trig, 0.0, 0.8))
+        let k = clampf(0.26 + 0.64 * trig + 0.06 * wobble, 0.0, 1.0)
+        place(mut w, p.eq_bar[t], pos, quat_y(corr.yaw + curve_tilt(x) * 0.5),
+            math.Vec3.new(0.082, height, 0.03), tint(col, k))
+        w.set_param(p.eq_bar[t], 0.7 + 1.1 * trig)
+
+        let glow_y = y + height * 0.08
+        let gp = cpoint(corr, x, glow_y, depth + 0.01)
+        let gr = 0.10 + 0.06 * trig
+        let gk = clampf(0.08 + 0.36 * trig, 0.0, 1.0)
+        place(mut w, p.eq_glow[t], gp, face_rot(corr.yaw),
+            math.Vec3.new(gr, height * 0.85 + 0.05, 1.0), tint(base, gk))
+        w.set_param(p.eq_glow[t], 0.3)
+    }
+}
+
+fn Beat.draw_hands(
+    mut p: Beat, mut w: bxr.World, corr: Corridor,
+    hand_ok: [bool; 2], hand_pos: [math.Vec3; 2],
+    cursor: math.Vec3, tap: bool, pointer_mode: bool,
+) {
+    let t_now = p.time
+    let front = face_rot(corr.yaw)
+    for i in 0..2u64 {
+        let show = !pointer_mode
+        if show != p.hand_shown[i] {
+            p.hand_shown[i] = show
+            w.set_shown(p.hand_ring[i], show)
+            w.set_shown(p.hand_halo[i], show)
+        }
+        if !show { continue }
+        let base = if p.hand_pad[i] != NO_PAD {
+            track_color(p.hand_pad[i].to_u64() / STEPS)
+        } else {
+            mix3(CYAN, VIOLET, 0.45)
+        }
+        let live = hand_ok[i]
+        let pulse = p.hand_pulse[i]
+        let raw = hand_pos[i]
+        let pos = math.Vec3.new(raw.x, raw.y + 0.005 * std.f32.sin(t_now * 3.2 + i.to_f32() * 1.7), raw.z)
+        let rr = 0.048 + 0.007 * std.f32.sin(t_now * 5.0 + i.to_f32() * 2.0)
+            + 0.042 * pulse + (if live { 0.010 } else { 0.0 })
+        let kk = clampf((if live { 0.78 } else { 0.24 }) + 0.22 * pulse
+            + 0.05 * std.f32.sin(t_now * 4.1 + i.to_f32()), 0.0, 1.0)
+        let twist = if i == 0 { 1.3 } else { -1.3 }
+        place(mut w, p.hand_ring[i], pos, front.mul(math.Quat.from_rotation_z(t_now * twist)),
+            math.Vec3.splat(rr), tint(mix3(base, WHITE, 0.12 + 0.38 * pulse), kk))
+        let hr = 0.13 + 0.04 * (if live { 1.0 } else { 0.0 }) + 0.10 * pulse
+        place(mut w, p.hand_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0),
+            tint(base, clampf((if live { 0.30 } else { 0.10 }) + 0.28 * pulse, 0.0, 1.0)))
+        w.set_param(p.hand_halo[i], 0.2 + 0.3 * pulse)
+    }
+
+    if pointer_mode != p.cursor_shown {
+        p.cursor_shown = pointer_mode
+        w.set_shown(p.cursor_ring, pointer_mode)
+        w.set_shown(p.cursor_halo, pointer_mode)
+    }
+    if pointer_mode {
+        let pulse = p.cursor_pulse
+        let hit = pad_at_point(cursor, corr)
+        let base = if hit != NO_PAD {
+            track_color(hit.to_u64() / STEPS)
+        } else {
+            mix3(CYAN, WHITE, 0.35)
+        }
+        let cr = 0.07 + 0.010 * std.f32.sin(t_now * 7.0) + 0.045 * pulse + (if tap { 0.010 } else { 0.0 })
+        let ck = clampf(0.72 + 0.25 * pulse + (if tap { 0.15 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.cursor_ring, cursor, front.mul(math.Quat.from_rotation_z(t_now * 1.8 + 0.6)),
+            math.Vec3.splat(cr), tint(mix3(base, WHITE, 0.25 + 0.35 * pulse), ck))
+        let hr = 0.15 + 0.08 * pulse + (if tap { 0.03 } else { 0.0 })
+        let hk = clampf(0.24 + 0.30 * pulse + (if tap { 0.14 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.cursor_halo, cursor, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(base, hk))
+        w.set_param(p.cursor_halo, 0.25 + 0.3 * pulse)
+    }
+}
+
+/// Midnight preview dressing: only in VR or flat preview, never in passthrough AR.
+fn Beat.draw_dressing(mut p: Beat, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    let show = f.mode != bxr.abi.MODE_AR
+    if show != p.dress_shown {
+        p.dress_shown = show
+        w.set_shown(p.grid, show)
+        w.set_shown(p.horizon_a, show)
+        w.set_shown(p.horizon_b, show)
+        w.set_shown(p.back_a, show)
+        w.set_shown(p.back_b, show)
+    }
+    if show != p.motes_shown {
+        p.motes_shown = show
+        for i in 0..MOTES { w.set_shown(p.motes[i], show) }
+    }
+    if !show { return }
+    let eye = corr.eye
+    let t_now = p.time
+    let ground = math.Vec3.new(eye.x, 0.0, eye.z)
+    place(mut w, p.grid, ground, math.Quat.IDENTITY, math.Vec3.new(64.0, 1.0, 64.0),
+        bxr.rgba(0.36, 0.34, 0.92, 1.0))
+    let hpulse = 0.5 + 0.5 * std.f32.sin(t_now * 0.7)
+    place(mut w, p.horizon_a, math.Vec3.new(eye.x, 0.035, eye.z), quat_y(t_now * 0.025),
+        math.Vec3.splat(21.0), tint(mix3(CYAN, VIOLET, 0.5), 0.22 + 0.07 * hpulse))
+    place(mut w, p.horizon_b, math.Vec3.new(eye.x, 0.09, eye.z), quat_y(-t_now * 0.018),
+        math.Vec3.splat(33.0), tint(VIOLET, 0.12 + 0.05 * (1.0 - hpulse)))
+    let bg_a = cpoint(corr, -2.3, 1.1, 11.5)
+    let bg_b = cpoint(corr, 2.4, 1.5, 12.0)
+    place(mut w, p.back_a, bg_a, math.Quat.IDENTITY, math.Vec3.new(6.5, 6.5, 1.0),
+        tint(CRIMSON, 0.085 + 0.03 * std.f32.sin(t_now * 0.5)))
+    place(mut w, p.back_b, bg_b, math.Quat.IDENTITY, math.Vec3.new(7.0, 7.0, 1.0),
+        tint(CYAN, 0.075 + 0.03 * std.f32.sin(t_now * 0.43 + 1.4)))
+    w.set_param(p.back_a, 0.1)
+    w.set_param(p.back_b, 0.1)
+    for i in 0..MOTES {
+        let k = i.to_f32()
+        let ang = t_now * (0.05 + 0.014 * (i % 4).to_f32()) + k * 2.399
+        let (s, c) = std.f32.sin_cos(ang)
+        let rad = 2.3 + (i % 5).to_f32() * 0.62
+        let h = 0.55 + (i % 7).to_f32() * 0.33 + 0.10 * std.f32.sin(t_now * 0.6 + k)
+        let pos = math.Vec3.new(eye.x + rad * s, h, eye.z + rad * c)
+        let size = (0.055 + 0.024 * (i % 4).to_f32()) * (0.8 + 0.3 * std.f32.sin(t_now * 1.7 + k))
+        let col = if i % 4 == 0 { CRIMSON } else if i % 4 == 1 { CYAN } else if i % 4 == 2 { GOLD } else { VIOLET }
+        let kk = clampf(0.22 + 0.12 * std.f32.sin(t_now * 1.3 + k), 0.0, 1.0)
+        place(mut w, p.motes[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, kk))
+        w.set_param(p.motes[i], 0.1)
+    }
+}
+
+/// Additive optics in AR: pure black environment. VR and flat previews get a glowing midnight sky.
+fn Beat.draw_env(mut p: Beat, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    w.env.exposure = 1.0
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.lamp.reach = 0.0
+        return
+    }
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.new(0.30, 0.30, 0.62)
+    w.env.sky_top = math.Vec3.new(0.012, 0.010, 0.050)
+    w.env.sky_horizon = math.Vec3.new(0.105, 0.040, 0.155)
+    w.env.sky_ground = math.Vec3.new(0.008, 0.008, 0.024)
+    w.env.fog_start = 11.0
+    w.env.fog_end = 58.0
+    w.env.lamp.pos = cpoint(corr, 0.0, 0.0, 1.2)
+    w.env.lamp.reach = 7.0
+    w.env.lamp.color = mix3(CYAN, VIOLET, 0.5).scale(0.55)
+}
+
+/// Advances and draws one frame.
+pub fn Beat.step(mut p: Beat, mut w: bxr.World, f: bxr.input.Frame) {
+    p.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    p.tracker.update(f)
+    p.yaw = head_yaw(f, p.yaw)
+    let corr = corridor_of(f.head.pos, p.yaw)
+    if !f.menu_open && dt > 0.0 {
+        p.time += dt
+        p.tick(mut w, f, corr, dt)
+    }
+
+    let pointer_mode = is_pointer_mode(f)
+    let hand_ok: [bool; 2] = [false; 2]
+    let hand_pos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    for i in 0..2u64 {
+        let hs = p.tracker.hands[i]
+        let ok = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hand_ok[i] = ok
+        if ok {
+            hand_pos[i] = hs.pinch_point
+        } else {
+            let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+            hand_pos[i] = cpoint(corr, side * 0.36, -0.34, 0.62)
+        }
+    }
+    let cursor = cursor_point(f, corr)
+    let tap = (f.desktop.buttons & 1) != 0
+        || p.tracker.hands[0].select.held || p.tracker.hands[1].select.held
+    p.draw_grid(mut w, corr)
+    p.draw_eq(mut w, corr)
+    p.draw_hands(mut w, corr, hand_ok, hand_pos, cursor, tap, pointer_mode)
+    p.draw_dressing(mut w, f, corr)
+    p.draw_env(mut w, f, corr)
+}
+
+/// Writes the live instrument state into `out`; see `STATE_*`. Returns words written (up to 8).
+pub fn Beat.fill_state(p: Beat, mut out: [u32]) -> u32 {
+    let trig: u32 = 0
+    if p.playing {
+        for t in 0..TRACKS {
+            if ((p.masks[t] >> p.step) & 1) != 0 { trig |= 1u32 << t.to_u32() }
+        }
+    }
+    let values: [u32; 8] = [
+        if p.playing { 1 } else { 0 },
+        p.bpm,
+        p.step,
+        p.masks[0] & 0xff,
+        p.masks[1] & 0xff,
+        p.masks[2] & 0xff,
+        p.masks[3] & 0xff,
+        trig,
+    ]
+    let n = std.num.min(out.len, 8)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

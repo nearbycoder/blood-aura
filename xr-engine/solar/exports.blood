@@ -1,0 +1,104 @@
+/// The wasm boundary for Aura Solar System Orrery (bxr.abi version 1), matching the Blood Aura
+/// stage exports plus `solar_state`, `solar_set_speed` and `solar_select`.
+namespace aura_solar
+
+struct State {
+    world: bxr.World
+    solar: Solar
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+/// Boots the orrery: 120 Hz, VR + AR + bare hands, every pool entity pre-allocated hidden.
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 1024
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 64
+    cfg[bxr.abi.CFG_MAX_EVENTS] = 128
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_AR | bxr.abi.WANT_HANDS
+    cfg[bxr.abi.CFG_TARGET_HZ] = TARGET_HZ
+    let (world, solar) = setup()
+    std.hot.box_new<State>(State { world, solar })
+}
+
+/// One host frame: decode input, step the orrery, write instances, draws, events and environment.
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    s.solar.step(mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = 0
+    out[bxr.abi.OUT_HOLDS] = 0
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+/// Writes the live orrery state words; see `STATE_*` in `solar.blood`. Returns the count written.
+@export("solar_state")
+pub fn solar_state(h: u64, mut out: [u32]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.solar.fill_state(mut out)
+    close(move lease, move s)
+    n
+}
+
+/// Sets the time-warp speed directly, in thousandths of real time (0..5000 => 0.0x..5.0x).
+@export("solar_set_speed")
+pub fn solar_set_speed(h: u64, speed_milli: u32) {
+    let (lease, s) = open(h)
+    s.solar.set_speed(speed_milli)
+    close(move lease, move s)
+}
+
+/// Selects a planet by index (0 Mercury .. 7 Neptune); an index at or above 8 clears the selection.
+@export("solar_select")
+pub fn solar_select(h: u64, planet_idx: u32) {
+    let (lease, s) = open(h)
+    s.solar.select_external(planet_idx)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }

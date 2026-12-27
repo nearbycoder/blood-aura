@@ -1,0 +1,98 @@
+namespace aura_zen
+
+struct Rig {
+    world: bxr.World
+    zen: Zen
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, zen) = setup()
+    Rig {
+        world, zen
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 512, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 64, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 90.0
+    f.mode = bxr.abi.MODE_AR
+    f.blend = bxr.abi.BLEND_ADDITIVE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.zen.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while auto pulses and koi attraction run" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..40u64 { step(mut r, f) }
+    r.zen.ripple_at(mut r.world, 0.33, GARDEN_Z + POND_Z)
+    for _ in 0..12u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for i in 0..360u64 {
+        if i % 45 == 0 { r.zen.ripple_at(mut r.world, 0.10, GARDEN_Z + 0.05) }
+        step(mut r, f)
+    }
+    assert std.perf.heap_allocs() == before
+    let out: [u32; 16] = [0; 16]
+    let n = r.zen.fill_state(mut out)
+    assert n == 16
+    assert out[STATE_TARGET_HZ] == 90
+    assert out[STATE_FRAMES] == 412
+    assert out[STATE_RIPPLES] > 0
+    assert out[STATE_RIPPLES] <= 16
+    assert out[STATE_RIPPLES_SPAWNED] > 15
+    assert out[STATE_KOI] == 6
+    assert out[STATE_FIREFLIES] == 32
+    assert out[STATE_EMBERS] == 24
+    assert out[STATE_BLOSSOMS] == 16
+    assert r.world.count() == 174
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 100
+    assert r.zen.time > 4.5
+}
+
+test "reset clears ripples, timers and attraction while keeping the frame count" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..20u64 { step(mut r, f) }
+    r.zen.ripple_at(mut r.world, 0.30, GARDEN_Z + 0.02)
+    for _ in 0..4u64 { step(mut r, f) }
+    let out: [u32; 16] = [0; 16]
+    assert r.zen.fill_state(mut out) == 16
+    assert out[STATE_RIPPLES] > 0
+    assert out[STATE_KOI_ATTRACTED] == 6
+    assert out[STATE_FRAMES] == 24
+    r.zen.reset(mut r.world)
+    assert r.zen.fill_state(mut out) == 16
+    assert out[STATE_TIME_MS] == 0
+    assert out[STATE_FRAMES] == 24
+    assert out[STATE_RIPPLES] == 0
+    assert out[STATE_RIPPLES_SPAWNED] == 0
+    assert out[STATE_PINCHES] == 0
+    assert out[STATE_KOI_ATTRACTED] == 0
+    assert out[STATE_ATTRACT_MS] == 0
+    for _ in 0..20u64 { step(mut r, f) }
+    assert r.zen.fill_state(mut out) == 16
+    assert out[STATE_FRAMES] == 44
+    assert out[STATE_TIME_MS] > 200
+    assert out[STATE_RIPPLES_SPAWNED] >= 1
+}

@@ -1,0 +1,105 @@
+/// The wasm boundary for Aura Zen Garden (bxr.abi version 1): the standard Blood Aura stage exports
+/// plus `zen_state`, `zen_ripple` and `zen_reset`.
+namespace aura_zen
+
+struct State {
+    world: bxr.World
+    zen: Zen
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+/// Starts the garden: 90 Hz, VR + AR + bare hands, all pools pre-allocated.
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 512
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 64
+    cfg[bxr.abi.CFG_MAX_EVENTS] = 64
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_AR | bxr.abi.WANT_HANDS
+    cfg[bxr.abi.CFG_TARGET_HZ] = TARGET_HZ
+    let (world, zen) = setup()
+    std.hot.box_new<State>(State { world, zen })
+}
+
+/// One host frame: decode input, step the garden, write instances, draws, events and environment.
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    s.zen.step(mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = 0
+    out[bxr.abi.OUT_HOLDS] = 0
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+/// Writes the live garden state words; see `STATE_*` in `zen.blood`. Returns the count written.
+@export("zen_state")
+pub fn zen_state(h: u64, mut out: [u32]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.zen.fill_state(mut out)
+    close(move lease, move s)
+    n
+}
+
+/// Sends a cyan ripple and koi attraction to a world-space x/z point, clamped onto the tray.
+@export("zen_ripple")
+pub fn zen_ripple(h: u64, x: f32, z: f32) {
+    let (lease, s) = open(h)
+    s.zen.ripple_at(mut s.world, x, z)
+    close(move lease, move s)
+}
+
+/// Clears the ripple pool, attraction, timers and pulse counters and counts the reset.
+@export("zen_reset")
+pub fn zen_reset(h: u64) {
+    let (lease, s) = open(h)
+    s.zen.reset(mut s.world)
+    s.zen.resets += 1
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }

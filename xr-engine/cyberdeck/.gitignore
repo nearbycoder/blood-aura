@@ -1,0 +1,2 @@
+# Refreshed from vendor/blood-xr by tools/build-cyberdeck.mjs so this package builds as its own workspace.
+/engine/

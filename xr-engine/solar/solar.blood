@@ -1,0 +1,762 @@
+/// Aura Solar System Orrery — a tabletop Solar System built for additive-light optics on XREAL Aura.
+///
+/// Everything is spawned hidden once in `setup`: the Sun and its corona, eight glowing planets with
+/// their halos, Earth's Moon, Saturn's two segmented luminous rings, eight thin orbital markers,
+/// 24 ambient starfield motes, hand markers and a prism targeting reticle. Warm frames only borrow
+/// the world, advance Keplerian orbital phases and write transforms and tints.
+namespace aura_solar
+
+pub const TARGET_HZ: u32 = 120
+pub const PLANETS: u64 = 8
+pub const SATURN_SEGMENTS: u64 = 24
+pub const ORBIT_RINGS: u64 = 8
+pub const STARS: u64 = 24
+pub const TOTAL_ENTITIES: u32 = 84
+
+/// Sentinel for `STATE_SELECTED` when no planet is selected.
+pub const NO_PLANET: u32 = 0xffff_ffff
+
+/// Indices written by `solar_state`.
+pub const STATE_SELECTED: u64 = 0
+pub const STATE_SPEED_MILLI: u64 = 1
+pub const STATE_SCALE_MILLI: u64 = 2
+pub const STATE_SIM_TIME_MS: u64 = 3
+pub const STATE_TIME_MS: u64 = 4
+pub const STATE_FRAMES: u64 = 5
+pub const STATE_TARGET_HZ: u64 = 6
+pub const STATE_PLANET_COUNT: u64 = 7
+pub const STATE_ORBIT_RINGS: u64 = 8
+pub const STATE_SATURN_SEGMENTS: u64 = 9
+pub const STATE_STARS: u64 = 10
+pub const STATE_ENTITIES: u64 = 11
+pub const STATE_PINCH_HANDS: u64 = 12
+pub const STATE_SELECT_COUNT: u64 = 13
+pub const STATE_EARTH_ANGLE_MILLI: u64 = 14
+pub const STATE_SELECT_FLASH_MILLI: u64 = 15
+pub const STATE_WORDS: u64 = 16
+
+/// The orrery hangs at tabletop height 1.6 m ahead of the seated player.
+const CENTER: math.Vec3 = math.Vec3.new(0.0, 1.25, -1.6)
+
+/// Sun radius at 1x scale and the two corona halo radii.
+const SUN_R: f32 = 0.085
+const CORONA_INNER: f32 = 0.21
+const CORONA_OUTER: f32 = 0.38
+
+/// Orbital radii in metres at 1x scale, from Mercury out to Neptune.
+const ORBIT_R0: f32 = 0.18
+const ORBIT_R1: f32 = 0.25
+const ORBIT_R2: f32 = 0.33
+const ORBIT_R3: f32 = 0.41
+const ORBIT_R4: f32 = 0.53
+const ORBIT_R5: f32 = 0.65
+const ORBIT_R6: f32 = 0.76
+const ORBIT_R7: f32 = 0.86
+
+/// Kepler's constant for the tabletop: omega = KEPLER_K / r^1.5, so every orbit obeys T^2 ~ r^3.
+const KEPLER_K: f32 = 0.060
+
+/// Planet radii at 1x scale.
+const RAD0: f32 = 0.016
+const RAD1: f32 = 0.022
+const RAD2: f32 = 0.024
+const RAD3: f32 = 0.019
+const RAD4: f32 = 0.046
+const RAD5: f32 = 0.038
+const RAD6: f32 = 0.028
+const RAD7: f32 = 0.028
+
+/// Earth's Moon orbit radius at 1x scale and its angular speed in rad/s.
+const MOON_ORBIT: f32 = 0.060
+const MOON_OMEGA: f32 = 3.4
+
+/// Two-hand pinch distance that maps to 1.0x scale; 0.20 m = 0.5x and 0.80 m = 2.0x.
+const SCALE_SPAN: f32 = 0.40
+const SCALE_MIN: f32 = 0.5
+const SCALE_MAX: f32 = 2.0
+/// Metres of lateral pinched-hand movement per 1.0x change in time-warp speed.
+const WARP_SPAN: f32 = 0.10
+const SPEED_MAX: f32 = 5.0
+const SPEED_MILLI_MAX: u32 = 5000
+
+const DEG: f32 = 0.017453292519943295
+
+/// Linear-light palette tuned for additive optics over passthrough.
+const SUN_GOLD: math.Vec3 = math.Vec3.new(1.0, 0.64, 0.18)
+const CORONA_AMBER: math.Vec3 = math.Vec3.new(1.0, 0.44, 0.09)
+const MERCURY: math.Vec3 = math.Vec3.new(0.86, 0.72, 0.58)
+const VENUS: math.Vec3 = math.Vec3.new(1.0, 0.84, 0.44)
+const EARTH: math.Vec3 = math.Vec3.new(0.12, 0.48, 1.0)
+const MOON: math.Vec3 = math.Vec3.new(0.78, 0.84, 0.96)
+const MARS: math.Vec3 = math.Vec3.new(1.0, 0.26, 0.10)
+const JUPITER: math.Vec3 = math.Vec3.new(1.0, 0.68, 0.42)
+const SATURN: math.Vec3 = math.Vec3.new(1.0, 0.86, 0.52)
+const URANUS: math.Vec3 = math.Vec3.new(0.30, 0.90, 0.96)
+const NEPTUNE: math.Vec3 = math.Vec3.new(0.24, 0.36, 1.0)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const PRISM_CYAN: math.Vec3 = math.Vec3.new(0.20, 0.86, 1.0)
+const PRISM_VIOLET: math.Vec3 = math.Vec3.new(0.78, 0.36, 1.0)
+const STAR_BLUE: math.Vec3 = math.Vec3.new(0.72, 0.84, 1.0)
+const STAR_WARM: math.Vec3 = math.Vec3.new(1.0, 0.86, 0.62)
+const STAR_LILAC: math.Vec3 = math.Vec3.new(0.80, 0.70, 1.0)
+
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+fn planet_color(i: u64) -> math.Vec3 {
+    if i == 0 { MERCURY }
+    else if i == 1 { VENUS }
+    else if i == 2 { EARTH }
+    else if i == 3 { MARS }
+    else if i == 4 { JUPITER }
+    else if i == 5 { SATURN }
+    else if i == 6 { URANUS }
+    else { NEPTUNE }
+}
+
+fn planet_phase(i: u64) -> f32 {
+    if i == 0 { 0.0 }
+    else if i == 1 { 1.25 }
+    else if i == 2 { 3.14159265 }
+    else if i == 3 { 4.40 }
+    else if i == 4 { 5.60 }
+    else if i == 5 { 0.70 }
+    else if i == 6 { 2.60 }
+    else { 3.90 }
+}
+
+@inline(always)
+fn orbit_pos(center: math.Vec3, radius: f32, angle: f32) -> math.Vec3 {
+    let (s, c) = std.f32.sin_cos(angle)
+    math.Vec3.new(center.x + c * radius, center.y, center.z + s * radius)
+}
+
+@inline(always)
+fn planet_world(p: Solar, i: u64) -> math.Vec3 {
+    let angle = p.phase[i] + p.orb_w[i] * p.sim_time
+    orbit_pos(CENTER, p.orb_r[i] * p.scale, angle)
+}
+
+/// Whether this input is a flat page, desktop pointer or phone touch rather than tracked XR hands.
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+fn billboard(pos: math.Vec3, eye: math.Vec3) -> math.Quat {
+    let dir = eye.sub(pos).normalize_or_zero()
+    if dir.length_sq() > 0.0 { math.Quat.from_rotation_arc(math.Vec3.Z, dir) } else { math.Quat.IDENTITY }
+}
+
+/// Four chevron ticks and a diamond outline in the XY plane, facing +Z, for the prism reticle and hands.
+fn reticle_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let outer: f32 = 1.0
+    let inner: f32 = 0.84
+    for k in 0..4u64 {
+        let (s, c) = std.f32.sin_cos(k.to_f32() * std.f32.HALF_PI)
+        let _ = m.vertex(math.Vec3.new(c * outer, s * outer, 0.0), math.Vec3.Z, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(c * inner, s * inner, 0.0), math.Vec3.Z, 1.0, 0.0)
+    }
+    for k in 0..4u32 {
+        let a = k * 2
+        let b = ((k + 1) % 4) * 2
+        m.triangle(a, a + 1, b + 1)
+        m.triangle(a, b + 1, b)
+    }
+    for k in 0..4u64 {
+        let (s, c) = std.f32.sin_cos(k.to_f32() * std.f32.HALF_PI)
+        let along = math.Vec3.new(c, s, 0.0)
+        let across = math.Vec3.new(-s, c, 0.0)
+        let base = along.scale(1.12)
+        let l = m.vertex(base.add(across.scale(0.09)), math.Vec3.Z, 0.5, 0.0)
+        let r = m.vertex(base.sub(across.scale(0.09)), math.Vec3.Z, 0.5, 0.0)
+        let t = m.vertex(along.scale(1.34), math.Vec3.Z, 0.0, 0.0)
+        m.triangle(l, r, t)
+    }
+    m
+}
+
+/// One annular sector of Saturn's ring, centered on +X in the XZ plane and facing +Y.
+fn ring_segment_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let span = std.f32.TAU / 12.0 * 0.80
+    let half = span * 0.5
+    let inner: f32 = 0.72
+    let outer: f32 = 1.0
+    let steps: u64 = 6
+    let first = m.vertex_count().to_u32()
+    for i in 0..=steps {
+        let a = -half + (i.to_f32() / steps.to_f32()) * 2.0 * half
+        let (s, c) = std.f32.sin_cos(a)
+        let _ = m.vertex(math.Vec3.new(c * inner, 0.0, s * inner), math.Vec3.Y, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(c * outer, 0.0, s * outer), math.Vec3.Y, 1.0, 0.0)
+    }
+    for i in 0..steps.to_u32() {
+        let a = first + i * 2
+        m.triangle(a, a + 1, a + 3)
+        m.triangle(a, a + 3, a + 2)
+    }
+    m
+}
+
+/// The whole orrery and its pre-allocated pools.
+pub struct Solar {
+    tracker: bxr.input.Tracker
+
+    sun_core: bxr.Entity
+    sun_corona: [bxr.Entity; 2]
+    planet_core: [bxr.Entity; 8]
+    planet_halo: [bxr.Entity; 8]
+    moon_core: bxr.Entity
+    moon_halo: bxr.Entity
+    saturn_ring: [bxr.Entity; 24]
+    orbit_ring: [bxr.Entity; 8]
+    stars: [bxr.Entity; 24]
+    hand_ring: [bxr.Entity; 2]
+    hand_halo: [bxr.Entity; 2]
+    reticle_outer: bxr.Entity
+    reticle_inner: bxr.Entity
+    reticle_glow: bxr.Entity
+
+    orb_r: [f32; 8]
+    orb_w: [f32; 8]
+    phase: [f32; 8]
+    radii: [f32; 8]
+
+    selected: u32
+    speed: f32
+    scale: f32
+    sim_time: f32
+    time: f32
+    frames: u64
+    select_count: u32
+    select_flash: f32
+    pinch_count: u32
+
+    warp_active: bool
+    warp_hand: u64
+    warp_anchor_x: f32
+    warp_speed0: f32
+    pinch_prev: [bool; 2]
+    tap_prev: bool
+
+    hand_shown: [bool; 2]
+    hand_pulse: [f32; 2]
+    reticle_shown: bool
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// Builds the world, meshes, materials and every pool entity once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Solar) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let sphere_mesh = w.mesh(bxr.geo.sphere(1.0, 16, 10))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 14))
+    let orbit_mesh = w.mesh(bxr.geo.ring(0.991, 1.0, 96))
+    let segment_mesh = w.mesh(ring_segment_mesh())
+    let reticle_mesh_id = w.mesh(reticle_mesh())
+
+    let core_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.2, 1.8, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.8))
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+
+    let sun_core = w.spawn_hidden(sphere_mesh, core_mat)
+    let sun_corona: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 { sun_corona[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let planet_core: [bxr.Entity; 8] = [zero; 8]
+    let planet_halo: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..PLANETS {
+        planet_core[i] = w.spawn_hidden(sphere_mesh, core_mat)
+        planet_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+    let moon_core = w.spawn_hidden(sphere_mesh, core_mat)
+    let moon_halo = w.spawn_hidden(halo_mesh, halo_mat)
+
+    let saturn_ring: [bxr.Entity; 24] = [zero; 24]
+    for i in 0..SATURN_SEGMENTS { saturn_ring[i] = w.spawn_hidden(segment_mesh, ring_mat) }
+    let orbit_ring: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..ORBIT_RINGS { orbit_ring[i] = w.spawn_hidden(orbit_mesh, ring_mat) }
+    let stars: [bxr.Entity; 24] = [zero; 24]
+    for i in 0..STARS { stars[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_ring[i] = w.spawn_hidden(reticle_mesh_id, ring_mat)
+        hand_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+    let reticle_outer = w.spawn_hidden(reticle_mesh_id, ring_mat)
+    let reticle_inner = w.spawn_hidden(reticle_mesh_id, ring_mat)
+    let reticle_glow = w.spawn_hidden(halo_mesh, halo_mat)
+
+    // The orrery itself always glows in additive space, including over AR passthrough.
+    w.set_shown(sun_core, true)
+    for i in 0..2u64 { w.set_shown(sun_corona[i], true) }
+    for i in 0..PLANETS {
+        w.set_shown(planet_core[i], true)
+        w.set_shown(planet_halo[i], true)
+    }
+    w.set_shown(moon_core, true)
+    w.set_shown(moon_halo, true)
+    for i in 0..SATURN_SEGMENTS { w.set_shown(saturn_ring[i], true) }
+    for i in 0..ORBIT_RINGS { w.set_shown(orbit_ring[i], true) }
+    for i in 0..STARS { w.set_shown(stars[i], true) }
+
+    let orb_r: [f32; 8] = [
+        ORBIT_R0, ORBIT_R1, ORBIT_R2, ORBIT_R3, ORBIT_R4, ORBIT_R5, ORBIT_R6, ORBIT_R7,
+    ]
+    let orb_w: [f32; 8] = [0.0f32; 8]
+    for i in 0..PLANETS {
+        let r = orb_r[i]
+        orb_w[i] = KEPLER_K / (r * std.f32.sqrt(r))
+    }
+    let phase: [f32; 8] = [
+        planet_phase(0), planet_phase(1), planet_phase(2), planet_phase(3),
+        planet_phase(4), planet_phase(5), planet_phase(6), planet_phase(7),
+    ]
+    let radii: [f32; 8] = [RAD0, RAD1, RAD2, RAD3, RAD4, RAD5, RAD6, RAD7]
+
+    let solar = Solar {
+        tracker: bxr.input.Tracker.new()
+        sun_core, sun_corona, planet_core, planet_halo, moon_core, moon_halo
+        saturn_ring, orbit_ring, stars, hand_ring, hand_halo
+        reticle_outer, reticle_inner, reticle_glow
+        orb_r, orb_w, phase, radii
+        selected: NO_PLANET, speed: 1.0, scale: 1.0, sim_time: 0.0, time: 0.0
+        frames: 0, select_count: 0, select_flash: 0.0, pinch_count: 0
+        warp_active: false, warp_hand: 0, warp_anchor_x: 0.0, warp_speed0: 1.0
+        pinch_prev: [false, false], tap_prev: false
+        hand_shown: [false, false], hand_pulse: [0.0; 2], reticle_shown: false
+    }
+    (w, solar)
+}
+
+/// The nearest planet within pinch reach of a world point, or `NO_PLANET`.
+fn nearest_planet(p: Solar, pos: math.Vec3) -> u32 {
+    let best: u32 = NO_PLANET
+    let best_d: f32 = 1.0e9
+    for i in 0..PLANETS {
+        let center = planet_world(p, i)
+        let d = pos.distance(center)
+        let reach = (0.065 + p.radii[i]) * p.scale
+        if d <= reach && d < best_d {
+            best_d = d
+            best = i.to_u32()
+        }
+    }
+    best
+}
+
+/// Planet under the desktop/pointer ray, or `NO_PLANET`.
+fn pointer_planet(p: Solar, f: bxr.input.Frame) -> u32 {
+    let ray = f.through(f.desktop.cursor)
+    let best: u32 = NO_PLANET
+    let best_t: f32 = 1.0e9
+    for i in 0..PLANETS {
+        let pos = planet_world(p, i)
+        let to = pos.sub(f.head.pos)
+        let t = to.dot(ray)
+        if t <= 0.05 || t >= best_t { continue }
+        let near = f.head.pos.add(ray.scale(t))
+        let reach = p.radii[i] * p.scale + 0.045
+        if near.distance(pos) <= reach {
+            best_t = t
+            best = i.to_u32()
+        }
+    }
+    best
+}
+
+/// Selects a planet from a pinch or pointer, with chime, hand pulse and haptic.
+fn Solar.choose(mut p: Solar, mut w: bxr.World, idx: u32, hand: u64) {
+    if idx >= PLANETS.to_u32() { return }
+    p.selected = idx
+    p.select_flash = 1.0
+    p.select_count += 1
+    let pos = planet_world(p, idx.to_u64())
+    let pitch = 0.92 + 0.055 * idx.to_f32()
+    w.sound(bxr.abi.SND_CHIME, pos, 0.28, pitch, 3.0)
+    if hand < 2 {
+        p.hand_pulse[hand] = 1.0
+        w.haptic(hand.to_u32(), 0.26, 11.0)
+    } else {
+        w.haptic(1, 0.12, 7.0)
+    }
+}
+
+/// Selects a planet by index; indices at or above 8 clear the selection.
+pub fn Solar.select_external(mut p: Solar, idx: u32) {
+    if idx < PLANETS.to_u32() {
+        p.selected = idx
+        p.select_flash = 1.0
+        p.select_count += 1
+    } else {
+        p.selected = NO_PLANET
+        p.select_flash = 0.0
+    }
+}
+
+/// Sets time-warp speed in thousandths (0..5000 => 0.0x..5.0x) and releases any active drag.
+pub fn Solar.set_speed(mut p: Solar, speed_milli: u32) {
+    let clamped = if speed_milli > SPEED_MILLI_MAX { SPEED_MILLI_MAX } else { speed_milli }
+    p.speed = clamped.to_f32() / 1000.0
+    p.warp_active = false
+}
+
+fn Solar.update_hands(mut p: Solar, mut w: bxr.World, f: bxr.input.Frame) {
+    let pointer_mode = is_pointer_mode(f)
+    if pointer_mode {
+        p.pinch_count = 0
+        p.warp_active = false
+        p.pinch_prev = [false, false]
+        let tap = (f.desktop.buttons & 1) != 0
+        if tap && !p.tap_prev {
+            let idx = pointer_planet(p, f)
+            if idx < PLANETS.to_u32() {
+                p.selected = idx
+                p.select_flash = 1.0
+                p.select_count += 1
+                let pos = planet_world(p, idx.to_u64())
+                w.sound(bxr.abi.SND_CHIME, pos, 0.26, 0.92 + 0.055 * idx.to_f32(), 3.0)
+                w.haptic(1, 0.12, 7.0)
+            }
+        }
+        p.tap_prev = tap
+        return
+    }
+    p.tap_prev = false
+
+    let live: [bool; 2] = [false, false]
+    let pinched: [bool; 2] = [false, false]
+    let pos: [math.Vec3; 2] = [CENTER; 2]
+    for i in 0..2u64 {
+        let hs = p.tracker.hands[i]
+        let ok = hs.live && (hs.source == .Hand || hs.source == .Controller)
+        live[i] = ok
+        if ok {
+            pos[i] = hs.pinch_point
+            pinched[i] = hs.select.held || hs.grab.held
+        }
+    }
+    let count: u32 = (if pinched[0] { 1 } else { 0 }) + (if pinched[1] { 1 } else { 0 })
+    p.pinch_count = count
+
+    if count == 2 {
+        // Two-hand pinch scales the whole orrery between 0.5x and 2.0x.
+        let span = pos[0].distance(pos[1])
+        p.scale = clampf(span / SCALE_SPAN, SCALE_MIN, SCALE_MAX)
+        p.warp_active = false
+    } else if count == 1 {
+        let h: u64 = if pinched[0] { 0 } else { 1 }
+        let at = pos[h]
+        let picked = nearest_planet(p, at)
+        if picked < PLANETS.to_u32() {
+            if p.selected != picked || !p.pinch_prev[h] {
+                p.choose(mut w, picked, h)
+            }
+            p.warp_active = false
+        } else {
+            if !p.pinch_prev[h] {
+                p.warp_active = true
+                p.warp_hand = h
+                p.warp_anchor_x = at.x
+                p.warp_speed0 = p.speed
+            }
+            if p.warp_active && p.warp_hand == h {
+                let dx = at.x - p.warp_anchor_x
+                p.speed = clampf(p.warp_speed0 + dx / WARP_SPAN, 0.0, SPEED_MAX)
+            }
+        }
+    } else {
+        p.warp_active = false
+    }
+    p.pinch_prev[0] = pinched[0]
+    p.pinch_prev[1] = pinched[1]
+}
+
+/// Advances and draws one frame. `tracker` follows the hands every frame, even while paused.
+pub fn Solar.step(mut p: Solar, mut w: bxr.World, f: bxr.input.Frame) {
+    p.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    p.tracker.update(f)
+    p.update_hands(mut w, f)
+
+    if !f.menu_open && dt > 0.0 {
+        p.time += dt
+        p.sim_time += dt * p.speed
+    }
+    p.select_flash = fmax(0.0, p.select_flash - dt * 2.6)
+    for i in 0..2u64 { p.hand_pulse[i] = fmax(0.0, p.hand_pulse[i] - dt * 4.0) }
+
+    p.draw_sun(mut w)
+    p.draw_orbits(mut w)
+    p.draw_planets(mut w)
+    p.draw_moon(mut w)
+    p.draw_stars(mut w)
+    p.draw_reticle(mut w, f)
+    p.draw_hands(mut w, f)
+    p.draw_env(mut w, f)
+}
+
+fn Solar.draw_sun(mut p: Solar, mut w: bxr.World) {
+    let t = p.time
+    let breathe = 1.0 + 0.028 * std.f32.sin(t * 2.2)
+    let r = SUN_R * p.scale * breathe
+    place(mut w, p.sun_core, CENTER, math.Quat.IDENTITY, math.Vec3.splat(r),
+        tint(mix3(SUN_GOLD, WHITE, 0.12), 0.96))
+    w.set_param(p.sun_core, 0.78 + 0.16 * std.f32.sin(t * 2.2))
+
+    let inner_r = CORONA_INNER * p.scale * (1.0 + 0.035 * std.f32.sin(t * 1.7))
+    place(mut w, p.sun_corona[0], CENTER, math.Quat.IDENTITY,
+        math.Vec3.new(inner_r, inner_r, 1.0),
+        tint(mix3(SUN_GOLD, WHITE, 0.35), 0.86))
+    w.set_param(p.sun_corona[0], 0.25)
+
+    let outer_r = CORONA_OUTER * p.scale * (1.0 + 0.024 * std.f32.sin(t * 1.3 + 0.8))
+    place(mut w, p.sun_corona[1], CENTER, math.Quat.IDENTITY,
+        math.Vec3.new(outer_r, outer_r, 1.0),
+        tint(CORONA_AMBER, 0.50))
+    w.set_param(p.sun_corona[1], 0.15)
+}
+
+fn Solar.draw_orbits(mut p: Solar, mut w: bxr.World) {
+    let t = p.time
+    for i in 0..ORBIT_RINGS {
+        let selected = p.selected == i.to_u32()
+        let base = planet_color(i)
+        let r = p.orb_r[i] * p.scale
+        let k = if selected {
+            clampf(0.52 + 0.22 * p.select_flash + 0.05 * std.f32.sin(t * 5.0 + i.to_f32()), 0.0, 1.0)
+        } else {
+            clampf(0.15 + 0.035 * std.f32.sin(t * 1.3 + i.to_f32() * 0.9), 0.0, 1.0)
+        }
+        let col = mix3(base, WHITE, if selected { 0.20 } else { 0.04 })
+        place(mut w, p.orbit_ring[i], CENTER, math.Quat.IDENTITY,
+            math.Vec3.new(r, 1.0, r), tint(col, k))
+    }
+}
+
+fn Solar.draw_planets(mut p: Solar, mut w: bxr.World) {
+    let t = p.time
+    let tilt = math.Quat.from_rotation_x(0.28).mul(math.Quat.from_rotation_z(0.12))
+    for i in 0..PLANETS {
+        let pos = planet_world(p, i)
+        let rad = p.radii[i] * p.scale
+        let selected = p.selected == i.to_u32()
+        let base = planet_color(i)
+        let pulse = if selected { 1.0 + 0.075 * std.f32.sin(t * 7.0) + 0.20 * p.select_flash } else { 1.0 }
+        let core_col = if selected { mix3(base, WHITE, 0.34 + 0.22 * p.select_flash) } else { base }
+        let core_k = clampf((if selected { 0.98 } else { 0.86 }) + 0.07 * std.f32.sin(t * 1.7 + i.to_f32() * 1.3), 0.0, 1.0)
+        place(mut w, p.planet_core[i], pos, math.Quat.IDENTITY,
+            math.Vec3.splat(rad * pulse), tint(core_col, core_k))
+        w.set_param(p.planet_core[i],
+            clampf(0.62 + 0.12 * std.f32.sin(t * 2.4 + i.to_f32() * 0.9) + (if selected { 0.20 } else { 0.0 }), 0.0, 1.0))
+
+        let halo_r = rad * (if selected { 5.4 } else { 3.7 }) * (1.0 + 0.05 * std.f32.sin(t * 2.0 + i.to_f32() * 1.1))
+        let halo_k = clampf((if selected { 0.42 } else { 0.21 }) + 0.05 * std.f32.sin(t * 1.8 + i.to_f32()) + (if selected { 0.16 * p.select_flash } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.planet_halo[i], pos, math.Quat.IDENTITY,
+            math.Vec3.new(halo_r, halo_r, 1.0), tint(base, halo_k))
+        w.set_param(p.planet_halo[i], 0.22)
+
+        if i == 5 {
+            for s in 0..SATURN_SEGMENTS {
+                let ring_id = s / 12
+                let idx = s % 12
+                let spin = t * (if ring_id == 0 { 0.10 } else { -0.06 })
+                let ang = idx.to_f32() * (std.f32.TAU / 12.0) + (if ring_id == 1 { std.f32.TAU / 24.0 } else { 0.0 }) + spin
+                let rot = tilt.mul(math.Quat.from_rotation_y(ang))
+                let rr = (if ring_id == 0 { 0.058 } else { 0.084 }) * p.scale
+                let ring_col = if ring_id == 0 { mix3(SATURN, WHITE, 0.18) } else { mix3(SATURN, MOON, 0.32) }
+                let rk = clampf((if selected { 0.80 } else { 0.46 }) + 0.09 * std.f32.sin(t * 1.8 + s.to_f32() * 1.1) + (if selected { 0.16 * p.select_flash } else { 0.0 }), 0.0, 1.0)
+                place(mut w, p.saturn_ring[s], pos, rot, math.Vec3.new(rr, 1.0, rr), tint(ring_col, rk))
+            }
+        }
+    }
+}
+
+fn Solar.draw_moon(mut p: Solar, mut w: bxr.World) {
+    let t = p.time
+    let earth = planet_world(p, 2)
+    let ang = 1.1 + MOON_OMEGA * p.sim_time
+    let (s, c) = std.f32.sin_cos(ang)
+    let orbit = MOON_ORBIT * p.scale
+    let pos = math.Vec3.new(earth.x + c * orbit, earth.y + 0.010 * p.scale * s, earth.z + s * orbit)
+    let rad: f32 = 0.009 * p.scale
+    let selected = p.selected == 2
+    place(mut w, p.moon_core, pos, math.Quat.IDENTITY, math.Vec3.splat(rad),
+        tint(MOON, clampf(0.88 + 0.06 * std.f32.sin(t * 3.1), 0.0, 1.0)))
+    w.set_param(p.moon_core, 0.60)
+    let halo_r = rad * (if selected { 4.8 } else { 3.4 })
+    place(mut w, p.moon_halo, pos, math.Quat.IDENTITY,
+        math.Vec3.new(halo_r, halo_r, 1.0), tint(MOON, 0.20))
+    w.set_param(p.moon_halo, 0.22)
+}
+
+fn Solar.draw_stars(mut p: Solar, mut w: bxr.World) {
+    let t = p.time
+    for i in 0..STARS {
+        let k = i.to_f32()
+        let ang = k * 2.399
+        let (s, c) = std.f32.sin_cos(ang)
+        let rad = 1.2 + (i % 6).to_f32() * 0.50
+        let pos = math.Vec3.new(
+            CENTER.x + rad * 1.35 * c,
+            CENTER.y + ((i % 7).to_f32() - 2.0) * 0.42,
+            CENTER.z - 0.9 - rad * (0.55 + 0.30 * s),
+        )
+        let twinkle = 0.72 + 0.28 * std.f32.sin(t * (0.7 + 0.11 * (i % 5).to_f32()) + k * 1.9)
+        let size = (0.040 + 0.030 * (i % 4).to_f32()) * twinkle
+        let col = if i % 3 == 0 { STAR_BLUE } else if i % 3 == 1 { STAR_WARM } else { STAR_LILAC }
+        let kk = clampf(0.26 + 0.28 * twinkle, 0.0, 1.0)
+        place(mut w, p.stars[i], pos, math.Quat.IDENTITY,
+            math.Vec3.new(size, size, 1.0), tint(col, kk))
+        w.set_param(p.stars[i], 0.12)
+    }
+}
+
+fn Solar.draw_reticle(mut p: Solar, mut w: bxr.World, f: bxr.input.Frame) {
+    let active = p.selected < PLANETS.to_u32()
+    if active != p.reticle_shown {
+        p.reticle_shown = active
+        w.set_shown(p.reticle_outer, active)
+        w.set_shown(p.reticle_inner, active)
+        w.set_shown(p.reticle_glow, active)
+    }
+    if !active { return }
+    let t = p.time
+    let idx = p.selected.to_u64()
+    let pos = planet_world(p, idx)
+    let rad = p.radii[idx] * p.scale
+    let r = rad * (3.1 + 0.9 * p.select_flash + 0.16 * std.f32.sin(t * 6.0))
+    let face = billboard(pos, f.head.pos)
+    let outer_rot = face.mul(math.Quat.from_rotation_z(t * 1.5))
+    let inner_rot = face.mul(math.Quat.from_rotation_z(-t * 2.3))
+    let outer_k = clampf(0.88 + 0.10 * std.f32.sin(t * 8.0) + 0.12 * p.select_flash, 0.0, 1.0)
+    let inner_k = clampf(0.80 + 0.14 * p.select_flash, 0.0, 1.0)
+    place(mut w, p.reticle_outer, pos, outer_rot, math.Vec3.splat(r),
+        tint(mix3(PRISM_CYAN, WHITE, 0.20), outer_k))
+    place(mut w, p.reticle_inner, pos, inner_rot, math.Vec3.splat(r * 0.58),
+        tint(mix3(PRISM_VIOLET, WHITE, 0.18), inner_k))
+    let glow_r = r * (2.4 + 0.8 * p.select_flash)
+    place(mut w, p.reticle_glow, pos, math.Quat.IDENTITY,
+        math.Vec3.new(glow_r, glow_r, 1.0),
+        tint(mix3(PRISM_CYAN, PRISM_VIOLET, 0.5), clampf(0.26 + 0.20 * p.select_flash, 0.0, 1.0)))
+    w.set_param(p.reticle_glow, 0.18)
+}
+
+fn Solar.draw_hands(mut p: Solar, mut w: bxr.World, f: bxr.input.Frame) {
+    let pointer_mode = is_pointer_mode(f)
+    let show = !pointer_mode
+    let t = p.time
+    for i in 0..2u64 {
+        if show != p.hand_shown[i] {
+            p.hand_shown[i] = show
+            w.set_shown(p.hand_ring[i], show)
+            w.set_shown(p.hand_halo[i], show)
+        }
+        if !show { continue }
+        let hs = p.tracker.hands[i]
+        let live = hs.live && (hs.source == .Hand || hs.source == .Controller)
+        let raw = if live {
+            hs.pinch_point
+        } else {
+            let side: f32 = if i == 0 { -0.34 } else { 0.34 }
+            math.Vec3.new(CENTER.x + side, CENTER.y + 0.10, CENTER.z + 0.28)
+        }
+        let pinch = live && (hs.select.held || hs.grab.held)
+        let pulse = p.hand_pulse[i]
+        let base = if i == 0 { PRISM_CYAN } else { PRISM_VIOLET }
+        let pos = math.Vec3.new(raw.x, raw.y + 0.004 * std.f32.sin(t * 3.0 + i.to_f32() * 1.7), raw.z)
+        let rr = 0.046 + 0.008 * std.f32.sin(t * 5.0 + i.to_f32() * 2.0)
+            + (if pinch { 0.020 } else { 0.0 }) + 0.030 * pulse + (if live { 0.010 } else { 0.0 })
+        let kk = clampf((if live { 0.58 } else { 0.18 }) + (if pinch { 0.22 } else { 0.0 })
+            + 0.20 * pulse + 0.05 * std.f32.sin(t * 4.1 + i.to_f32()), 0.0, 1.0)
+        let face = billboard(pos, f.head.pos)
+        let rot = face.mul(math.Quat.from_rotation_z(t * (if i == 0 { 1.1 } else { -1.1 })))
+        let col = mix3(base, WHITE, 0.10 + 0.30 * pulse + (if pinch { 0.18 } else { 0.0 }))
+        place(mut w, p.hand_ring[i], pos, rot, math.Vec3.splat(rr), tint(col, kk))
+        let hr = 0.15 + 0.06 * (if pinch { 1.0 } else { 0.0 }) + 0.10 * pulse + (if live { 0.03 } else { 0.0 })
+        let hk = clampf((if live { 0.26 } else { 0.09 }) + (if pinch { 0.14 } else { 0.0 }) + 0.26 * pulse, 0.0, 1.0)
+        place(mut w, p.hand_halo[i], pos, math.Quat.IDENTITY,
+            math.Vec3.new(hr, hr, 1.0), tint(base, hk))
+        w.set_param(p.hand_halo[i], 0.20)
+    }
+}
+
+/// Additive optics in AR keep the environment pure black; VR and flat previews get a deep-space sky.
+fn Solar.draw_env(mut p: Solar, mut w: bxr.World, f: bxr.input.Frame) {
+    w.env.exposure = 1.0
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.lamp.reach = 0.0
+        return
+    }
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.new(0.10, 0.09, 0.15)
+    w.env.sky_top = math.Vec3.new(0.003, 0.005, 0.016)
+    w.env.sky_horizon = math.Vec3.new(0.011, 0.008, 0.024)
+    w.env.sky_ground = math.Vec3.new(0.002, 0.002, 0.007)
+    w.env.fog_start = 0.0
+    w.env.fog_end = 0.0
+    w.env.lamp.reach = 0.0
+}
+
+fn angle_milli(phase: f32, omega: f32, sim_time: f32) -> u32 {
+    let a = phase + omega * sim_time
+    let turns = (a / std.f32.TAU).to_u64()
+    let rem = a - turns.to_f32() * std.f32.TAU
+    let f = clampf(rem / std.f32.TAU, 0.0, 0.999999)
+    (f * 360000.0).to_u32()
+}
+
+/// Writes the live orrery state into `out`; see `STATE_*`. Returns how many words were written.
+pub fn Solar.fill_state(p: Solar, mut out: [u32]) -> u32 {
+    let speed_ms = (p.speed * 1000.0 + 0.5).to_u32()
+    let scale_ms = (p.scale * 1000.0 + 0.5).to_u32()
+    let sim_ms = ((p.sim_time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let time_ms = ((p.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let flash_ms = (clampf(p.select_flash, 0.0, 1.0) * 1000.0 + 0.5).to_u32()
+    let earth_angle = angle_milli(p.phase[2], p.orb_w[2], p.sim_time)
+    let values: [u32; 16] = [
+        p.selected, speed_ms, scale_ms, sim_ms, time_ms,
+        (p.frames & 0xffff_ffff).to_u32(), TARGET_HZ, PLANETS.to_u32(),
+        ORBIT_RINGS.to_u32(), SATURN_SEGMENTS.to_u32(), STARS.to_u32(), TOTAL_ENTITIES,
+        p.pinch_count, p.select_count, earth_angle, flash_ms,
+    ]
+    let n = std.num.min(out.len, 16)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

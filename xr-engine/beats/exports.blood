@@ -1,0 +1,112 @@
+/// The wasm boundary for Aura Beat Grid (bxr.abi version 1), matching the Blood Aura stage exports
+/// plus `beats_state`, `beats_toggle`, `beats_set_bpm` and `beats_set_playing`.
+namespace aura_beats
+
+struct State {
+    world: bxr.World
+    beat: Beat
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+/// Boots the instrument: 120 Hz, VR + AR + bare hands, pools pre-allocated.
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 1024
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 64
+    cfg[bxr.abi.CFG_MAX_EVENTS] = 128
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_AR | bxr.abi.WANT_HANDS
+    cfg[bxr.abi.CFG_TARGET_HZ] = TARGET_HZ
+    let (world, beat) = setup()
+    std.hot.box_new<State>(State { world, beat })
+}
+
+/// One host frame: decode input, advance the sequencer, write instances, draws, events and environment.
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    s.beat.step(mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = 0
+    out[bxr.abi.OUT_HOLDS] = 0
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+/// Writes live state words; see `STATE_*` in `beats.blood`. Returns the count written (up to 8).
+@export("beats_state")
+pub fn beats_state(h: u64, mut out: [u32]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.beat.fill_state(mut out)
+    close(move lease, move s)
+    n
+}
+
+/// Toggles one pad (track 0..3, step 0..7). Out-of-range values are ignored.
+@export("beats_toggle")
+pub fn beats_toggle(h: u64, track: u32, step: u32) {
+    let (lease, s) = open(h)
+    let _ = s.beat.toggle(track, step)
+    close(move lease, move s)
+}
+
+/// Sets the tempo in BPM, clamped to 60..180.
+@export("beats_set_bpm")
+pub fn beats_set_bpm(h: u64, bpm: u32) {
+    let (lease, s) = open(h)
+    s.beat.set_bpm(bpm)
+    close(move lease, move s)
+}
+
+/// Starts (non-zero) or stops (zero) the sequencer clock.
+@export("beats_set_playing")
+pub fn beats_set_playing(h: u64, playing: u32) {
+    let (lease, s) = open(h)
+    s.beat.set_playing(playing != 0)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }

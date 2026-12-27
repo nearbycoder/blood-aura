@@ -1,0 +1,987 @@
+/// Aura Zen Garden — a 90 Hz spatial meditation garden for XREAL Aura in Blood 0.0.22.
+///
+/// A floating raked sand tray hangs a metre ahead of the eye: luminous concentric sand rings pulse
+/// gently, a bonsai glows with additive bark and floating cherry-blossom clusters, six koi swim
+/// circular and figure-eight paths in a small pond, and a warm stone lantern drops rising embers and
+/// drifting fireflies. Pinching near the sand or pond sends cyan ripples out and draws the koi toward
+/// the hand. Everything is allocated once in `setup`: the tray, tree, koi, rings, lantern and all
+/// particle pools live in pre-allocated entities, so warm frames only borrow the world and write
+/// transforms, tints and instance parameters.
+namespace aura_zen
+
+pub const TARGET_HZ: u32 = 90
+pub const KOI: u64 = 6
+pub const RIPPLES: u64 = 16
+pub const SAND_RINGS: u64 = 9
+pub const BLOSSOMS: u64 = 16
+pub const TRUNK_SEGMENTS: u64 = 9
+pub const FIREFLIES: u64 = 32
+pub const EMBERS: u64 = 24
+pub const PARTICLES: u64 = FIREFLIES + EMBERS
+pub const LANTERN_STONES: u64 = 6
+
+/// Where the garden floats in the room, in metres. Fixed in world space so it stays put as the
+/// player looks around and walks.
+const GARDEN_Y: f32 = 1.08
+const GARDEN_Z: f32 = -1.02
+const SAND_X: f32 = -0.25
+const SAND_Z: f32 = 0.02
+const POND_X: f32 = 0.33
+const POND_Z: f32 = 0.03
+const POND_R: f32 = 0.23
+const LANTERN_X: f32 = 0.44
+const LANTERN_Z: f32 = -0.29
+const SAND_RING_MIN: f32 = 0.05
+const SAND_RING_STEP: f32 = 0.0325
+/// Height of the sand and pond surface above the tray's centre, in the garden's own space.
+const SURFACE_Y: f32 = GARDEN_Y + 0.063
+const AUTO_PULSE_EVERY: f32 = 1.7
+const ATTRACT_TIME: f32 = 3.6
+const SEED: u32 = 0x7e17_a11e
+const DEG: f32 = 0.017453292519943295
+
+/// Indices written by `zen_state`.
+pub const STATE_TIME_MS: u64 = 0
+pub const STATE_TARGET_HZ: u64 = 1
+pub const STATE_FRAMES: u64 = 2
+pub const STATE_RIPPLES: u64 = 3
+pub const STATE_RIPPLES_SPAWNED: u64 = 4
+pub const STATE_PINCHES: u64 = 5
+pub const STATE_HAND_MASK: u64 = 6
+pub const STATE_KOI: u64 = 7
+pub const STATE_KOI_ATTRACTED: u64 = 8
+pub const STATE_ATTRACT_MS: u64 = 9
+pub const STATE_ATTRACT_X: u64 = 10
+pub const STATE_ATTRACT_Z: u64 = 11
+pub const STATE_FIREFLIES: u64 = 12
+pub const STATE_EMBERS: u64 = 13
+pub const STATE_RESETS: u64 = 14
+pub const STATE_BLOSSOMS: u64 = 15
+pub const STATE_WORDS: u64 = 16
+
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const CYAN: math.Vec3 = math.Vec3.new(0.05, 0.72, 1.0)
+const GOLD: math.Vec3 = math.Vec3.new(1.0, 0.72, 0.30)
+const WARM: math.Vec3 = math.Vec3.new(1.0, 0.52, 0.16)
+const BARK: math.Vec3 = math.Vec3.new(1.0, 0.44, 0.17)
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.045, 0.12)
+const PINK: math.Vec3 = math.Vec3.new(1.0, 0.22, 0.34)
+const PALE: math.Vec3 = math.Vec3.new(1.0, 0.52, 0.60)
+const MOON: math.Vec3 = math.Vec3.new(0.46, 0.58, 0.90)
+const EMBER_HOT: math.Vec3 = math.Vec3.new(1.0, 0.28, 0.06)
+const FIREFLY_GOLD: math.Vec3 = math.Vec3.new(1.0, 0.80, 0.34)
+const FIREFLY_GREEN: math.Vec3 = math.Vec3.new(0.62, 1.0, 0.44)
+const KOI_ORANGE: math.Vec3 = math.Vec3.new(1.0, 0.30, 0.06)
+const KOI_PEARL: math.Vec3 = math.Vec3.new(0.95, 0.88, 0.75)
+const KOI_GOLD: math.Vec3 = math.Vec3.new(1.0, 0.62, 0.12)
+const KOI_CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.09, 0.16)
+const KOI_SILVER: math.Vec3 = math.Vec3.new(0.55, 0.76, 0.95)
+
+/// Additive glow surfaces: light adds to whatever is behind without writing depth.
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+/// Lit surfaces under additive optics: they add moonlight to the room and never darken it, and the
+/// lantern's small lamp warms what is near it.
+const LIT_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_NO_DEPTH_WRITE | bxr.abi.MATF_LAMP
+const WHITE_TINT: u32 = 0xffff_ffff
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+@inline(always)
+fn sway_at(t: f32, y: f32) -> f32 {
+    0.006 * std.f32.sin(t * 0.8 + 0.4) * (y * 1.8)
+}
+
+@inline(always)
+fn blossom_color(kind: u8) -> math.Vec3 {
+    if kind == 0 { CRIMSON } else if kind == 1 { PINK } else { PALE }
+}
+
+@inline(always)
+fn koi_color(i: u64) -> math.Vec3 {
+    let k = i % 6
+    if k == 0 { KOI_ORANGE } else if k == 1 { KOI_PEARL } else if k == 2 { KOI_GOLD } else if k == 3 { KOI_CRIMSON } else if k == 4 { KOI_ORANGE } else { KOI_SILVER }
+}
+
+/// A unit koi tail fin lying flat: root at the origin, fanning out along +Z.
+fn koi_fin_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let a = m.vertex(math.Vec3.new(0.0, 0.0, 0.0), math.Vec3.Y, 0.0, 0.0)
+    let b = m.vertex(math.Vec3.new(-0.58, 0.0, 0.78), math.Vec3.Y, 0.0, 1.0)
+    let c = m.vertex(math.Vec3.new(0.0, 0.0, 1.0), math.Vec3.Y, 1.0, 1.0)
+    let d = m.vertex(math.Vec3.new(0.58, 0.0, 0.78), math.Vec3.Y, 1.0, 0.0)
+    m.triangle(a, b, c)
+    m.triangle(a, c, d)
+    m
+}
+
+/// Whether an input is a flat page, desktop pointer or phone touch rather than tracked XR hands.
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+/// Where a ray meets the garden surface, in tray-local metres. Returns (hit, lx, lz).
+fn hit_garden(origin: math.Vec3, dir: math.Vec3) -> (bool, f32, f32) {
+    if dir.y > -0.05 { return (false, 0.0, 0.0) }
+    let t = (SURFACE_Y - origin.y) / dir.y
+    if t < 0.05 || t > 6.0 { return (false, 0.0, 0.0) }
+    let x = origin.x + dir.x * t
+    let z = origin.z + dir.z * t
+    let lz = z - GARDEN_Z
+    let ok = x > -0.65 && x < 0.65 && lz > -0.45 && lz < 0.45
+    (ok, x, lz)
+}
+
+/// The whole garden and its pre-allocated pools.
+pub struct Zen {
+    tracker: bxr.input.Tracker
+
+    tray: bxr.Entity
+    sand: bxr.Entity
+    pond: bxr.Entity
+    pond_rim: bxr.Entity
+    pond_ring: [bxr.Entity; 2]
+    sand_ring: [bxr.Entity; 9]
+
+    ripple_ring: [bxr.Entity; 16]
+    ripple_glow: [bxr.Entity; 16]
+    ripple_live: [bool; 16]
+    ripple_age: [f32; 16]
+    ripple_life: [f32; 16]
+    ripple_from: [f32; 16]
+    ripple_to: [f32; 16]
+    ripple_bright: [f32; 16]
+    /// 0 cyan hand ripple, 1 warm sand pulse.
+    ripple_kind: [u8; 16]
+    ripple_lx: [f32; 16]
+    ripple_lz: [f32; 16]
+    ripple_cursor: u64
+
+    hand_ring: [bxr.Entity; 2]
+    hand_halo: [bxr.Entity; 2]
+    hand_shown: [bool; 2]
+    hand_near: [bool; 2]
+    hand_down: [bool; 2]
+    hand_held: [bool; 2]
+    hand_lx: [f32; 2]
+    hand_lz: [f32; 2]
+    hand_pulse: [f32; 2]
+
+    trunk: [bxr.Entity; 9]
+    trunk_a: [math.Vec3; 9]
+    trunk_b: [math.Vec3; 9]
+    trunk_r: [f32; 9]
+
+    blossom: [bxr.Entity; 16]
+    blossom_halo: [bxr.Entity; 16]
+    blossom_base: [math.Vec3; 16]
+    blossom_rad: [f32; 16]
+    blossom_phase: [f32; 16]
+    blossom_kind: [u8; 16]
+
+    koi_body: [bxr.Entity; 6]
+    koi_tail: [bxr.Entity; 6]
+    koi_halo: [bxr.Entity; 6]
+    koi_cx: [f32; 6]
+    koi_cz: [f32; 6]
+    koi_rx: [f32; 6]
+    koi_rz: [f32; 6]
+    koi_speed: [f32; 6]
+    koi_phase: [f32; 6]
+    koi_wag: [f32; 6]
+    koi_size: [f32; 6]
+    /// 0 circular orbit, 1 figure-eight.
+    koi_kind: [u8; 6]
+
+    lantern_stone: [bxr.Entity; 6]
+    lantern_light: bxr.Entity
+    lantern_halo: bxr.Entity
+    lantern_pos: [math.Vec3; 6]
+    lantern_scale: [math.Vec3; 6]
+
+    particle: [bxr.Entity; 56]
+    part_base: [math.Vec3; 56]
+    part_a: [f32; 56]
+    part_b: [f32; 56]
+    part_c: [f32; 56]
+    part_d: [f32; 56]
+
+    cursor_lx: f32
+    cursor_lz: f32
+    cursor_held: bool
+    cursor_edge: bool
+    ptr_lx: f32
+    ptr_lz: f32
+    ptr_held: bool
+    ptr_edge: bool
+    prev_buttons: u32
+    prev_ptr: [bool; 2]
+
+    time: f32
+    frames: u64
+    auto_timer: f32
+    ripples_spawned: u32
+    pinches: u32
+    hand_mask: u32
+    attr_t: f32
+    attr_k: f32
+    attr_x: f32
+    attr_z: f32
+    resets: u32
+}
+
+/// Builds the world and every pool member once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Zen) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let tray_mesh = w.mesh(bxr.geo.rounded_box(math.Vec3.new(1.30, 0.085, 0.90), 0.028, 2))
+    let sand_mesh = w.mesh(bxr.geo.rounded_box(math.Vec3.new(1.21, 0.030, 0.81), 0.012, 1))
+    let pond_mesh = w.mesh(bxr.geo.cylinder(POND_R, 0.008, 48))
+    let ring_mesh = w.mesh(bxr.geo.ring(0.93, 1.0, 64))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+    let box_mesh = w.mesh(bxr.geo.rounded_box(math.Vec3.ONE, 0.08, 1))
+    let capsule_mesh = w.mesh(bxr.geo.capsule(0.5, 2.0, 12))
+    let bloom_mesh = w.mesh(bxr.geo.icosphere(1.0, 1))
+    let fin_mesh = w.mesh(koi_fin_mesh())
+
+    let stone_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_LIT, flags: LIT_FLAGS,
+        color: math.Vec3.new(0.24, 0.25, 0.28), roughness: 0.82,
+        emissive: math.Vec3.new(0.024, 0.026, 0.032),
+    })
+    let sand_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_LIT, flags: LIT_FLAGS,
+        color: math.Vec3.new(0.70, 0.61, 0.44), roughness: 0.95,
+        emissive: math.Vec3.new(0.115, 0.088, 0.050),
+    })
+    let water_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_LIT, flags: LIT_FLAGS,
+        color: math.Vec3.new(0.020, 0.070, 0.120), roughness: 0.18,
+        emissive: math.Vec3.new(0.010, 0.038, 0.065),
+    })
+    let glow_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(1.35, 2.2, 0.35, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.4))
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let tray = w.spawn_hidden(tray_mesh, stone_mat)
+    let sand = w.spawn_hidden(sand_mesh, sand_mat)
+    let pond = w.spawn_hidden(pond_mesh, water_mat)
+    let pond_rim = w.spawn_hidden(ring_mesh, ring_mat)
+    let pond_ring: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 { pond_ring[i] = w.spawn_hidden(ring_mesh, ring_mat) }
+    let sand_ring: [bxr.Entity; 9] = [zero; 9]
+    for i in 0..SAND_RINGS { sand_ring[i] = w.spawn_hidden(ring_mesh, ring_mat) }
+
+    let ripple_ring: [bxr.Entity; 16] = [zero; 16]
+    let ripple_glow: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..RIPPLES {
+        ripple_ring[i] = w.spawn_hidden(ring_mesh, ring_mat)
+        ripple_glow[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_ring[i] = w.spawn_hidden(ring_mesh, ring_mat)
+        hand_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+
+    let trunk: [bxr.Entity; 9] = [zero; 9]
+    for i in 0..TRUNK_SEGMENTS { trunk[i] = w.spawn_hidden(capsule_mesh, glow_mat) }
+
+    let blossom: [bxr.Entity; 16] = [zero; 16]
+    let blossom_halo: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..BLOSSOMS {
+        blossom[i] = w.spawn_hidden(bloom_mesh, glow_mat)
+        blossom_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+
+    let koi_body: [bxr.Entity; 6] = [zero; 6]
+    let koi_tail: [bxr.Entity; 6] = [zero; 6]
+    let koi_halo: [bxr.Entity; 6] = [zero; 6]
+    for i in 0..KOI {
+        koi_body[i] = w.spawn_hidden(bloom_mesh, glow_mat)
+        koi_tail[i] = w.spawn_hidden(fin_mesh, ring_mat)
+        koi_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+
+    let lantern_stone: [bxr.Entity; 6] = [zero; 6]
+    for i in 0..LANTERN_STONES { lantern_stone[i] = w.spawn_hidden(box_mesh, stone_mat) }
+    let lantern_light = w.spawn_hidden(box_mesh, glow_mat)
+    let lantern_halo = w.spawn_hidden(halo_mesh, halo_mat)
+
+    let particle: [bxr.Entity; 56] = [zero; 56]
+    for i in 0..PARTICLES { particle[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let trunk_a: [math.Vec3; 9] = [
+        math.Vec3.new(-0.43, 0.058, -0.30),
+        math.Vec3.new(-0.44, 0.200, -0.32),
+        math.Vec3.new(-0.39, 0.320, -0.30),
+        math.Vec3.new(-0.30, 0.400, -0.26),
+        math.Vec3.new(-0.40, 0.280, -0.30),
+        math.Vec3.new(-0.54, 0.370, -0.28),
+        math.Vec3.new(-0.34, 0.380, -0.27),
+        math.Vec3.new(-0.25, 0.440, -0.25),
+        math.Vec3.new(-0.44, 0.075, -0.30),
+    ]
+    let trunk_b: [math.Vec3; 9] = [
+        math.Vec3.new(-0.44, 0.200, -0.32),
+        math.Vec3.new(-0.39, 0.320, -0.30),
+        math.Vec3.new(-0.30, 0.400, -0.26),
+        math.Vec3.new(-0.20, 0.460, -0.24),
+        math.Vec3.new(-0.54, 0.370, -0.28),
+        math.Vec3.new(-0.62, 0.450, -0.24),
+        math.Vec3.new(-0.34, 0.500, -0.35),
+        math.Vec3.new(-0.16, 0.520, -0.21),
+        math.Vec3.new(-0.36, 0.062, -0.26),
+    ]
+    let trunk_r: [f32; 9] = [
+        0.050f32, 0.040, 0.031, 0.022, 0.021, 0.011, 0.017, 0.013, 0.050,
+    ]
+
+    let anchors: [math.Vec3; 6] = [
+        math.Vec3.new(-0.62, 0.49, -0.25),
+        math.Vec3.new(-0.54, 0.40, -0.29),
+        math.Vec3.new(-0.30, 0.45, -0.27),
+        math.Vec3.new(-0.20, 0.49, -0.25),
+        math.Vec3.new(-0.34, 0.54, -0.35),
+        math.Vec3.new(-0.16, 0.56, -0.22),
+    ]
+    let blossom_base: [math.Vec3; 16] = [math.Vec3.ZERO; 16]
+    let blossom_rad: [f32; 16] = [0.0f32; 16]
+    let blossom_phase: [f32; 16] = [0.0f32; 16]
+    let blossom_kind: [u8; 16] = [0u8; 16]
+    for i in 0..BLOSSOMS {
+        let k = i.to_f32()
+        let anchor = anchors[i % 6]
+        let ang = k * 2.399963 + 0.4
+        let (sa, ca) = std.f32.sin_cos(ang)
+        let spread = 0.035 + 0.050 * (((i * 7 + 3) % 5).to_f32() / 4.0)
+        blossom_base[i] = math.Vec3.new(
+            anchor.x + spread * ca,
+            anchor.y + 0.022 * std.f32.sin(ang * 1.7),
+            anchor.z + spread * sa,
+        )
+        blossom_rad[i] = 0.040 + 0.030 * (((i * 5 + 1) % 4).to_f32() / 3.0)
+        blossom_phase[i] = k * 1.37 + 0.2
+        blossom_kind[i] = (i % 3).to_u8()
+    }
+
+    let koi_cx: [f32; 6] = [POND_X, POND_X, POND_X, POND_X, POND_X, POND_X]
+    let koi_cz: [f32; 6] = [POND_Z, POND_Z, POND_Z, POND_Z, POND_Z, POND_Z]
+    let koi_rx: [f32; 6] = [0.150f32, 0.100, 0.165, 0.155, 0.120, 0.170]
+    let koi_rz: [f32; 6] = [0.105f32, 0.155, 0.095, 0.100, 0.115, 0.085]
+    let koi_speed: [f32; 6] = [0.95f32, -1.12, 0.84, 1.02, -1.20, 0.90]
+    let koi_phase: [f32; 6] = [0.0f32, 1.9, 4.1, 0.3, 2.7, 5.0]
+    let koi_wag: [f32; 6] = [7.5f32, 8.4, 6.8, 7.9, 8.8, 7.2]
+    let koi_size: [f32; 6] = [1.00f32, 0.90, 1.06, 0.94, 0.88, 1.00]
+    let koi_kind: [u8; 6] = [0u8, 0, 0, 1, 1, 1]
+
+    let lantern_pos: [math.Vec3; 6] = [
+        math.Vec3.new(LANTERN_X, 0.078, LANTERN_Z),
+        math.Vec3.new(LANTERN_X, 0.173, LANTERN_Z),
+        math.Vec3.new(LANTERN_X, 0.260, LANTERN_Z),
+        math.Vec3.new(LANTERN_X, 0.400, LANTERN_Z),
+        math.Vec3.new(LANTERN_X, 0.434, LANTERN_Z),
+        math.Vec3.new(LANTERN_X, 0.474, LANTERN_Z),
+    ]
+    let lantern_scale: [math.Vec3; 6] = [
+        math.Vec3.new(0.20, 0.04, 0.20),
+        math.Vec3.new(0.065, 0.15, 0.065),
+        math.Vec3.new(0.15, 0.024, 0.15),
+        math.Vec3.new(0.19, 0.036, 0.19),
+        math.Vec3.new(0.14, 0.032, 0.14),
+        math.Vec3.new(0.042, 0.042, 0.042),
+    ]
+
+    let part_base: [math.Vec3; 56] = [math.Vec3.ZERO; 56]
+    let part_a: [f32; 56] = [0.0f32; 56]
+    let part_b: [f32; 56] = [0.0f32; 56]
+    let part_c: [f32; 56] = [0.0f32; 56]
+    let part_d: [f32; 56] = [0.0f32; 56]
+    for i in 0..PARTICLES {
+        let k = i.to_f32()
+        let u = ((i * 37 + 11) % 97).to_f32() / 97.0
+        let v = ((i * 53 + 7) % 89).to_f32() / 89.0
+        let s = ((i * 29 + 3) % 83).to_f32() / 83.0
+        if i < FIREFLIES {
+            part_base[i] = math.Vec3.new(-0.55 + 1.15 * u, 0.14 + 0.52 * v, -0.40 + 0.80 * s)
+            part_a[i] = 0.55 + 0.75 * u
+            part_b[i] = 0.70 + 0.85 * v
+            part_c[i] = k * 1.618 + 0.4
+            part_d[i] = 0.8 + 0.5 * s
+        } else {
+            part_base[i] = math.Vec3.new(LANTERN_X + (u - 0.5) * 0.18, 0.0, LANTERN_Z + (v - 0.5) * 0.18)
+            part_a[i] = 2.3 + 1.7 * s
+            let raw = k * 0.371 + 0.13
+            part_b[i] = raw - std.f32.floor(raw)
+            part_c[i] = 0.03 + 0.05 * u
+            part_d[i] = 0.34 + 0.28 * v
+        }
+    }
+
+    let zen = Zen {
+        tracker: bxr.input.Tracker.new(),
+        tray, sand, pond, pond_rim, pond_ring, sand_ring
+        ripple_ring, ripple_glow
+        ripple_live: [false; 16], ripple_age: [0.0f32; 16], ripple_life: [0.0f32; 16]
+        ripple_from: [0.0f32; 16], ripple_to: [0.0f32; 16], ripple_bright: [0.0f32; 16]
+        ripple_kind: [0u8; 16], ripple_lx: [0.0f32; 16], ripple_lz: [0.0f32; 16]
+        ripple_cursor: 0
+        hand_ring, hand_halo, hand_shown: [false; 2], hand_near: [false; 2], hand_down: [false; 2]
+        hand_held: [false; 2], hand_lx: [0.0f32; 2], hand_lz: [0.0f32; 2], hand_pulse: [0.0f32; 2]
+        trunk, trunk_a, trunk_b, trunk_r
+        blossom, blossom_halo, blossom_base, blossom_rad, blossom_phase, blossom_kind
+        koi_body, koi_tail, koi_halo, koi_cx, koi_cz, koi_rx, koi_rz, koi_speed, koi_phase, koi_wag, koi_size, koi_kind
+        lantern_stone, lantern_light, lantern_halo, lantern_pos, lantern_scale
+        particle, part_base, part_a, part_b, part_c, part_d
+        cursor_lx: 0.0, cursor_lz: 0.0, cursor_held: false, cursor_edge: false
+        ptr_lx: 0.0, ptr_lz: 0.0, ptr_held: false, ptr_edge: false
+        prev_buttons: 0, prev_ptr: [false; 2]
+        time: 0.0, frames: 0, auto_timer: 0.15, ripples_spawned: 0, pinches: 0, hand_mask: 0
+        attr_t: 0.0, attr_k: 0.0, attr_x: POND_X, attr_z: GARDEN_Z + POND_Z, resets: 0
+    }
+    zen.reset(mut w)
+    zen.show_scene(mut w)
+    (w, zen)
+}
+
+fn Zen.show_scene(mut z: Zen, mut w: bxr.World) {
+    w.set_shown(z.tray, true)
+    w.set_shown(z.sand, true)
+    w.set_shown(z.pond, true)
+    w.set_shown(z.pond_rim, true)
+    for i in 0..2u64 { w.set_shown(z.pond_ring[i], true) }
+    for i in 0..SAND_RINGS { w.set_shown(z.sand_ring[i], true) }
+    for i in 0..TRUNK_SEGMENTS { w.set_shown(z.trunk[i], true) }
+    for i in 0..BLOSSOMS {
+        w.set_shown(z.blossom[i], true)
+        w.set_shown(z.blossom_halo[i], true)
+    }
+    for i in 0..KOI {
+        w.set_shown(z.koi_body[i], true)
+        w.set_shown(z.koi_tail[i], true)
+        w.set_shown(z.koi_halo[i], true)
+    }
+    for i in 0..LANTERN_STONES { w.set_shown(z.lantern_stone[i], true) }
+    w.set_shown(z.lantern_light, true)
+    w.set_shown(z.lantern_halo, true)
+    for i in 0..PARTICLES { w.set_shown(z.particle[i], true) }
+}
+
+/// Clears the ripple pool, the attraction and the timers. Keeps the frame counter; `zen_reset`
+/// bumps `resets`.
+pub fn Zen.reset(mut z: Zen, mut w: bxr.World) {
+    for i in 0..RIPPLES {
+        if z.ripple_live[i] {
+            w.set_shown(z.ripple_ring[i], false)
+            w.set_shown(z.ripple_glow[i], false)
+        }
+        z.ripple_live[i] = false
+        z.ripple_age[i] = 0.0
+        z.ripple_life[i] = 0.0
+    }
+    z.ripple_cursor = 0
+    z.ripples_spawned = 0
+    z.pinches = 0
+    z.hand_mask = 0
+    z.time = 0.0
+    z.auto_timer = 0.15
+    z.attr_t = 0.0
+    z.attr_k = 0.0
+    z.attr_x = POND_X
+    z.attr_z = GARDEN_Z + POND_Z
+    z.hand_pulse = [0.0f32; 2]
+    z.hand_near = [false; 2]
+    z.hand_down = [false; 2]
+    z.hand_held = [false; 2]
+    for i in 0..2u64 {
+        if z.hand_shown[i] {
+            z.hand_shown[i] = false
+            w.set_shown(z.hand_ring[i], false)
+            w.set_shown(z.hand_halo[i], false)
+        }
+    }
+    z.cursor_lx = 0.0
+    z.cursor_lz = 0.0
+    z.cursor_held = false
+    z.cursor_edge = false
+    z.ptr_lx = 0.0
+    z.ptr_lz = 0.0
+    z.ptr_held = false
+    z.ptr_edge = false
+    z.prev_buttons = 0
+    z.prev_ptr = [false; 2]
+}
+
+fn Zen.spawn_ripple(
+    mut z: Zen, mut w: bxr.World, lx: f32, lz: f32, kind: u8,
+    from: f32, to: f32, life: f32, bright: f32,
+) -> u64 {
+    let i = z.ripple_cursor
+    z.ripple_cursor = (i + 1) % RIPPLES
+    z.ripple_live[i] = true
+    z.ripple_age[i] = 0.0
+    z.ripple_life[i] = life
+    z.ripple_from[i] = from
+    z.ripple_to[i] = to
+    z.ripple_bright[i] = bright
+    z.ripple_kind[i] = kind
+    z.ripple_lx[i] = lx
+    z.ripple_lz[i] = lz
+    w.set_shown(z.ripple_ring[i], true)
+    w.set_shown(z.ripple_glow[i], true)
+    z.ripples_spawned += 1
+    i
+}
+
+/// Clamps the attention point into the pond and stores it as the koi's new gathering place.
+fn Zen.aim_attract(mut z: Zen, lx: f32, lz: f32) {
+    let dx = lx - POND_X
+    let dz = lz - POND_Z
+    let d = std.f32.hypot(dx, dz)
+    let lim = POND_R * 0.68
+    let ax = lx
+    let az = lz
+    if d > lim {
+        ax = POND_X + dx * (lim / d)
+        az = POND_Z + dz * (lim / d)
+    }
+    z.attr_x = ax
+    z.attr_z = GARDEN_Z + az
+    z.attr_t = ATTRACT_TIME
+}
+
+/// A hand pinch or pointer touch: two cyan ripples, koi attraction, a chime and a soft haptic.
+fn Zen.pinch(mut z: Zen, mut w: bxr.World, lx: f32, lz: f32, source: u32) {
+    let cx = clampf(lx, -0.64, 0.64)
+    let cz = clampf(lz, -0.44, 0.44)
+    let _ = z.spawn_ripple(mut w, cx, cz, 0, 0.035, 0.43, 1.9, 0.95)
+    let _ = z.spawn_ripple(mut w, cx, cz, 0, 0.025, 0.28, 1.3, 0.62)
+    z.aim_attract(cx, cz)
+    z.pinches += 1
+    let pos = math.Vec3.new(cx, GARDEN_Y + 0.09, GARDEN_Z + cz)
+    if source < 2 {
+        let i = source.to_u64()
+        z.hand_pulse[i] = 1.0
+        w.haptic(source, 0.20, 14.0)
+        w.sound(bxr.abi.SND_CHIME, pos, 0.16, 0.84 + 0.05 * source.to_f32(), 3.0)
+    } else {
+        w.haptic(1, 0.10, 8.0)
+        w.sound(bxr.abi.SND_CHIME, pos, 0.14, 0.80, 3.0)
+    }
+}
+
+/// Triggers a cyan ripple and koi attraction at a world-space point, clamped onto the tray.
+pub fn Zen.ripple_at(mut z: Zen, mut w: bxr.World, world_x: f32, world_z: f32) {
+    let lx = clampf(world_x, -0.64, 0.64)
+    let lz = clampf(world_z - GARDEN_Z, -0.44, 0.44)
+    let _ = z.spawn_ripple(mut w, lx, lz, 0, 0.035, 0.43, 1.9, 0.95)
+    let _ = z.spawn_ripple(mut w, lx, lz, 0, 0.025, 0.28, 1.3, 0.62)
+    z.aim_attract(lx, lz)
+}
+
+/// Reads hands, pointer and desktop cursor for this frame, without advancing time.
+fn Zen.sample(mut z: Zen, f: bxr.input.Frame) {
+    let pointer_mode = is_pointer_mode(f)
+    for i in 0..2u64 {
+        let hs = z.tracker.hands[i]
+        let live = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        let p = hs.pinch_point
+        let lx = p.x
+        let lz = p.z - GARDEN_Z
+        let ly = p.y - GARDEN_Y
+        let near = live && lx > -0.74 && lx < 0.74 && lz > -0.54 && lz < 0.54 && ly > -0.16 && ly < 0.80
+        z.hand_near[i] = near
+        z.hand_lx[i] = clampf(lx, -0.64, 0.64)
+        z.hand_lz[i] = clampf(lz, -0.44, 0.44)
+        z.hand_down[i] = near && (hs.select.down || hs.grab.down)
+        z.hand_held[i] = near && (hs.select.held || hs.grab.held)
+    }
+
+    let (ok, dlx, dlz) = hit_garden(f.head.pos, f.through(f.desktop.cursor))
+    let btn = (f.desktop.buttons & 1) != 0
+    z.cursor_lx = dlx
+    z.cursor_lz = dlz
+    z.cursor_held = ok && btn
+    z.cursor_edge = ok && btn && (z.prev_buttons & 1) == 0
+
+    let ph = false
+    let pe = false
+    let plx = 0.0
+    let plz = 0.0
+    for k in 0..2u64 {
+        let active = f.pointers[k].active
+        if active {
+            let pose = f.pointers[k].pose
+            let (hit, ix, iz) = hit_garden(pose.pos, pose.forward())
+            if hit {
+                ph = true
+                plx = ix
+                plz = iz
+                if !z.prev_ptr[k] { pe = true }
+            }
+        }
+        z.prev_ptr[k] = active
+    }
+    z.ptr_held = ph
+    z.ptr_edge = pe
+    z.ptr_lx = plx
+    z.ptr_lz = plz
+    z.prev_buttons = f.desktop.buttons
+
+    let mask: u32 = 0
+    if z.hand_held[0] { mask |= 1 }
+    if z.hand_held[1] { mask |= 2 }
+    if z.cursor_held || z.ptr_held { mask |= 4 }
+    z.hand_mask = mask
+}
+
+/// Advances time, ripples, attraction and automatic sand pulses.
+fn Zen.tick(mut z: Zen, mut w: bxr.World, f: bxr.input.Frame, dt: f32) {
+    z.time += dt
+    for i in 0..2u64 { z.hand_pulse[i] = fmax(0.0, z.hand_pulse[i] - dt * 3.4) }
+
+    for i in 0..2u64 {
+        if z.hand_down[i] {
+            let lx = z.hand_lx[i]
+            let lz = z.hand_lz[i]
+            z.pinch(mut w, lx, lz, i.to_u32())
+        }
+    }
+    if z.ptr_edge {
+        z.pinch(mut w, z.ptr_lx, z.ptr_lz, 2)
+    } else if z.cursor_edge {
+        z.pinch(mut w, z.cursor_lx, z.cursor_lz, 2)
+    }
+
+    z.attr_t = fmax(0.0, z.attr_t - dt)
+    let want: f32 = if z.attr_t > 0.0 { 1.0 } else { 0.0 }
+    if z.attr_k < want {
+        z.attr_k = fmin(want, z.attr_k + dt * 3.2)
+    } else {
+        z.attr_k = fmax(want, z.attr_k - dt * 1.2)
+    }
+
+    z.auto_timer -= dt
+    if z.auto_timer <= 0.0 {
+        z.auto_timer += AUTO_PULSE_EVERY
+        if z.auto_timer <= 0.0 { z.auto_timer = AUTO_PULSE_EVERY }
+        let _ = z.spawn_ripple(mut w, SAND_X, SAND_Z, 1, 0.05, 0.33, 3.2, 0.58)
+    }
+
+    for i in 0..RIPPLES {
+        if !z.ripple_live[i] { continue }
+        let age = z.ripple_age[i] + dt
+        if age >= z.ripple_life[i] {
+            z.ripple_live[i] = false
+            z.ripple_age[i] = z.ripple_life[i]
+            w.set_shown(z.ripple_ring[i], false)
+            w.set_shown(z.ripple_glow[i], false)
+            continue
+        }
+        z.ripple_age[i] = age
+    }
+}
+
+/// Paints the sky, moon, fog and the lantern's small warm lamp.
+fn Zen.draw_env(mut z: Zen, mut w: bxr.World, f: bxr.input.Frame, gy: f32) {
+    w.env.exposure = 1.0
+    w.env.sun_dir = math.Vec3.new(-0.30, -0.78, -0.55).normalize_or_zero()
+    w.env.sun_color = MOON
+    let flick = 0.90 + 0.08 * std.f32.sin(z.time * 2.3) + 0.03 * std.f32.sin(z.time * 5.7)
+    w.env.lamp.pos = math.Vec3.new(LANTERN_X, gy + 0.327, GARDEN_Z + LANTERN_Z)
+    w.env.lamp.reach = 1.05 + 0.05 * std.f32.sin(z.time * 2.1)
+    w.env.lamp.color = WARM.scale(1.15 * flick)
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+    } else {
+        w.env.fog_start = 9.0
+        w.env.fog_end = 46.0
+        w.env.sky_top = math.Vec3.new(0.006, 0.008, 0.022)
+        w.env.sky_horizon = math.Vec3.new(0.018, 0.016, 0.040)
+        w.env.sky_ground = math.Vec3.new(0.004, 0.005, 0.012)
+    }
+}
+
+fn Zen.draw(mut z: Zen, mut w: bxr.World, f: bxr.input.Frame) {
+    let t = z.time
+    let bob = 0.010 * std.f32.sin(t * 0.8)
+    let gy = GARDEN_Y + bob
+
+    // Tray, luminous sand and the pond basin.
+    place(mut w, z.tray, math.Vec3.new(0.0, gy, GARDEN_Z), math.Quat.IDENTITY, math.Vec3.ONE, WHITE_TINT)
+    place(mut w, z.sand, math.Vec3.new(0.0, gy + 0.043, GARDEN_Z), math.Quat.IDENTITY, math.Vec3.ONE, WHITE_TINT)
+    place(mut w, z.pond, math.Vec3.new(POND_X, gy + 0.0565, GARDEN_Z + POND_Z), math.Quat.IDENTITY, math.Vec3.ONE, WHITE_TINT)
+
+    let pond_y = gy + 0.0608
+    let pond_z = GARDEN_Z + POND_Z
+    place(mut w, z.pond_rim, math.Vec3.new(POND_X, pond_y, pond_z), math.Quat.IDENTITY, math.Vec3.new(0.237, 1.0, 0.237), tint(CYAN, 0.46 + 0.12 * std.f32.sin(t * 1.1)))
+    for i in 0..2u64 {
+        let rr: f32 = if i == 0 { 0.165 } else { 0.092 }
+        let ph: f32 = if i == 0 { 0.0 } else { 1.7 }
+        let k = 0.16 + 0.08 * std.f32.sin(t * 0.85 + ph)
+        place(mut w, z.pond_ring[i], math.Vec3.new(POND_X, pond_y + 0.0006, pond_z), math.Quat.IDENTITY, math.Vec3.new(rr, 1.0, rr), tint(CYAN, k))
+    }
+
+    // Raked luminous sand: nine concentric grooves breathing warm gold.
+    for i in 0..SAND_RINGS {
+        let r = SAND_RING_MIN + SAND_RING_STEP * i.to_f32()
+        let k = 0.21 + 0.075 * std.f32.sin(t * 0.9 - r * 9.0) + 0.035 * std.f32.sin(t * 0.45 + 0.7)
+        place(mut w, z.sand_ring[i], math.Vec3.new(SAND_X, gy + 0.0602, GARDEN_Z + SAND_Z), math.Quat.IDENTITY, math.Vec3.new(r, 1.0, r), tint(GOLD, k))
+    }
+
+    // Expanding ripple rings and their soft glow.
+    for i in 0..RIPPLES {
+        if !z.ripple_live[i] { continue }
+        let age = z.ripple_age[i]
+        let life = z.ripple_life[i]
+        let kf = clampf(age / life, 0.0, 1.0)
+        let ease = 1.0 - (1.0 - kf) * (1.0 - kf)
+        let radius = z.ripple_from[i] + (z.ripple_to[i] - z.ripple_from[i]) * ease
+        let fade = (1.0 - kf) * (1.0 - kf)
+        let base = if z.ripple_kind[i] == 0 { CYAN } else { GOLD }
+        let col = mix3(base, WHITE, 0.30 * fade)
+        let k = clampf(fade * z.ripple_bright[i] * 1.1, 0.0, 1.0)
+        let wx = z.ripple_lx[i]
+        let wz = GARDEN_Z + z.ripple_lz[i]
+        let wy = gy + 0.063
+        place(mut w, z.ripple_ring[i], math.Vec3.new(wx, wy, wz), math.Quat.IDENTITY, math.Vec3.new(radius, 1.0, radius), tint(col, k))
+        let gr = radius * 2.2
+        place(mut w, z.ripple_glow[i], math.Vec3.new(wx, wy + 0.008, wz), math.Quat.IDENTITY, math.Vec3.new(gr, gr, 1.0), tint(base, 0.20 * fade * z.ripple_bright[i]))
+        w.set_param(z.ripple_glow[i], 0.14 + 0.16 * fade)
+    }
+
+    // Bonsai trunk: tapered additive capsule segments following a bent path.
+    for i in 0..TRUNK_SEGMENTS {
+        let a = z.trunk_a[i]
+        let b = z.trunk_b[i]
+        let r = z.trunk_r[i]
+        let sw = sway_at(t, (a.y + b.y) * 0.5)
+        let pa = math.Vec3.new(a.x + sw, gy + a.y, GARDEN_Z + a.z)
+        let pb = math.Vec3.new(b.x + sw, gy + b.y, GARDEN_Z + b.z)
+        let d = pb.sub(pa)
+        let len = d.length()
+        let rot = math.Quat.from_rotation_arc(math.Vec3.Y, d.scale(1.0 / fmax(len, 0.0001)))
+        let mid = pa.add(pb).scale(0.5)
+        let sx = r * 2.0
+        let sy = len * 0.5 + r * 0.45
+        let k = 0.66 + 0.12 * std.f32.sin(t * 1.3 + i.to_f32() * 0.5)
+        place(mut w, z.trunk[i], mid, rot, math.Vec3.new(sx, sy, sx), tint(BARK, k))
+        w.set_param(z.trunk[i], 0.50 + 0.12 * std.f32.sin(t * 1.7 + i.to_f32() * 0.7))
+    }
+
+    // Floating cherry-blossom clusters around the branch tips.
+    for i in 0..BLOSSOMS {
+        let base = z.blossom_base[i]
+        let ph = z.blossom_phase[i]
+        let r = z.blossom_rad[i] * (1.0 + 0.07 * std.f32.sin(t * 1.25 + ph))
+        let sw = sway_at(t, base.y)
+        let x = base.x + sw + 0.006 * std.f32.sin(t * 0.7 + ph)
+        let y = gy + base.y + 0.014 * std.f32.sin(t * 1.05 + ph * 1.3)
+        let zz = GARDEN_Z + base.z + 0.005 * std.f32.cos(t * 0.62 + ph)
+        let col = blossom_color(z.blossom_kind[i])
+        let k = 0.72 + 0.16 * std.f32.sin(t * 1.4 + ph * 2.0)
+        let pos = math.Vec3.new(x, y, zz)
+        place(mut w, z.blossom[i], pos, math.Quat.from_rotation_y(t * 0.18 + ph), math.Vec3.new(r * 1.12, r * 0.86, r), tint(col, k))
+        w.set_param(z.blossom[i], 0.46 + 0.12 * std.f32.sin(t * 1.9 + ph))
+        let hr = r * (2.5 + 0.25 * std.f32.sin(t * 0.9 + ph))
+        place(mut w, z.blossom_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(col, 0.26 + 0.07 * std.f32.sin(t * 1.1 + ph)))
+        w.set_param(z.blossom_halo[i], 0.22)
+    }
+
+    // Six koi: three on circular orbits, three on figure-eights, with a wiggling tail fin.
+    for i in 0..KOI {
+        let u = t * z.koi_speed[i] + z.koi_phase[i]
+        let cx = z.koi_cx[i]
+        let cz = z.koi_cz[i]
+        let rx = z.koi_rx[i]
+        let rz = z.koi_rz[i]
+        let (su, cu) = std.f32.sin_cos(u)
+        let bx = cx
+        let bz = cz
+        let vx = 0.0
+        let vz = 0.0
+        if z.koi_kind[i] == 0 {
+            bx = cx + rx * cu
+            bz = cz + rz * su
+            let sp = z.koi_speed[i]
+            vx = -rx * su * sp
+            vz = rz * cu * sp
+        } else {
+            let (s2, c2) = std.f32.sin_cos(u * 2.0)
+            bx = cx + rx * su
+            bz = cz + rz * s2
+            let sp = z.koi_speed[i]
+            vx = rx * cu * sp
+            vz = 2.0 * rz * c2 * sp
+        }
+
+        let pull = clampf(z.attr_k * (0.55 + 0.06 * i.to_f32()), 0.0, 0.86)
+        let alx = z.attr_x
+        let alz = z.attr_z - GARDEN_Z
+        let spin = t * 1.1 + i.to_f32() * 1.047
+        let tx = alx + 0.042 * std.f32.sin(spin)
+        let tz = alz + 0.042 * std.f32.cos(spin)
+        let dx = tx - bx
+        let dz = tz - bz
+        let px = bx + dx * pull
+        let pz = bz + dz * pull
+        let vl = std.f32.hypot(vx, vz)
+        let txv = if vl > 0.0001 { vx / vl } else { 0.0 }
+        let tzv = if vl > 0.0001 { vz / vl } else { 0.0 }
+        let dl = std.f32.hypot(dx, dz)
+        let ddx = if dl > 0.0001 { dx / dl } else { txv }
+        let ddz = if dl > 0.0001 { dz / dl } else { tzv }
+        let hx = txv * (1.0 - pull) + ddx * pull - ddz * pull * 0.22
+        let hz = tzv * (1.0 - pull) + ddz * pull + ddx * pull * 0.22
+        let yaw = std.f32.atan2(-hx, -hz)
+        let bobk = 0.004 * std.f32.sin(t * 2.1 + i.to_f32() * 1.4)
+        let py = gy + 0.070 + bobk
+        let size = z.koi_size[i] * (1.0 + 0.06 * std.f32.sin(t * 1.6 + i.to_f32() * 0.9))
+        let pos = math.Vec3.new(px, py, GARDEN_Z + pz)
+        let rot = math.Quat.from_rotation_y(yaw)
+        let col = koi_color(i)
+        let k = 0.82 + 0.10 * std.f32.sin(t * 1.5 + i.to_f32())
+        place(mut w, z.koi_body[i], pos, rot, math.Vec3.new(0.031 * size, 0.019 * size, 0.072 * size), tint(col, k))
+        w.set_param(z.koi_body[i], 0.58 + 0.08 * pull)
+
+        let back = rot.mul_vec3(math.Vec3.new(0.0, 0.0, 0.060 * size))
+        let tpos = pos.add(back)
+        let wag = 0.55 * std.f32.sin(t * z.koi_wag[i] + z.koi_phase[i] * 2.0)
+        let trot = math.Quat.from_rotation_y(yaw + wag)
+        place(mut w, z.koi_tail[i], tpos, trot, math.Vec3.new(0.062 * size, 1.0, 0.088 * size), tint(col, 0.66 + 0.12 * pull))
+
+        let hr = 0.095 * size * (1.0 + 0.25 * pull)
+        place(mut w, z.koi_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(col, 0.24 + 0.14 * pull))
+        w.set_param(z.koi_halo[i], 0.20 + 0.10 * pull)
+    }
+
+    // Glowing stone lantern: stacked rounded blocks, a flickering light box and a warm halo.
+    for i in 0..LANTERN_STONES {
+        let p = z.lantern_pos[i]
+        let s = z.lantern_scale[i]
+        place(mut w, z.lantern_stone[i], math.Vec3.new(p.x, gy + p.y, GARDEN_Z + p.z), math.Quat.IDENTITY, s, WHITE_TINT)
+    }
+    let flick = 0.90 + 0.08 * std.f32.sin(t * 2.3) + 0.03 * std.f32.sin(t * 5.7)
+    let lp = math.Vec3.new(LANTERN_X, gy + 0.327, GARDEN_Z + LANTERN_Z)
+    place(mut w, z.lantern_light, lp, math.Quat.IDENTITY, math.Vec3.new(0.115, 0.110, 0.115), tint(WARM, flick))
+    w.set_param(z.lantern_light, 0.62)
+    let lh = 0.42 + 0.03 * std.f32.sin(t * 2.1)
+    place(mut w, z.lantern_halo, lp, math.Quat.IDENTITY, math.Vec3.new(lh, lh, 1.0), tint(WARM, 0.30 + 0.05 * std.f32.sin(t * 2.3)))
+    w.set_param(z.lantern_halo, 0.32)
+
+    // Fireflies and rising lantern embers, all from one pre-allocated halo pool.
+    for i in 0..PARTICLES {
+        if i < FIREFLIES {
+            let base = z.part_base[i]
+            let ph = z.part_c[i]
+            let x = base.x + 0.075 * std.f32.sin(t * z.part_a[i] + ph)
+            let y = base.y + 0.055 * std.f32.sin(t * z.part_b[i] * 0.8 + ph * 1.7)
+            let zz = base.z + 0.065 * std.f32.cos(t * z.part_a[i] * 0.8 + ph * 0.6)
+            let tw = 0.5 + 0.5 * std.f32.sin(t * (1.1 + z.part_a[i]) + ph * 2.1)
+            let sz = 0.032 + 0.020 * tw
+            let col = if i % 3 == 0 { FIREFLY_GREEN } else { FIREFLY_GOLD }
+            place(mut w, z.particle[i], math.Vec3.new(x, gy + y, GARDEN_Z + zz), math.Quat.IDENTITY, math.Vec3.new(sz, sz, 1.0), tint(col, 0.24 + 0.44 * tw))
+            w.set_param(z.particle[i], 0.22 + 0.16 * tw)
+        } else {
+            let period = z.part_a[i]
+            let phase = z.part_b[i]
+            let drift = z.part_c[i]
+            let rise = z.part_d[i]
+            let u = std.f32.fract(t / period + phase)
+            let base = z.part_base[i]
+            let x = base.x + drift * std.f32.sin(u * std.f32.TAU * 1.4 + phase * 6.0) * u
+            let zz = base.z + drift * std.f32.cos(u * std.f32.TAU * 1.1 + phase * 4.0) * u
+            let y = 0.40 + u * rise
+            let sz = 0.040 * (1.0 - 0.42 * u)
+            let env = std.f32.sin(std.f32.PI * u)
+            let k = 0.58 * env
+            let col = mix3(EMBER_HOT, FIREFLY_GOLD, u)
+            place(mut w, z.particle[i], math.Vec3.new(x, gy + y, GARDEN_Z + zz), math.Quat.IDENTITY, math.Vec3.new(sz, sz, 1.0), tint(col, k))
+            w.set_param(z.particle[i], 0.25 + 0.10 * env)
+        }
+    }
+
+    // Hover reticle and glow for hands near the garden.
+    for i in 0..2u64 {
+        let show = z.hand_near[i]
+        if show != z.hand_shown[i] {
+            z.hand_shown[i] = show
+            w.set_shown(z.hand_ring[i], show)
+            w.set_shown(z.hand_halo[i], show)
+        }
+        if !show { continue }
+        let lx = z.hand_lx[i]
+        let lz = z.hand_lz[i]
+        let pulse = z.hand_pulse[i]
+        let pos = math.Vec3.new(lx, gy + 0.066, GARDEN_Z + lz)
+        let rr = 0.060 + 0.010 * std.f32.sin(t * 4.0 + i.to_f32() * 1.8) + 0.032 * pulse
+        let col = mix3(CYAN, WHITE, 0.25 + 0.40 * pulse)
+        place(mut w, z.hand_ring[i], pos, math.Quat.IDENTITY, math.Vec3.new(rr, 1.0, rr), tint(col, clampf(0.56 + 0.35 * pulse, 0.0, 1.0)))
+        let hr = 0.17 + 0.07 * pulse
+        place(mut w, z.hand_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(CYAN, clampf(0.20 + 0.28 * pulse, 0.0, 1.0)))
+        w.set_param(z.hand_halo[i], 0.20 + 0.18 * pulse)
+    }
+
+    z.draw_env(mut w, f, gy)
+}
+
+/// Advances and draws one frame.
+pub fn Zen.step(mut z: Zen, mut w: bxr.World, f: bxr.input.Frame) {
+    z.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    z.tracker.update(f)
+    z.sample(f)
+    if !f.menu_open && dt > 0.0 {
+        z.tick(mut w, f, dt)
+    }
+    z.draw(mut w, f)
+}
+
+/// Writes the live garden state into `out`; see `STATE_*`. Returns how many words were written (16).
+pub fn Zen.fill_state(z: Zen, mut out: [u32]) -> u32 {
+    let live: u32 = 0
+    for i in 0..RIPPLES { if z.ripple_live[i] { live += 1 } }
+    let ms = ((z.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let attracted: u32 = if z.attr_k > 0.04 { KOI.to_u32() } else { 0 }
+    let values: [u32; 16] = [
+        ms, TARGET_HZ, (z.frames & 0xffff_ffff).to_u32(), live, z.ripples_spawned, z.pinches,
+        z.hand_mask, KOI.to_u32(), attracted,
+        ((z.attr_t * 1000.0).to_u64() & 0xffff_ffff).to_u32(),
+        z.attr_x.to_bits(), z.attr_z.to_bits(),
+        FIREFLIES.to_u32(), EMBERS.to_u32(), z.resets, BLOSSOMS.to_u32(),
+    ]
+    let n = std.num.min(out.len, 16)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

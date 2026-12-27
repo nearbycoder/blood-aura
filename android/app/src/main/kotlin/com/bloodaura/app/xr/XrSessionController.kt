@@ -72,8 +72,9 @@ class XrSessionController(
                     startHandTracking(created, onFrame)
                 }
                 null -> {
-                    lastError = "Jetpack XR session creation failed"
-                    Log.w(TAG, lastError)
+                    val msg = "Jetpack XR session creation failed"
+                    lastError = msg
+                    Log.w(TAG, msg)
                 }
                 else -> {
                     lastError = result.toString()

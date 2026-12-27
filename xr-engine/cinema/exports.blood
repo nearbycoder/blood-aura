@@ -1,0 +1,116 @@
+/// The wasm / cdylib boundary for the standalone IMAX Cinema stage (bxr.abi version 1) plus the
+/// live `cinema_command` and `cinema_state` entrypoints used by hosts and simulators.
+namespace blood_cinema
+
+struct State {
+    world: bxr.World
+    cinema: Aura
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 4096
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 512
+    cfg[bxr.abi.CFG_MAX_EVENTS] = 128
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_AR | bxr.abi.WANT_HANDS | bxr.abi.WANT_ANCHORS
+    cfg[bxr.abi.CFG_TARGET_HZ] = TARGET_HZ
+    let (world, cinema) = setup()
+    std.hot.box_new<State>(State { world, cinema })
+}
+
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    s.cinema.step(mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = 0
+    out[bxr.abi.OUT_HOLDS] = 0
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_text")
+pub fn bxr_copy_text(h: u64, _id: u32, _out: [u8]) -> u32 {
+    let (lease, s) = open(h)
+    close(move lease, move s)
+    0
+}
+
+@export("bxr_loaded")
+pub fn bxr_loaded(h: u64, kind: u32, id: u32, radius: f32, triangles: u32) {
+    let (lease, s) = open(h)
+    s.world.loaded(kind, id, radius, triangles)
+    close(move lease, move s)
+}
+
+@export("bxr_restore")
+pub fn bxr_restore(h: u64, key: [u8], value: [u8]) {
+    let (lease, s) = open(h)
+    s.world.restore(key, value)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
+
+/// Applies one numeric cinema command (`op`, `val`). Returns 0 on success, 1 for an unknown opcode.
+@export("cinema_command")
+pub fn cinema_command(h: u64, op: u32, val: f32) -> u32 {
+    let (lease, s) = open(h)
+    let code = s.cinema.command(op, val)
+    close(move lease, move s)
+    code
+}
+
+/// Copies the cinema status words into `out`; returns how many u32 words were written (up to 16).
+@export("cinema_state")
+pub fn cinema_state(h: u64, mut out: [u32]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.cinema.fill_state(mut out)
+    close(move lease, move s)
+    n
+}

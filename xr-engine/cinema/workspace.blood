@@ -1,0 +1,8 @@
+/// Standalone workspace for the Blood Aura IMAX Cinema stage.
+/// The engine members point at ../../vendor/blood-xr/engine/*; tools/build-cinema.mjs stages this
+/// package beside them in a temporary workspace whose root is their common ancestor, because Blood
+/// only admits members inside a workspace's own root. The shared repo workspace.blood is untouched.
+Workspace {
+    members: ["../../vendor/blood-xr/engine/*", "."]
+    toolchain: "0.0.22"
+}

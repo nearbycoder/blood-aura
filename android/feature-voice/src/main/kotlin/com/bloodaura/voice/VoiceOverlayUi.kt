@@ -919,3 +919,17 @@ fun AuraVoiceAndOpenAiPanel(
         }
     }
 }
+
+private fun Modifier.rimModifier(
+    cornerRadius: Dp = 16.dp,
+    borderWidth: Dp = 1.5.dp,
+): Modifier = this.border(
+    width = borderWidth,
+    brush = Brush.linearGradient(
+        colors = listOf(
+            AuraPalette.Crimson.copy(alpha = 0.85f),
+            AuraPalette.Cyan.copy(alpha = 0.75f),
+        ),
+    ),
+    shape = RoundedCornerShape(cornerRadius),
+)

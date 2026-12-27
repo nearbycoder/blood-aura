@@ -13,7 +13,10 @@
   <a href="https://nearbycoder.github.io/blood-aura/"><strong>Launch Interactive Live Showcase &amp; Spatial Simulator ↗</strong></a> ·
   <a href="docs/SPECS_XREAL_AURA.md">XREAL Aura Specs</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/VOICE_AND_OPENAI.md">Voice &amp; OpenAI Setup</a>
+  <a href="docs/GESTURES_AND_UX.md">Gestures &amp; UX</a> ·
+  <a href="docs/CINEMA_AND_GAMING.md">Cinema &amp; Gaming</a> ·
+  <a href="docs/VOICE_AND_OPENAI.md">Voice &amp; OpenAI</a> ·
+  <a href="docs/BLOOD_XR_PLUGIN_GUIDE.md">Blood XR Plugins</a>
 </p>
 
 ---

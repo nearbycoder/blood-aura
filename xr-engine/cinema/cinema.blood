@@ -1,0 +1,1158 @@
+/// Blood Aura IMAX Cinema: a curved multi-segment theater screen, reactive ambilight rim halo,
+/// four theater environs, simulated cinema luminance and bare-hand floating theater controls.
+/// Every drawable is a hidden pool member spawned once in `setup`, so warm frames allocate nothing.
+namespace blood_cinema
+
+pub const TARGET_HZ: u32 = 90
+pub const NONE: u32 = 0xffff_ffff
+
+pub const ENV_VOID: u32 = 0
+pub const ENV_STARFIELD: u32 = 1
+pub const ENV_AURORA: u32 = 2
+pub const ENV_DRIVEIN: u32 = 3
+
+pub const ASPECT_16_9: u32 = 0
+pub const ASPECT_21_9: u32 = 1
+pub const ASPECT_2_39: u32 = 2
+
+pub const MIN_CURVE: f32 = 0.0
+pub const MAX_CURVE: f32 = 50.0
+pub const MIN_SIZE: f32 = 100.0
+pub const MAX_SIZE: f32 = 300.0
+pub const MIN_DIST: f32 = 2.0
+pub const MAX_DIST: f32 = 8.0
+pub const DEFAULT_CURVE: f32 = 38.0
+pub const DEFAULT_SIZE: f32 = 240.0
+pub const DEFAULT_DIST: f32 = 4.6
+pub const DEFAULT_AMBIENT: f32 = 0.80
+pub const DEFAULT_LUMINANCE: f32 = 0.90
+
+/// One 3-segment group of the 9-panel screen.
+pub const SEGMENTS: u64 = 9
+const DEG: f32 = 0.017453292519943295
+
+/// Floating controls, reachable below the screen: scrub (left), curve (middle), dimming (right).
+const TRACK_Y: f32 = 1.04
+const TRACK_Z: f32 = -1.22
+const TRACK_W: f32 = 0.46
+const TRACK_H: f32 = 0.032
+const SLIDER_X: [f32; 3] = [-0.54f32, 0.0, 0.54]
+const CTRL_TILT: f32 = -0.30
+const ENV_ORB_Y: f32 = 0.85
+const ENV_ORB_Z: f32 = -1.20
+const ENV_ORB_X: [f32; 4] = [-0.27f32, -0.09, 0.09, 0.27]
+
+const ASPECTS: [f32; 3] = [1.7777778f32, 2.3333333, 2.39]
+const ASPECT_PERMILLE: [u32; 3] = [1778u32, 2333, 2390]
+
+const CYAN: math.Vec3 = math.Vec3.new(0.18, 0.72, 1.0)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+/// Five cinematic scene looks, sampled and smoothly blended along the film timeline.
+const SCENE_CENTER: [math.Vec3; 5] = [
+    math.Vec3.new(1.00f32, 0.62, 0.22),
+    math.Vec3.new(0.10, 0.55, 0.95),
+    math.Vec3.new(0.98, 0.12, 0.30),
+    math.Vec3.new(0.16, 0.82, 0.46),
+    math.Vec3.new(0.56, 0.30, 0.95),
+]
+const SCENE_EDGE: [math.Vec3; 5] = [
+    math.Vec3.new(0.32f32, 0.12, 0.03),
+    math.Vec3.new(0.02, 0.10, 0.34),
+    math.Vec3.new(0.24, 0.02, 0.10),
+    math.Vec3.new(0.02, 0.22, 0.12),
+    math.Vec3.new(0.12, 0.04, 0.30),
+]
+const SCENE_ACCENT: [math.Vec3; 5] = [
+    math.Vec3.new(1.00f32, 0.88, 0.52),
+    math.Vec3.new(0.42, 0.95, 1.00),
+    math.Vec3.new(1.00, 0.58, 0.68),
+    math.Vec3.new(0.70, 1.00, 0.55),
+    math.Vec3.new(0.88, 0.68, 1.00),
+]
+const SCENE_LUM: [f32; 5] = [0.98f32, 0.84, 0.90, 0.78, 0.72]
+
+const CAR_X: [f32; 6] = [-3.6f32, 3.6, -5.2, 5.2, -4.4, 4.4]
+const CAR_Z: [f32; 6] = [-5.8f32, -5.8, -2.8, -2.8, 1.0, 1.0]
+const CAR_YAW: [f32; 6] = [0.10f32, -0.10, 0.22, -0.22, 0.04, -0.04]
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+@inline(always)
+fn quat_x(angle: f32) -> math.Quat { math.Quat.from_rotation_x(angle) }
+
+@inline(always)
+fn hash01(n: f32) -> f32 {
+    let v = std.f32.sin(n * 12.9898 + 4.1414) * 43758.5453
+    v - std.f32.floor(v)
+}
+
+priv fn place(
+    mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32,
+) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+priv fn local_at(center: math.Vec3, yaw: f32, lx: f32, ly: f32, lz: f32) -> math.Vec3 {
+    let (s, c) = std.f32.sin_cos(yaw)
+    let right = math.Vec3.new(c, 0.0, -s)
+    let forward = math.Vec3.new(s, 0.0, c)
+    center.add(right.scale(lx)).add(math.Vec3.new(0.0, ly, 0.0)).add(forward.scale(lz))
+}
+
+@derive(Copy)
+struct ScreenLayout {
+    cy: f32
+    cz: f32
+    width: f32
+    height: f32
+    theta: f32
+    radius: f32
+    seg_angle: f32
+    seg_w: f32
+}
+
+priv fn layout_of(a: Aura) -> ScreenLayout {
+    let ar = ASPECTS[a.aspect.to_u64()]
+    let diag = clampf(a.size_in, MIN_SIZE, MAX_SIZE) * 0.0254
+    let height = diag / std.f32.sqrt(1.0 + ar * ar)
+    let width = ar * height
+    let theta = clampf(a.curve_deg, MIN_CURVE, MAX_CURVE) * DEG
+    let curved = theta > 0.0001
+    let radius = if curved { width / theta } else { 1000000.0 }
+    let seg_angle = theta / SEGMENTS.to_f32()
+    let seg_w = if curved { 2.0 * radius * std.f32.sin(seg_angle * 0.5) } else { width / SEGMENTS.to_f32() }
+    let cy = fmax(1.56 + height * 0.05, 0.42 + height * 0.5)
+    ScreenLayout {
+        cy, cz: -clampf(a.distance, MIN_DIST, MAX_DIST), width, height, theta, radius, seg_angle, seg_w,
+    }
+}
+
+/// World position, depth and yaw at fraction `frac` (0 left edge .. 1 right edge) of the curved screen.
+priv fn arc_at(l: ScreenLayout, frac: f32) -> (f32, f32, f32) {
+    if l.theta < 0.0001 {
+        return ((frac - 0.5) * l.width, l.cz, 0.0)
+    }
+    let ang = (frac - 0.5) * l.theta
+    let (s, c) = std.f32.sin_cos(ang)
+    (l.radius * s, l.cz + l.radius * (1.0 - c), -ang)
+}
+
+@derive(Copy)
+struct Palette {
+    center: math.Vec3
+    edge: math.Vec3
+    accent: math.Vec3
+    lum: f32
+}
+
+priv fn sample_palette(t: f32) -> Palette {
+    let u = clampf(t, 0.0, 0.9999) * 5.0
+    let k = std.f32.floor(u)
+    let i = clampf(k, 0.0, 4.0).to_u64()
+    let f = u - k
+    let g = bxr.anim.ease(.InOutSine, f)
+    let j = (i + 1) % 5
+    Palette {
+        center: mix3(SCENE_CENTER[i], SCENE_CENTER[j], g)
+        edge: mix3(SCENE_EDGE[i], SCENE_EDGE[j], g)
+        accent: mix3(SCENE_ACCENT[i], SCENE_ACCENT[j], g)
+        lum: SCENE_LUM[i] + (SCENE_LUM[j] - SCENE_LUM[i]) * g
+    }
+}
+
+priv fn slider_color(i: u32) -> math.Vec3 {
+    if i == 0 { return math.Vec3.new(0.28, 0.82, 1.0) }
+    if i == 1 { return math.Vec3.new(1.0, 0.40, 0.20) }
+    math.Vec3.new(1.0, 0.80, 0.30)
+}
+
+priv fn env_color(i: u32) -> math.Vec3 {
+    if i == 0 { return math.Vec3.new(0.62, 0.68, 0.88) }
+    if i == 1 { return math.Vec3.new(0.26, 0.68, 1.0) }
+    if i == 2 { return math.Vec3.new(1.0, 0.16, 0.26) }
+    math.Vec3.new(1.0, 0.50, 0.18)
+}
+
+priv fn rim_color(a: Aura, pal: Palette) -> math.Vec3 {
+    if a.env == ENV_STARFIELD { return mix3(math.Vec3.new(0.24, 0.60, 1.0), pal.accent, 0.28) }
+    if a.env == ENV_AURORA { return mix3(math.Vec3.new(1.0, 0.12, 0.24), pal.accent, 0.34) }
+    if a.env == ENV_DRIVEIN { return mix3(math.Vec3.new(1.0, 0.44, 0.16), pal.accent, 0.28) }
+    mix3(pal.accent, WHITE, 0.30)
+}
+
+@inline(always)
+fn slider_center(i: u64) -> math.Vec3 {
+    math.Vec3.new(SLIDER_X[i], TRACK_Y, TRACK_Z)
+}
+
+@inline(always)
+fn env_orb_center(i: u64) -> math.Vec3 {
+    math.Vec3.new(ENV_ORB_X[i], ENV_ORB_Y, ENV_ORB_Z)
+}
+
+/// The whole cinema stage. Constructed once at `bxr_boot`; every visual is a hidden pool member.
+pub struct Aura {
+    tracker: bxr.input.Tracker
+    hands: bxr.interact.Hands
+    env: u32
+    aspect: u32
+    curve_deg: f32
+    size_in: f32
+    distance: f32
+    ambient: f32
+    luminance: f32
+    movie_t: f32
+    time: f32
+    frames: u64
+    lum_smooth: f32
+    env_fade: f32
+    active_ctrl: u32
+    drag_hand: [u32; 2]
+    drag_offset: [f32; 2]
+    cmd_count: u32
+    last_op: u32
+    touches: u32
+
+    light_mat: bxr.MaterialId
+    halo_mat: bxr.MaterialId
+    ground_mat: bxr.MaterialId
+    car_mat: bxr.MaterialId
+
+    screen: [bxr.Entity; 9]
+    pic_hi: [bxr.Entity; 9]
+    pic_lo: [bxr.Entity; 9]
+    bezel_t: [bxr.Entity; 9]
+    bezel_b: [bxr.Entity; 9]
+    seam: [bxr.Entity; 8]
+    post: [bxr.Entity; 2]
+    rim_top: [bxr.Entity; 9]
+    rim_bot: [bxr.Entity; 9]
+    rim_side: [bxr.Entity; 2]
+    bloom: [bxr.Entity; 8]
+
+    track: [bxr.Entity; 3]
+    fill: [bxr.Entity; 3]
+    knob: [bxr.Entity; 3]
+    knob_halo: [bxr.Entity; 3]
+    knob_ring: [bxr.Entity; 3]
+    tick: [bxr.Entity; 15]
+    env_orb: [bxr.Entity; 4]
+    env_core: [bxr.Entity; 4]
+    env_ring: [bxr.Entity; 4]
+
+    stars: [bxr.Entity; 72]
+    dome: [bxr.Entity; 7]
+    aurora: [bxr.Entity; 24]
+    cars: [bxr.Entity; 6]
+    car_top: [bxr.Entity; 6]
+    car_tail: [bxr.Entity; 6]
+    car_glow: [bxr.Entity; 6]
+    posts: [bxr.Entity; 8]
+    post_tip: [bxr.Entity; 8]
+    moon: bxr.Entity
+    moon_core: bxr.Entity
+    ground: bxr.Entity
+    road: [bxr.Entity; 2]
+    horizon: [bxr.Entity; 2]
+}
+
+/// Builds the cinema world and every pooled drawable once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Aura) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+    let quad = w.mesh(bxr.geo.quad(1.0, 1.0))
+    let sphere = w.mesh(bxr.geo.sphere(1.0, 16, 10))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 16))
+    let ring_fine = w.mesh(bxr.geo.torus(1.0, 0.0035, 48, 4))
+    let ring_bold = w.mesh(bxr.geo.torus(1.0, 0.045, 28, 6))
+    let plane_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+    let car_mesh = w.mesh(bxr.geo.rounded_box(math.Vec3.ONE, 0.22, 1))
+
+    let light_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.8))
+    let ground_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: math.Vec3.new(0.007, 0.010, 0.025) })
+    let car_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: math.Vec3.new(0.030, 0.040, 0.082) })
+    let skin = w.material(bxr.Material { color: math.Vec3.new(0.88, 0.45, 0.50), roughness: 0.55 })
+    w.name_material(skin, "hands")
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let screen: [bxr.Entity; 9] = [zero; 9]
+    let pic_hi: [bxr.Entity; 9] = [zero; 9]
+    let pic_lo: [bxr.Entity; 9] = [zero; 9]
+    let bezel_t: [bxr.Entity; 9] = [zero; 9]
+    let bezel_b: [bxr.Entity; 9] = [zero; 9]
+    let seam: [bxr.Entity; 8] = [zero; 8]
+    let post: [bxr.Entity; 2] = [zero; 2]
+    let rim_top: [bxr.Entity; 9] = [zero; 9]
+    let rim_bot: [bxr.Entity; 9] = [zero; 9]
+    let rim_side: [bxr.Entity; 2] = [zero; 2]
+    let bloom: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..9u64 {
+        screen[i] = w.spawn_hidden(quad, light_mat)
+        pic_hi[i] = w.spawn_hidden(quad, light_mat)
+        pic_lo[i] = w.spawn_hidden(quad, light_mat)
+        bezel_t[i] = w.spawn_hidden(quad, light_mat)
+        bezel_b[i] = w.spawn_hidden(quad, light_mat)
+        rim_top[i] = w.spawn_hidden(quad, light_mat)
+        rim_bot[i] = w.spawn_hidden(quad, light_mat)
+    }
+    for i in 0..8u64 { seam[i] = w.spawn_hidden(quad, light_mat) }
+    for i in 0..2u64 {
+        post[i] = w.spawn_hidden(quad, light_mat)
+        rim_side[i] = w.spawn_hidden(quad, light_mat)
+    }
+    for i in 0..8u64 { bloom[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let track: [bxr.Entity; 3] = [zero; 3]
+    let fill: [bxr.Entity; 3] = [zero; 3]
+    let knob: [bxr.Entity; 3] = [zero; 3]
+    let knob_halo: [bxr.Entity; 3] = [zero; 3]
+    let knob_ring: [bxr.Entity; 3] = [zero; 3]
+    for i in 0..3u64 {
+        track[i] = w.spawn_hidden(quad, light_mat)
+        fill[i] = w.spawn_hidden(quad, light_mat)
+        knob[i] = w.spawn_hidden(sphere, light_mat)
+        knob_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        knob_ring[i] = w.spawn_hidden(ring_bold, light_mat)
+    }
+    let tick: [bxr.Entity; 15] = [zero; 15]
+    for i in 0..15u64 { tick[i] = w.spawn_hidden(quad, light_mat) }
+
+    let env_orb: [bxr.Entity; 4] = [zero; 4]
+    let env_core: [bxr.Entity; 4] = [zero; 4]
+    let env_ring: [bxr.Entity; 4] = [zero; 4]
+    for i in 0..4u64 {
+        env_orb[i] = w.spawn_hidden(sphere, light_mat)
+        env_core[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        env_ring[i] = w.spawn_hidden(ring_bold, light_mat)
+    }
+
+    let stars: [bxr.Entity; 72] = [zero; 72]
+    for i in 0..72u64 { stars[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+    let dome: [bxr.Entity; 7] = [zero; 7]
+    for i in 0..7u64 { dome[i] = w.spawn_hidden(ring_fine, light_mat) }
+    let aurora: [bxr.Entity; 24] = [zero; 24]
+    for i in 0..24u64 { aurora[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let cars: [bxr.Entity; 6] = [zero; 6]
+    let car_top: [bxr.Entity; 6] = [zero; 6]
+    let car_tail: [bxr.Entity; 6] = [zero; 6]
+    let car_glow: [bxr.Entity; 6] = [zero; 6]
+    for i in 0..6u64 {
+        cars[i] = w.spawn_hidden(car_mesh, car_mat)
+        car_top[i] = w.spawn_hidden(car_mesh, car_mat)
+        car_tail[i] = w.spawn_hidden(quad, light_mat)
+        car_glow[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+    let posts: [bxr.Entity; 8] = [zero; 8]
+    let post_tip: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..8u64 {
+        posts[i] = w.spawn_hidden(quad, light_mat)
+        post_tip[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+    let moon = w.spawn_hidden(halo_mesh, halo_mat)
+    let moon_core = w.spawn_hidden(sphere, light_mat)
+    let ground = w.spawn_hidden(plane_mesh, ground_mat)
+    let road: [bxr.Entity; 2] = [zero; 2]
+    let horizon: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        road[i] = w.spawn_hidden(quad, light_mat)
+        horizon[i] = w.spawn_hidden(halo_mesh, halo_mat)
+    }
+
+    let look = bxr.interact.Look.new(mut w)
+    let hands = bxr.interact.Hands.new(mut w, skin, look)
+
+    let aura = Aura {
+        tracker: bxr.input.Tracker.new()
+        hands
+        env: ENV_VOID
+        aspect: ASPECT_16_9
+        curve_deg: DEFAULT_CURVE
+        size_in: DEFAULT_SIZE
+        distance: DEFAULT_DIST
+        ambient: DEFAULT_AMBIENT
+        luminance: DEFAULT_LUMINANCE
+        movie_t: 0.0
+        time: 0.0
+        frames: 0
+        lum_smooth: 0.62
+        env_fade: 0.0
+        active_ctrl: NONE
+        drag_hand: [NONE; 2]
+        drag_offset: [0.0; 2]
+        cmd_count: 0
+        last_op: NONE
+        touches: 0
+        light_mat, halo_mat, ground_mat, car_mat
+        screen, pic_hi, pic_lo, bezel_t, bezel_b, seam, post, rim_top, rim_bot, rim_side, bloom
+        track, fill, knob, knob_halo, knob_ring, tick, env_orb, env_core, env_ring
+        stars, dome, aurora, cars, car_top, car_tail, car_glow, posts, post_tip, moon, moon_core, ground, road, horizon
+    }
+    (w, aura)
+}
+
+// ── State and commands ────────────────────────────────────────────────────────────────────────
+
+pub fn Aura.reset(mut a: Aura) {
+    a.env = ENV_VOID
+    a.aspect = ASPECT_16_9
+    a.curve_deg = DEFAULT_CURVE
+    a.size_in = DEFAULT_SIZE
+    a.distance = DEFAULT_DIST
+    a.ambient = DEFAULT_AMBIENT
+    a.luminance = DEFAULT_LUMINANCE
+    a.movie_t = 0.0
+    a.lum_smooth = 0.62
+    a.env_fade = 0.0
+    a.drag_hand = [NONE; 2]
+    a.drag_offset = [0.0; 2]
+    a.active_ctrl = NONE
+}
+
+pub fn Aura.set_curve(mut a: Aura, degrees: f32) {
+    a.curve_deg = clampf(degrees, MIN_CURVE, MAX_CURVE)
+}
+
+pub fn Aura.set_aspect(mut a: Aura, aspect: u32) {
+    a.aspect = if aspect > ASPECT_2_39 { ASPECT_2_39 } else { aspect }
+}
+
+pub fn Aura.set_env(mut a: Aura, env: u32) {
+    let e = if env > ENV_DRIVEIN { ENV_DRIVEIN } else { env }
+    if e != a.env {
+        a.env = e
+        a.env_fade = 0.0
+    }
+}
+
+pub fn Aura.set_size(mut a: Aura, inches: f32) {
+    a.size_in = clampf(inches, MIN_SIZE, MAX_SIZE)
+}
+
+pub fn Aura.set_distance(mut a: Aura, metres: f32) {
+    a.distance = clampf(metres, MIN_DIST, MAX_DIST)
+}
+
+pub fn Aura.set_ambient(mut a: Aura, level: f32) {
+    a.ambient = clampf(level, 0.0, 1.0)
+}
+
+pub fn Aura.set_luminance(mut a: Aura, level: f32) {
+    a.luminance = clampf(level, 0.0, 1.0)
+}
+
+pub fn Aura.set_scrub(mut a: Aura, t: f32) {
+    a.movie_t = clampf(t, 0.0, 0.9999)
+}
+
+pub fn Aura.slider_value(a: Aura, idx: u32) -> f32 {
+    if idx == 0 { return clampf(a.movie_t, 0.0, 1.0) }
+    if idx == 1 { return clampf(a.curve_deg / MAX_CURVE, 0.0, 1.0) }
+    clampf(a.ambient, 0.0, 1.0)
+}
+
+pub fn Aura.set_slider(mut a: Aura, idx: u32, v: f32) {
+    let c = clampf(v, 0.0, 1.0)
+    if idx == 0 { a.movie_t = c } else if idx == 1 { a.curve_deg = c * MAX_CURVE } else { a.ambient = c }
+}
+
+/// Numeric live command opcodes, applied through `cinema_command`.
+pub const CMD_SET_CURVATURE: u32 = 0
+pub const CMD_SET_ASPECT: u32 = 1
+pub const CMD_SET_ENVIRONMENT: u32 = 2
+pub const CMD_SET_SIZE: u32 = 3
+pub const CMD_SET_AMBIENT: u32 = 4
+pub const CMD_SET_DISTANCE: u32 = 5
+pub const CMD_SET_LUMINANCE: u32 = 6
+pub const CMD_SET_SCRUB: u32 = 7
+pub const CMD_CYCLE_ASPECT: u32 = 8
+pub const CMD_CYCLE_ENVIRONMENT: u32 = 9
+pub const CMD_RESET: u32 = 10
+
+priv fn index_of(val: f32, hi: f32) -> u32 {
+    (clampf(val, 0.0, hi) + 0.5).to_u32()
+}
+
+/// Applies one numeric cinema command. Returns 0 on success, 1 for an unknown opcode.
+pub fn Aura.command(mut a: Aura, op: u32, val: f32) -> u32 {
+    if op == CMD_SET_CURVATURE {
+        a.set_curve(val)
+    } else if op == CMD_SET_ASPECT {
+        a.set_aspect(index_of(val, 2.0))
+    } else if op == CMD_SET_ENVIRONMENT {
+        a.set_env(index_of(val, 3.0))
+    } else if op == CMD_SET_SIZE {
+        a.set_size(val)
+    } else if op == CMD_SET_AMBIENT {
+        a.set_ambient(val)
+    } else if op == CMD_SET_DISTANCE {
+        a.set_distance(val)
+    } else if op == CMD_SET_LUMINANCE {
+        a.set_luminance(val)
+    } else if op == CMD_SET_SCRUB {
+        a.set_scrub(val)
+    } else if op == CMD_CYCLE_ASPECT {
+        a.set_aspect((a.aspect + 1) % 3)
+    } else if op == CMD_CYCLE_ENVIRONMENT {
+        a.set_env((a.env + 1) % 4)
+    } else if op == CMD_RESET {
+        a.reset()
+    } else {
+        return 1
+    }
+    a.last_op = op
+    a.cmd_count += 1
+    0
+}
+
+/// Status words read back by `cinema_state`:
+/// version, env, aspect index, curve centi-deg, size inches, ambient permille, distance mm,
+/// smoothed luminance permille, frames, time ms, active slider, target Hz, screen width mm,
+/// aspect ratio permille, scrub/timeline permille, command count.
+pub fn Aura.fill_state(a: Aura, mut out: [u32]) -> u32 {
+    let l = layout_of(a)
+    let values = [
+        bxr.abi.VERSION, a.env, a.aspect, (a.curve_deg * 100.0 + 0.5).to_u32(),
+        (a.size_in + 0.5).to_u32(), (clampf(a.ambient, 0.0, 1.0) * 1000.0 + 0.5).to_u32(),
+        (a.distance * 1000.0 + 0.5).to_u32(), (clampf(a.lum_smooth, 0.0, 1.0) * 1000.0 + 0.5).to_u32(),
+        (a.frames & 0xffff_ffff).to_u32(), (a.time * 1000.0).to_u32(), a.active_ctrl, TARGET_HZ,
+        (l.width * 1000.0 + 0.5).to_u32(), ASPECT_PERMILLE[a.aspect.to_u64()],
+        (clampf(a.movie_t, 0.0, 1.0) * 1000.0 + 0.5).to_u32(), a.cmd_count & 0xffff_ffff,
+    ]
+    let n = std.num.min(out.len, 16)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}
+
+// ── Frame step ───────────────────────────────────────────────────────────────────────────────
+
+pub fn Aura.step(mut a: Aura, mut w: bxr.World, f: bxr.input.Frame) {
+    let dt = clampf(f.dt, 0.0, 0.1)
+    a.time += dt
+    a.frames += 1
+    if a.env != ENV_VOID { a.env_fade = clampf(a.env_fade + dt * 2.2, 0.0, 1.0) }
+    let dragging = a.drag_hand[0] != NONE || a.drag_hand[1] != NONE
+    if !dragging && dt > 0.0 {
+        a.movie_t += dt * 0.028
+        if a.movie_t >= 0.9999 { a.movie_t -= 0.9999 }
+    }
+    let pal = sample_palette(a.movie_t)
+    let flick = 0.82 + 0.12 * std.f32.sin(a.time * 1.3) + 0.06 * std.f32.sin(a.time * 3.1 + 0.7)
+    let target = clampf(pal.lum * a.luminance * flick, 0.0, 1.2)
+    if dt > 0.0 {
+        let k = 1.0 - std.f32.exp(-dt * 2.6)
+        a.lum_smooth = a.lum_smooth + (target - a.lum_smooth) * k
+    } else {
+        a.lum_smooth = target
+    }
+    a.tracker.update(f)
+    process_input(mut w, mut a, f)
+    draw_screen(mut w, a)
+    draw_controls(mut w, a)
+    draw_env(mut w, mut a, f)
+    a.hands.draw(mut w, a.tracker, f)
+}
+
+// ── Floating controls and interactions ───────────────────────────────────────────────────────
+
+fn ray_sphere(origin: math.Vec3, dir: math.Vec3, center: math.Vec3, radius: f32) -> f32 {
+    let oc = origin.sub(center)
+    let b = oc.dot(dir)
+    let c = oc.dot(oc) - radius * radius
+    let disc = b * b - c
+    if disc < 0.0 { return -1.0 }
+    let root = std.f32.sqrt(disc)
+    let t = -b - root
+    if t > 0.05 { return t }
+    let t2 = -b + root
+    if t2 > 0.05 { t2 } else { -1.0 }
+}
+
+fn slider_near(p: math.Vec3, k: u64) -> bool {
+    let dx = p.x - SLIDER_X[k]
+    if dx.abs() > TRACK_W * 0.5 + 0.05 { return false }
+    if (p.y - TRACK_Y).abs() > 0.10 { return false }
+    (p.z - TRACK_Z).abs() <= 0.14
+}
+
+@derive(Copy)
+struct Pick {
+    ctrl: u32
+    t: f32
+    x: f32
+}
+
+/// Nearest theater control under a hand touch or aim ray: 0..2 sliders, 3..6 environment orbs.
+priv fn pick_control(act: bxr.interact.Actor) -> Pick {
+    let dir = act.aim.forward()
+    for k in 0..4u64 {
+        let c = env_orb_center(k)
+        if act.pinch.distance(c) < 0.105 || act.tip.distance(c) < 0.105 {
+            return Pick { ctrl: 3 + k.to_u32(), t: 0.30, x: 0.0 }
+        }
+    }
+    for k in 0..3u64 {
+        if slider_near(act.pinch, k) {
+            return Pick { ctrl: k.to_u32(), t: 0.30, x: act.pinch.x }
+        }
+        if slider_near(act.tip, k) {
+            return Pick { ctrl: k.to_u32(), t: 0.30, x: act.tip.x }
+        }
+    }
+    if dir.z < -0.02 {
+        let t = (TRACK_Z - act.aim.pos.z) / dir.z
+        if t > 0.10 && t < 3.5 {
+            let hx = act.aim.pos.x + dir.x * t
+            let hy = act.aim.pos.y + dir.y * t
+            if hy > TRACK_Y - 0.13 && hy < TRACK_Y + 0.16
+                && hx > SLIDER_X[0] - TRACK_W * 0.5 - 0.02
+                && hx < SLIDER_X[2] + TRACK_W * 0.5 + 0.02 {
+                let idx = if hx < -0.27 { 0u32 } else if hx < 0.27 { 1u32 } else { 2u32 }
+                return Pick { ctrl: idx, t, x: hx }
+            }
+        }
+    }
+    let best = NONE
+    let best_t: f32 = 100.0
+    for k in 0..4u64 {
+        let c = env_orb_center(k)
+        let t = ray_sphere(act.aim.pos, dir, c, 0.10)
+        if t > 0.0 && t < best_t && act.aim.pos.distance(c) < 2.8 {
+            best = 3 + k.to_u32()
+            best_t = t
+        }
+    }
+    if best != NONE { return Pick { ctrl: best, t: best_t, x: 0.0 } }
+    Pick { ctrl: NONE, t: 0.0, x: 0.0 }
+}
+
+priv fn apply_slider_x(mut a: Aura, idx: u32, x: f32) {
+    let cx = SLIDER_X[idx.to_u64()]
+    let left = cx - TRACK_W * 0.5
+    a.set_slider(idx, (x - left) / TRACK_W)
+}
+
+priv fn process_input(mut w: bxr.World, mut a: Aura, f: bxr.input.Frame) {
+    let actors = bxr.interact.actors(a.tracker, f)
+    a.active_ctrl = NONE
+    for i in 0..2u64 {
+        let act = actors[i]
+        let pick = if act.active { pick_control(act) } else { Pick { ctrl: NONE, t: 0.0, x: 0.0 } }
+        let press_down = act.grab.down || act.select.down
+        let press_held = act.grab.held || act.select.held
+        let dragging = a.drag_hand[i] != NONE
+        if dragging {
+            let idx = a.drag_hand[i]
+            if !act.active || !press_held {
+                a.drag_hand[i] = NONE
+                w.sound(bxr.abi.SND_DROP, act.pinch, 0.20, 1.0, 1.5)
+            } else {
+                apply_slider_x(mut a, idx, act.pinch.x + a.drag_offset[i])
+                a.active_ctrl = idx
+            }
+        } else if act.active && press_down && pick.ctrl != NONE {
+            a.touches += 1
+            if pick.ctrl < 3 {
+                let idx = pick.ctrl
+                a.drag_hand[i] = idx
+                a.drag_offset[i] = pick.x - act.pinch.x
+                a.active_ctrl = idx
+                apply_slider_x(mut a, idx, pick.x)
+                w.haptic(i.to_u32(), 0.24, 10.0)
+                w.sound(bxr.abi.SND_CLICK, act.pinch, 0.30, 1.15, 1.8)
+            } else {
+                let e = pick.ctrl - 3
+                a.set_env(e)
+                w.haptic(i.to_u32(), 0.32, 14.0)
+                w.sound(bxr.abi.SND_CHIME, env_orb_center(e.to_u64()), 0.35, 1.2, 2.2)
+            }
+        }
+        if act.active && pick.ctrl != NONE && pick.t > 0.0 { w.offer(i, pick.t) }
+    }
+}
+
+priv fn draw_controls(mut w: bxr.World, a: Aura) {
+    let t = a.time
+    let tilt = quat_x(CTRL_TILT)
+    for i in 0..3u64 {
+        let idx = i.to_u32()
+        let v = clampf(a.slider_value(idx), 0.0, 1.0)
+        let c = slider_color(idx)
+        let hot = a.active_ctrl == idx
+        let bob = 0.006 * std.f32.sin(t * 1.6 + i.to_f32() * 1.3)
+        let pos = slider_center(i).add(math.Vec3.new(0.0, bob, 0.0))
+        let bg = mix3(c, math.Vec3.new(0.55, 0.68, 0.92), 0.55)
+        let hot_k: f32 = if hot { 1.0 } else { 0.0 }
+
+        w.set_shown(a.track[i], true)
+        w.set_shown(a.fill[i], true)
+        w.set_shown(a.knob[i], true)
+        w.set_shown(a.knob_halo[i], true)
+        w.set_shown(a.knob_ring[i], true)
+
+        place(mut w, a.track[i], pos, tilt, math.Vec3.new(TRACK_W, TRACK_H, 1.0), tint(bg, 0.22))
+        let fill_w = fmax(v * TRACK_W, 0.012)
+        place(
+            mut w, a.fill[i], pos.add(math.Vec3.new((v - 0.5) * TRACK_W, 0.0, 0.008)), tilt,
+            math.Vec3.new(fill_w, TRACK_H * 0.62, 1.0), tint(c, clampf(0.52 + 0.36 * hot_k, 0.0, 1.0)),
+        )
+        let kp = pos.add(math.Vec3.new((v - 0.5) * TRACK_W, 0.02, 0.050))
+        let kr = (if hot { 0.058 } else { 0.040 }) + 0.004 * std.f32.sin(t * 2.4 + i.to_f32())
+        place(mut w, a.knob[i], kp, math.Quat.IDENTITY, math.Vec3.splat(kr), tint(mix3(c, WHITE, 0.35), 0.95))
+        let hk = clampf(0.30 + 0.32 * hot_k + 0.08 * std.f32.sin(t * 3.0 + i.to_f32()), 0.0, 0.9)
+        place(
+            mut w, a.knob_halo[i], kp.add(math.Vec3.new(0.0, 0.0, 0.016)), math.Quat.IDENTITY,
+            math.Vec3.splat(kr * (if hot { 6.2 } else { 4.6 })), tint(c, hk),
+        )
+        w.set_param(a.knob_halo[i], 0.15 + 0.30 * hot_k)
+        let ring_rot = tilt.mul(quat_x(std.f32.HALF_PI))
+        place(
+            mut w, a.knob_ring[i], kp, ring_rot, math.Vec3.splat(kr * (if hot { 2.5 } else { 1.9 })),
+            tint(mix3(c, WHITE, 0.20), clampf(0.55 + 0.35 * hot_k, 0.0, 1.0)),
+        )
+    }
+    for i in 0..3u64 {
+        let c = slider_color(i.to_u32())
+        let bg = mix3(c, math.Vec3.new(0.55, 0.68, 0.92), 0.55)
+        for j in 0..5u64 {
+            let k = i * 5 + j
+            let frac = j.to_f32() / 4.0
+            let p = slider_center(i).add(math.Vec3.new((frac - 0.5) * TRACK_W, -0.047, 0.004))
+            w.set_shown(a.tick[k], true)
+            place(mut w, a.tick[k], p, tilt, math.Vec3.new(0.008, 0.024, 1.0), tint(bg, 0.34))
+        }
+    }
+    for i in 0..4u64 {
+        let active = i.to_u32() == a.env
+        let c = env_color(i.to_u32())
+        let pulse = 0.5 + 0.5 * std.f32.sin(t * 2.2 + i.to_f32() * 0.9)
+        let pos = env_orb_center(i).add(math.Vec3.new(0.0, 0.006 * std.f32.sin(t * 1.3 + i.to_f32()), 0.0))
+        let r = if active { 0.044 + 0.006 * pulse } else { 0.030 }
+        w.set_shown(a.env_ring[i], true)
+        w.set_shown(a.env_orb[i], true)
+        w.set_shown(a.env_core[i], true)
+        let ring_rot = tilt.mul(quat_x(std.f32.HALF_PI))
+        place(
+            mut w, a.env_ring[i], pos, ring_rot, math.Vec3.splat(r * 2.25),
+            tint(c, clampf(if active { 0.85 } else { 0.28 }, 0.0, 1.0)),
+        )
+        place(
+            mut w, a.env_orb[i], pos, math.Quat.IDENTITY, math.Vec3.splat(r),
+            tint(mix3(c, WHITE, 0.30), clampf(if active { 0.95 } else { 0.42 }, 0.0, 1.0)),
+        )
+        place(
+            mut w, a.env_core[i], pos.add(math.Vec3.new(0.0, 0.0, 0.012)), math.Quat.IDENTITY,
+            math.Vec3.splat(r * (if active { 6.0 } else { 3.6 })),
+            tint(c, clampf(if active { 0.48 + 0.15 * pulse } else { 0.16 }, 0.0, 0.9)),
+        )
+        w.set_param(a.env_core[i], if active { 0.45 } else { 0.15 })
+    }
+}
+
+// ── Curved screen and ambilight rim halo ─────────────────────────────────────────────────────
+
+priv fn draw_screen(mut w: bxr.World, a: Aura) {
+    let l = layout_of(a)
+    let pal = sample_palette(a.movie_t)
+    let t = a.time
+    let lum = clampf(a.lum_smooth, 0.0, 1.0)
+    let amb = clampf(a.ambient, 0.0, 1.0)
+    let pulse = 0.80 + 0.14 * std.f32.sin(t * 2.1) + 0.06 * std.f32.sin(t * 4.7 + 0.8)
+    let rim_energy = clampf(amb * (0.10 + 1.05 * lum) * pulse, 0.0, 1.0)
+    let rim_base = rim_color(a, pal)
+    let bar = clampf(l.height * 0.034 + 0.012, 0.024, 0.11)
+    let strip = clampf(l.height * 0.018 + 0.008, 0.014, 0.05)
+    let seam_w = clampf(l.height * 0.010 + 0.006, 0.008, 0.026)
+    let post_w = clampf(l.height * 0.020 + 0.012, 0.018, 0.065)
+    let frame_col = mix3(pal.center, pal.accent, 0.42)
+    let frame_k = clampf(0.18 + 0.24 * lum, 0.10, 0.46)
+    let rim_k = clampf(0.04 + 0.96 * rim_energy, 0.04, 1.0)
+
+    for i in 0..9u64 {
+        let frac = (i.to_f32() + 0.5) / 9.0
+        let (sx, sz, yaw) = arc_at(l, frac)
+        let center = math.Vec3.new(sx, l.cy, sz)
+        let rot = quat_y(yaw)
+        let u = frac - 0.5
+        let wmid = clampf(1.0 - u.abs() * 2.15, 0.0, 1.0)
+        let col0 = mix3(pal.edge, pal.center, wmid)
+        let wave = 0.5 + 0.5 * std.f32.sin(u * 9.0 + t * 0.8 + a.movie_t * 18.0)
+        let col = mix3(col0, pal.accent, 0.20 * wave)
+        let rim_col = mix3(rim_base, col, 0.28)
+        let rim_h = strip * (1.0 + 0.35 * rim_energy)
+
+        w.set_shown(a.screen[i], true)
+        w.set_shown(a.pic_hi[i], true)
+        w.set_shown(a.pic_lo[i], true)
+        w.set_shown(a.bezel_t[i], true)
+        w.set_shown(a.bezel_b[i], true)
+        w.set_shown(a.rim_top[i], true)
+        w.set_shown(a.rim_bot[i], true)
+
+        place(
+            mut w, a.screen[i], center, rot, math.Vec3.new(l.seg_w * 1.008, l.height, 1.0),
+            tint(col, clampf(0.10 + 0.42 * lum, 0.0, 0.62)),
+        )
+        let bh1 = l.height * (0.20 + 0.10 * lum)
+        let by1 = l.height * (0.10 + 0.07 * std.f32.sin(t * 0.55 + u * 4.0 + a.movie_t * 9.0))
+        let pc1 = mix3(col, WHITE, 0.26 + 0.16 * wave)
+        place(
+            mut w, a.pic_hi[i], local_at(center, yaw, 0.0, by1, 0.012), rot,
+            math.Vec3.new(l.seg_w * 0.88, bh1, 1.0), tint(pc1, clampf(0.24 + 0.52 * lum, 0.0, 0.92)),
+        )
+        let bh2 = l.height * (0.040 + 0.030 * lum)
+        let by2 = l.height * 0.06 * std.f32.sin(t * 0.85 + u * 5.5 + a.movie_t * 24.0)
+        let pc2 = mix3(pal.accent, WHITE, 0.38 + 0.25 * wave)
+        place(
+            mut w, a.pic_lo[i], local_at(center, yaw, 0.0, by2, 0.020), rot,
+            math.Vec3.new(l.seg_w * 0.94, bh2, 1.0), tint(pc2, clampf(0.55 + 0.38 * lum, 0.0, 1.0)),
+        )
+        place(
+            mut w, a.bezel_t[i], local_at(center, yaw, 0.0, l.height * 0.5 + bar * 0.5, 0.018), rot,
+            math.Vec3.new(l.seg_w * 1.02, bar, 1.0), tint(frame_col, frame_k),
+        )
+        place(
+            mut w, a.bezel_b[i], local_at(center, yaw, 0.0, -l.height * 0.5 - bar * 0.5, 0.018), rot,
+            math.Vec3.new(l.seg_w * 1.02, bar, 1.0), tint(frame_col, frame_k),
+        )
+        place(
+            mut w, a.rim_top[i], local_at(center, yaw, 0.0, l.height * 0.5 + bar + strip * 0.9, 0.028), rot,
+            math.Vec3.new(l.seg_w * 1.01, rim_h, 1.0), tint(mix3(rim_col, WHITE, 0.20 * rim_energy), rim_k),
+        )
+        place(
+            mut w, a.rim_bot[i], local_at(center, yaw, 0.0, -l.height * 0.5 - bar - strip * 0.9, 0.028), rot,
+            math.Vec3.new(l.seg_w * 1.01, rim_h, 1.0), tint(mix3(rim_col, WHITE, 0.20 * rim_energy), rim_k),
+        )
+    }
+
+    for i in 0..8u64 {
+        let frac = (i.to_f32() + 1.0) / 9.0
+        let (sx, sz, yaw) = arc_at(l, frac)
+        w.set_shown(a.seam[i], true)
+        place(
+            mut w, a.seam[i], math.Vec3.new(sx, l.cy, sz), quat_y(yaw),
+            math.Vec3.new(seam_w, l.height * 1.02, 1.0),
+            tint(mix3(pal.accent, WHITE, 0.25), clampf(0.22 + 0.22 * lum, 0.0, 0.5)),
+        )
+    }
+
+    for k in 0..2u64 {
+        let frac = if k == 0 { 0.0 } else { 1.0 }
+        let (sx, sz, yaw) = arc_at(l, frac)
+        let pos = math.Vec3.new(sx, l.cy, sz)
+        let sign = if k == 0 { -1.0 } else { 1.0 }
+        w.set_shown(a.post[k], true)
+        w.set_shown(a.rim_side[k], true)
+        place(
+            mut w, a.post[k], local_at(pos, yaw, 0.0, 0.0, 0.014), quat_y(yaw),
+            math.Vec3.new(post_w, l.height * 1.08, 1.0), tint(frame_col, clampf(frame_k + 0.10, 0.0, 0.65)),
+        )
+        place(
+            mut w, a.rim_side[k], local_at(pos, yaw, sign * post_w * 0.72, 0.0, 0.028), quat_y(yaw),
+            math.Vec3.new(strip * 1.25, l.height * 1.02, 1.0), tint(mix3(rim_base, WHITE, 0.15), rim_k),
+        )
+    }
+
+    // Large soft ambilight bloom cards around the rim, pulsing with the screen luminance.
+    let bloom_fracs: [f32; 3] = [0.18f32, 0.5, 0.82]
+    let bloom_k = clampf(0.03 + 0.72 * rim_energy, 0.0, 0.86)
+    let bloom_param = 0.08 + 0.58 * rim_energy
+    for k in 0..3u64 {
+        let (sx, sz, yaw) = arc_at(l, bloom_fracs[k])
+        let top = math.Vec3.new(sx, l.cy + l.height * 0.5 + bar + strip * 2.0 + l.height * 0.10, sz)
+        let bot = math.Vec3.new(sx, l.cy - l.height * 0.5 - bar - strip * 2.0 - l.height * 0.10, sz)
+        w.set_shown(a.bloom[k], true)
+        place(
+            mut w, a.bloom[k], top, quat_y(yaw),
+            math.Vec3.new(l.width * 0.24, l.height * 0.34, 1.0), tint(rim_base, bloom_k),
+        )
+        w.set_param(a.bloom[k], bloom_param)
+        w.set_shown(a.bloom[k + 3], true)
+        place(
+            mut w, a.bloom[k + 3], bot, quat_y(yaw),
+            math.Vec3.new(l.width * 0.24, l.height * 0.34, 1.0), tint(rim_base, bloom_k * 0.85),
+        )
+        w.set_param(a.bloom[k + 3], bloom_param)
+    }
+    for k in 0..2u64 {
+        let frac = if k == 0 { 0.0 } else { 1.0 }
+        let (sx, sz, yaw) = arc_at(l, frac)
+        let side_pos = math.Vec3.new(sx, l.cy, sz)
+        let sign = if k == 0 { -1.0 } else { 1.0 }
+        let idx = 6 + k
+        w.set_shown(a.bloom[idx], true)
+        place(
+            mut w, a.bloom[idx], local_at(side_pos, yaw, sign * post_w * 2.4, 0.0, 0.02), quat_y(yaw),
+            math.Vec3.new(l.width * 0.22, l.height * 0.88, 1.0), tint(mix3(rim_base, pal.center, 0.25), bloom_k * 0.90),
+        )
+        w.set_param(a.bloom[idx], bloom_param)
+    }
+}
+
+// ── Theater environs ─────────────────────────────────────────────────────────────────────────
+
+priv fn set_env_sky(mut w: bxr.World, a: Aura, is_ar: bool) {
+    let e = a.env
+    let fade = bxr.anim.ease(.OutCubic, clampf(a.env_fade, 0.0, 1.0))
+    w.env.exposure = 1.0
+    w.env.lamp.pos = math.Vec3.ZERO
+    w.env.lamp.reach = 0.0
+    w.env.lamp.color = math.Vec3.ZERO
+    w.env.sun_dir = math.Vec3.new(-0.32, -0.72, -0.52).normalize_or_zero()
+    if e == ENV_VOID || is_ar {
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        return
+    }
+    if e == ENV_STARFIELD {
+        w.env.sun_color = math.Vec3.new(0.35, 0.45, 0.72).scale(fade)
+        w.env.sky_top = math.Vec3.new(0.005, 0.012, 0.045).scale(fade)
+        w.env.sky_horizon = math.Vec3.new(0.035, 0.075, 0.20).scale(fade)
+        w.env.sky_ground = math.Vec3.new(0.008, 0.010, 0.024).scale(fade)
+        w.env.fog_start = 14.0
+        w.env.fog_end = 60.0
+        return
+    }
+    if e == ENV_AURORA {
+        w.env.sun_color = math.Vec3.new(0.55, 0.12, 0.22).scale(fade)
+        w.env.sky_top = math.Vec3.new(0.055, 0.006, 0.022).scale(fade)
+        w.env.sky_horizon = math.Vec3.new(0.28, 0.025, 0.07).scale(fade)
+        w.env.sky_ground = math.Vec3.new(0.020, 0.006, 0.012).scale(fade)
+        w.env.fog_start = 8.0
+        w.env.fog_end = 48.0
+        return
+    }
+    w.env.sun_color = math.Vec3.new(0.16, 0.18, 0.32).scale(fade)
+    w.env.sky_top = math.Vec3.new(0.010, 0.016, 0.055).scale(fade)
+    w.env.sky_horizon = math.Vec3.new(0.16, 0.075, 0.20).scale(fade)
+    w.env.sky_ground = math.Vec3.new(0.010, 0.010, 0.020).scale(fade)
+    w.env.fog_start = 10.0
+    w.env.fog_end = 55.0
+}
+
+priv fn draw_env(mut w: bxr.World, mut a: Aura, f: bxr.input.Frame) {
+    let t = a.time
+    let e = a.env
+    let is_ar = f.mode == bxr.abi.MODE_AR || f.blend == bxr.abi.BLEND_ADDITIVE
+    let show_vr = !is_ar
+    let fade = bxr.anim.ease(.OutCubic, clampf(a.env_fade, 0.0, 1.0))
+
+    // Starfield: 72 stars on a dome for env 1, a sparser set of 36 for the midnight drive-in.
+    for i in 0..72u64 {
+        let on = e == ENV_STARFIELD || (e == ENV_DRIVEIN && i < 36)
+        w.set_shown(a.stars[i], on)
+        if !on { continue }
+        let k = i.to_f32()
+        let h1 = hash01(k * 1.37 + 0.71)
+        let h2 = hash01(k * 2.11 + 3.13)
+        let h3 = hash01(k * 3.73 + 5.37)
+        let h4 = hash01(k * 4.91 + 7.77)
+        let drive = e == ENV_DRIVEIN
+        let phi = h1 * std.f32.TAU
+        let yy = if drive { 0.06 + 0.62 * h2 } else { 0.02 + 0.96 * h2 }
+        let rr = std.f32.sqrt(fmax(1.0 - yy * yy, 0.0))
+        let r = if drive { 11.0 + 1.5 * h3 } else { 8.4 + 1.6 * h3 }
+        let pos = math.Vec3.new(std.f32.cos(phi) * rr * r, 1.3 + yy * r, std.f32.sin(phi) * rr * r)
+        let tw = 0.55 + 0.45 * std.f32.sin(t * (0.7 + 1.4 * h4) + k * 1.9)
+        let size = (0.055 + 0.085 * h3) * if drive { 0.72 } else { 1.0 }
+        let star_col = if drive {
+            mix3(math.Vec3.new(0.72, 0.80, 1.0), WHITE, h4 * 0.5)
+        } else {
+            mix3(math.Vec3.new(0.52, 0.72, 1.0), WHITE, h4 * 0.7)
+        }
+        let base = if drive { 0.24 } else { 0.30 }
+        place(
+            mut w, a.stars[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0),
+            tint(star_col, clampf(fade * (base + 0.45 * tw), 0.0, 1.0)),
+        )
+        w.set_param(a.stars[i], 0.12 + 0.28 * tw)
+    }
+
+    // Starfield Dome: curved geodesic constellation rings around the whole theater.
+    for k in 0..7u64 {
+        let on = e == ENV_STARFIELD
+        w.set_shown(a.dome[k], on)
+        if !on { continue }
+        let bright = fade * (0.22 + 0.09 * std.f32.sin(t * 0.45 + k.to_f32() * 1.1))
+        let r: f32 = 9.0
+        if k < 4u64 {
+            let lat = (14.0 + k.to_f32() * 21.0) * DEG
+            let (sl, cl) = std.f32.sin_cos(lat)
+            let pos = math.Vec3.new(0.0, 1.3 + r * sl, 0.0)
+            let q = quat_y(t * 0.04 + k.to_f32()).mul(quat_x(0.05 * std.f32.sin(t * 0.3 + k.to_f32())))
+            place(
+                mut w, a.dome[k], pos, q, math.Vec3.splat(r * cl),
+                tint(mix3(math.Vec3.new(0.22, 0.54, 1.0), math.Vec3.new(0.55, 0.86, 1.0), k.to_f32() * 0.22), clampf(bright, 0.0, 1.0)),
+            )
+        } else {
+            let az = (k - 4).to_f32() * 1.0471976 + t * 0.025
+            let q = quat_y(az).mul(quat_x(std.f32.HALF_PI))
+            place(
+                mut w, a.dome[k], math.Vec3.new(0.0, 1.3, 0.0), q, math.Vec3.splat(r),
+                tint(math.Vec3.new(0.16, 0.40, 0.95), clampf(bright * 0.85, 0.0, 1.0)),
+            )
+        }
+    }
+
+    // Crimson Aurora: layered wavy ribbons of red, magenta and amber glow around the dome.
+    for k in 0..24u64 {
+        let on = e == ENV_AURORA
+        w.set_shown(a.aurora[k], on)
+        if !on { continue }
+        let b = k / 6
+        let j = k % 6
+        let kf = k.to_f32()
+        let az = (-130.0 + j.to_f32() * 52.0 + 7.0 * std.f32.sin(t * 0.25 + b.to_f32() * 1.3 + j.to_f32())) * DEG
+        let r = 6.7 + b.to_f32() * 0.45
+        let y = 3.15 + b.to_f32() * 0.82 + 0.30 * std.f32.sin(t * 0.7 + j.to_f32() * 0.9 + b.to_f32() * 1.7)
+        let pos = math.Vec3.new(r * std.f32.sin(az), y, -r * std.f32.cos(az))
+        let sx = 3.0 + 0.75 * std.f32.sin(t * 0.55 + kf * 0.7)
+        let sy = 2.35 + 0.55 * std.f32.sin(t * 0.80 + j.to_f32() + b.to_f32() * 0.8)
+        let strength = clampf(0.50 + 0.35 * std.f32.sin(t * 0.9 + j.to_f32() * 1.1 + b.to_f32() * 0.8) + 0.15 * std.f32.sin(t * 1.7 + kf), 0.0, 1.0)
+        let tone = 0.5 + 0.5 * std.f32.sin(j.to_f32() * 0.95 + t * 0.35 + b.to_f32() * 0.6)
+        let col = if tone < 0.5 {
+            mix3(math.Vec3.new(1.0, 0.08, 0.20), math.Vec3.new(0.88, 0.10, 0.58), tone * 2.0)
+        } else {
+            mix3(math.Vec3.new(0.88, 0.10, 0.58), math.Vec3.new(1.0, 0.34, 0.14), (tone - 0.5) * 2.0)
+        }
+        place(
+            mut w, a.aurora[k], pos, quat_y(-az), math.Vec3.new(sx, sy, 1.0),
+            tint(col, clampf(fade * (0.12 + 0.34 * strength), 0.0, 0.7)),
+        )
+        w.set_param(a.aurora[k], 0.15 + 0.35 * strength)
+    }
+
+    draw_drivein(mut w, mut a, e == ENV_DRIVEIN, show_vr, fade, t)
+    set_env_sky(mut w, a, is_ar)
+}
+
+priv fn draw_drivein(
+    mut w: bxr.World, mut a: Aura, on: bool, show_vr: bool, fade: f32, t: f32,
+) {
+    // Parked drive-in cars: opaque dark silhouettes in VR, red tail lights in both VR and AR.
+    for k in 0..6u64 {
+        let kf = k.to_f32()
+        let px = CAR_X[k]
+        let pz = CAR_Z[k]
+        let yaw = CAR_YAW[k]
+        let body_on = on && show_vr
+        w.set_shown(a.cars[k], body_on)
+        w.set_shown(a.car_top[k], body_on)
+        w.set_shown(a.car_tail[k], on)
+        w.set_shown(a.car_glow[k], on)
+        if !on { continue }
+        let body_pos = math.Vec3.new(px, 0.46, pz)
+        let rot = quat_y(yaw)
+        if show_vr {
+            place(mut w, a.cars[k], body_pos, rot, math.Vec3.new(1.82, 0.62, 3.95), tint(WHITE, 1.0))
+            place(
+                mut w, a.car_top[k], local_at(body_pos, yaw, 0.0, 0.50, 0.18), rot,
+                math.Vec3.new(1.56, 0.56, 1.95), tint(WHITE, 1.0),
+            )
+        }
+        let tail_pos = local_at(body_pos, yaw, 0.0, 0.18, 1.98)
+        place(
+            mut w, a.car_tail[k], tail_pos, rot, math.Vec3.new(0.72, 0.070, 1.0),
+            tint(math.Vec3.new(1.0, 0.10, 0.12), clampf(fade * (0.62 + 0.16 * std.f32.sin(t * 1.5 + kf)), 0.0, 1.0)),
+        )
+        place(
+            mut w, a.car_glow[k], local_at(tail_pos, yaw, 0.0, 0.0, 0.06), rot,
+            math.Vec3.new(1.65, 0.80, 1.0),
+            tint(math.Vec3.new(1.0, 0.12, 0.16), clampf(fade * (0.16 + 0.06 * std.f32.sin(t * 1.2 + kf)), 0.0, 0.5)),
+        )
+        w.set_param(a.car_glow[k], 0.28)
+    }
+
+    // Drive-in speaker posts: glowing stakes lining both sides of the aisle to the screen.
+    for k in 0..8u64 {
+        w.set_shown(a.posts[k], on)
+        w.set_shown(a.post_tip[k], on)
+        if !on { continue }
+        let idx = k % 4
+        let side = if k < 4 { -1.0 } else { 1.0 }
+        let px = side * (2.95 + idx.to_f32() * 0.45)
+        let pz = -0.4 - idx.to_f32() * 1.45
+        let yaw = std.f32.atan2(-px, -pz)
+        let post_col = mix3(math.Vec3.new(0.55, 0.65, 0.95), math.Vec3.new(1.0, 0.75, 0.45), idx.to_f32() / 3.0)
+        place(
+            mut w, a.posts[k], math.Vec3.new(px, 0.40, pz), quat_y(yaw), math.Vec3.new(0.030, 0.74, 1.0),
+            tint(post_col, clampf(fade * 0.34, 0.0, 1.0)),
+        )
+        let tip_pulse = 0.55 + 0.35 * std.f32.sin(t * 2.0 + k.to_f32() * 0.7)
+        let tip_pos = math.Vec3.new(px, 0.80, pz)
+        place(
+            mut w, a.post_tip[k], tip_pos, math.Quat.IDENTITY, math.Vec3.splat(0.34),
+            tint(math.Vec3.new(1.0, 0.72, 0.38), clampf(fade * (0.20 + 0.30 * tip_pulse), 0.0, 0.7)),
+        )
+        w.set_param(a.post_tip[k], 0.15 + 0.30 * tip_pulse)
+    }
+
+    // Asphalt ground (VR only) and an additive lane marker visible over passthrough too.
+    w.set_shown(a.ground, on && show_vr)
+    if on && show_vr {
+        place(mut w, a.ground, math.Vec3.ZERO, math.Quat.IDENTITY, math.Vec3.new(100.0, 1.0, 100.0), tint(WHITE, 1.0))
+    }
+    for k in 0..2u64 {
+        w.set_shown(a.road[k], on)
+        if !on { continue }
+        let px = if k == 0 { -0.72 } else { 0.72 }
+        place(
+            mut w, a.road[k], math.Vec3.new(px, 0.018, -7.5), quat_x(-std.f32.HALF_PI),
+            math.Vec3.new(0.085, 13.0, 1.0),
+            tint(math.Vec3.new(1.0, 0.68, 0.34), clampf(fade * 0.22, 0.0, 0.5)),
+        )
+    }
+
+    // Warm purple horizon glow, a cool harvest moon and its resting halo.
+    for k in 0..2u64 {
+        w.set_shown(a.horizon[k], on)
+        if !on { continue }
+        let far_z = if k == 0 { -16.0 } else { 16.0 }
+        let col = if k == 0 { math.Vec3.new(0.30, 0.10, 0.34) } else { math.Vec3.new(0.14, 0.08, 0.28) }
+        place(
+            mut w, a.horizon[k], math.Vec3.new(0.0, 1.25, far_z), math.Quat.IDENTITY,
+            math.Vec3.new(30.0, 5.8, 1.0), tint(col, clampf(fade * if k == 0 { 0.34 } else { 0.26 }, 0.0, 0.6)),
+        )
+        w.set_param(a.horizon[k], 0.25)
+    }
+    w.set_shown(a.moon, on)
+    w.set_shown(a.moon_core, on)
+    if on {
+        let moon_pos = math.Vec3.new(-4.6, 6.0, -10.5)
+        place(
+            mut w, a.moon, moon_pos, math.Quat.IDENTITY, math.Vec3.splat(2.30),
+            tint(math.Vec3.new(0.55, 0.68, 1.0), clampf(fade * 0.48, 0.0, 0.7)),
+        )
+        w.set_param(a.moon, 0.42)
+        place(
+            mut w, a.moon_core, moon_pos, math.Quat.IDENTITY, math.Vec3.splat(0.46),
+            tint(math.Vec3.new(0.84, 0.90, 1.0), clampf(fade * (0.78 + 0.08 * std.f32.sin(t * 0.5)), 0.0, 1.0)),
+        )
+    }
+}

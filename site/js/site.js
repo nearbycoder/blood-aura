@@ -5,6 +5,12 @@
 import { SpatialWorld } from './world.js';
 import { SpatialStage, PlaygroundUI } from './simulator.js';
 import { VoiceConsole } from './voice-console.js';
+import { createSpatialAudio } from './spatial-audio.js';
+import { mountExperienceDemos } from './experience-demos.js';
+import { mountGestureLab } from './gesture-lab.js';
+import { mountVoiceStudio } from './voice-studio.js';
+import { mountArchitectureExplorer } from './architecture-explorer.js';
+import { mountShowcaseExtras } from './showcase-extras.js';
 import {
   VOICES,
   LANGUAGES,
@@ -348,8 +354,51 @@ function boot() {
     });
   }
 
+  // ── Procedural Bose-inspired spatial UI audio (unlocks gently on first user gesture) ──
+  const spatialAudio = createSpatialAudio();
+  window.addEventListener('pointerdown', () => spatialAudio.unlock(), { once: true, passive: true });
+  world.subscribe((event) => {
+    if (event.type !== 'command' || !event.command?.ok) return;
+    const { name, args } = event.command;
+    const focused = world.windows.find((w) => w.id === world.focusedId);
+    const pos = focused ? { x: focused.x, y: focused.y, z: focused.z } : { x: 0, y: 0, z: -2 };
+    if (name === 'switch_mode') spatialAudio.playModeShift(world.mode);
+    else if (name === 'set_electrochromic_dimming') spatialAudio.playDimmingSweep(world.dimming);
+    else if (name === 'audio_control' && args?.eqPreset) spatialAudio.setEqPreset(args.eqPreset);
+    else if (name === 'move_resize_window' && args?.curveDeg != null) spatialAudio.playCurveBend(args.curveDeg);
+    else if (name === 'open_app' || name === 'focus_window') spatialAudio.playGlassTap(pos);
+    else if (name === 'set_voice_persona' || name === 'start_voice_clone') spatialAudio.playVoiceOrbPulse('speaking');
+  });
+
+  // ── Mount Wave 2 Interactive Labs (connected live to the shared SpatialWorld) ──
+  const mountedLabs = {};
+  const safeMount = (key, id, fn) => {
+    const el = $(id);
+    if (!el) return;
+    try {
+      mountedLabs[key] = fn(el);
+    } catch (err) {
+      console.warn(`[Blood Aura] failed to mount ${key}`, err);
+    }
+  };
+  safeMount('experienceDemos', 'experience-demos-mount', (el) => mountExperienceDemos(el, { world }));
+  safeMount('gestureLab', 'gesture-lab-mount', (el) => mountGestureLab(el, { world }));
+  safeMount('voiceStudio', 'voice-studio-mount', (el) =>
+    mountVoiceStudio(el, {
+      world,
+      onVoiceSelect: (voice) => {
+        if (voice?.id) world.execute('set_voice_persona', { voiceId: voice.id, language: voice.language }, { source: 'studio' });
+      },
+      onCloneComplete: (cloned) => {
+        if (cloned?.name) ui.toast(`Cloned local NeuTTS voice “${cloned.name}” (.mtv ready)`);
+      },
+    }),
+  );
+  safeMount('architectureExplorer', 'architecture-explorer-mount', (el) => mountArchitectureExplorer(el, { world }));
+  safeMount('showcaseExtras', 'showcase-extras-mount', (el) => mountShowcaseExtras(el));
+
   // Expose a small debugging handle for demos and tests.
-  window.__bloodAura = { world, simStage, heroStage, voiceConsole, ui, THEMES, VOICE_BY_ID };
+  window.__bloodAura = { world, simStage, heroStage, voiceConsole, ui, spatialAudio, mountedLabs, THEMES, VOICE_BY_ID };
 }
 
 try {

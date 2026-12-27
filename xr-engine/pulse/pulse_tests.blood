@@ -1,0 +1,122 @@
+namespace aura_pulse
+
+struct Rig {
+    world: bxr.World
+    pulse: Pulse
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn rig() -> Rig {
+    let (world, pulse) = setup()
+    Rig {
+        world, pulse
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * 1024, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 64, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 128, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn heading() -> bxr.input.Frame {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(b)
+    f.dt = 1.0 / 120.0
+    f.mode = bxr.abi.MODE_VR
+    f.blend = bxr.abi.BLEND_OPAQUE
+    f.view_count = 1
+    f.views[0] = bxr.input.View { view: math.Mat4.IDENTITY, proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.05, 120.0) }
+    f.head = bxr.input.Pose { pos: math.Vec3.new(0.0, 1.6, 0.0), rot: math.Quat.IDENTITY }
+    f
+}
+
+fn step(mut r: Rig, f: bxr.input.Frame) {
+    r.world.begin()
+    r.pulse.step(mut r.world, f)
+    r.world.finish(f, mut r.out, mut r.inst, mut r.draws, mut r.events, mut r.env)
+}
+
+test "warm frames allocate nothing while waves, spawns and misses run" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..40u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for _ in 0..720u64 { step(mut r, f) }
+    assert std.perf.heap_allocs() == before
+    let out: [u32; 16] = [0; 16]
+    let n = r.pulse.fill_state(mut out)
+    assert n == 16
+    assert out[STATE_HITS] == 0
+    assert out[STATE_MISSES] > 4
+    assert out[STATE_WAVE] >= 3
+    assert out[STATE_ACTIVE_ORBS] > 0
+    assert r.pulse.time > 6.0
+    assert r.world.count() == 334
+    assert r.out[bxr.abi.OUT_DRAWS] > 0
+    assert r.out[bxr.abi.OUT_INSTANCES] > 0
+}
+
+test "pause freezes the round and reset relaunches the opening salvo" {
+    let r = rig()
+    let f = heading()
+    for _ in 0..30u64 { step(mut r, f) }
+    let t0 = r.pulse.time
+    let misses0 = r.pulse.misses
+    f.menu_open = true
+    for _ in 0..30u64 { step(mut r, f) }
+    assert r.pulse.time == t0
+    assert r.pulse.misses == misses0
+    f.menu_open = false
+    r.pulse.reset(mut r.world)
+    assert r.pulse.score == 0
+    assert r.pulse.combo == 0
+    assert r.pulse.wave == 1
+    assert r.pulse.hits == 0
+    assert r.pulse.misses == 0
+    assert r.pulse.time == 0.0
+    let out: [u32; 16] = [0; 16]
+    let _ = r.pulse.fill_state(mut out)
+    assert out[STATE_ACTIVE_ORBS] == 4
+    assert out[STATE_WAVE_SPAWNED] == 4
+    assert out[STATE_TARGET_HZ] == 120
+}
+
+test "AR environment is pure black and VR carries the midnight sky" {
+    let r = rig()
+    let f = heading()
+    f.mode = bxr.abi.MODE_AR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] == 0.0
+    assert r.env[bxr.abi.ENV_SKY_GROUND] == 0.0
+    assert r.env[bxr.abi.ENV_SUN_COLOR] == 0.0
+    assert r.env[bxr.abi.ENV_EXPOSURE] == 1.0
+    f.mode = bxr.abi.MODE_VR
+    step(mut r, f)
+    assert r.env[bxr.abi.ENV_SKY_TOP] > 0.0
+    assert r.env[bxr.abi.ENV_SKY_HORIZON] > 0.0
+    assert r.env[bxr.abi.ENV_FOG_END] > r.env[bxr.abi.ENV_FOG_START]
+}
+
+test "pointer catch path allocates nothing" {
+    let r = rig()
+    let f = heading()
+    // FLAT pointer at the first cyan target (T0 = -0.22, 0.12 on the 0.66 m catch disc).
+    f.mode = bxr.abi.MODE_FLAT
+    f.device = bxr.abi.DEVICE_DESKTOP
+    f.desktop.cursor = math.Vec2.new(-0.487, 0.266)
+    f.desktop.buttons = 1
+    for _ in 0..8u64 { step(mut r, f) }
+    let before = std.perf.heap_allocs()
+    for _ in 0..28u64 { step(mut r, f) }
+    assert std.perf.heap_allocs() == before
+    let out: [u32; 16] = [0; 16]
+    let _ = r.pulse.fill_state(mut out)
+    assert out[STATE_HITS] == 1
+    assert out[STATE_SCORE] == 100
+    assert out[STATE_ACTIVE_PARTICLES] > 0
+}

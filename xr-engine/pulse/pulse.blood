@@ -1,0 +1,1013 @@
+/// Aura Pulse — a hands-first spatial reflex and rhythm arcade game for XREAL Aura.
+///
+/// Crimson (#ff2e58) orbs answer the right hand; prism cyan (#38bdf8) orbs answer the left. Orbs
+/// stream down a 70-degree optical corridor from a far aura gate and are caught on a comfort disc
+/// in front of the player. Everything is allocated once in `setup`: orb, particle, burst-ring, HUD
+/// and dressing pools all live in hidden entities, so warm frames only borrow the world and write
+/// transforms, tints and instance parameters.
+namespace aura_pulse
+
+pub const TARGET_HZ: u32 = 120
+pub const ORBS: u64 = 32
+pub const PARTICLES: u64 = 192
+pub const BURST_RINGS: u64 = 8
+pub const MOTES: u64 = 16
+pub const HUD_SEGMENTS: u64 = 8
+pub const HITS_PER_MULT: u32 = 3
+pub const MULT_MAX: u32 = 8
+
+/// Metres ahead of the eye where an orb is caught.
+const CATCH_D: f32 = 0.66
+/// Metres ahead of the eye where orbs enter the corridor.
+const SPAWN_D: f32 = 8.0
+/// The score ring floats here, framing the corridor behind the catch disc.
+const HUD_D: f32 = 1.25
+const HUD_Y: f32 = -0.02
+const HUD_R: f32 = 0.62
+/// Metres from a hand to an orb its hand may catch.
+const CATCH_RADIUS: f32 = 0.24
+/// Metres from the pointer to an orb a tap may catch.
+const POINTER_RADIUS: f32 = 0.30
+/// Seconds before arrival when a catch starts to count, so a waiting hand catches cleanly.
+const CATCH_LEAD: f32 = 0.07
+/// The opening salvo starts with this many orbs already in flight.
+const PRESEED: u32 = 4
+const SEED: u32 = 0x51f1_5eed
+const DEG: f32 = 0.017453292519943295
+
+/// Indices written by `pulse_state`.
+pub const STATE_SCORE: u64 = 0
+pub const STATE_COMBO: u64 = 1
+pub const STATE_WAVE: u64 = 2
+pub const STATE_HITS: u64 = 3
+pub const STATE_MISSES: u64 = 4
+pub const STATE_MULT: u64 = 5
+pub const STATE_BEST_COMBO: u64 = 6
+pub const STATE_TOTAL: u64 = 7
+pub const STATE_ACTIVE_ORBS: u64 = 8
+pub const STATE_WAVE_SPAWNED: u64 = 9
+pub const STATE_TIME_MS: u64 = 10
+pub const STATE_COMBO_STEP: u64 = 11
+pub const STATE_ACTIVE_PARTICLES: u64 = 12
+pub const STATE_TARGET_HZ: u64 = 13
+pub const STATE_FRAMES: u64 = 14
+pub const STATE_WAVE_COUNT: u64 = 15
+pub const STATE_WORDS: u64 = 16
+
+/// Linear light of #ff2e58 and #38bdf8, the two orb families.
+const CYAN: math.Vec3 = math.Vec3.new(0.0395, 0.5089, 0.9387)
+const CRIMSON: math.Vec3 = math.Vec3.new(1.0, 0.0273, 0.0976)
+const WHITE: math.Vec3 = math.Vec3.new(1.0, 1.0, 1.0)
+const AMBER: math.Vec3 = math.Vec3.new(1.0, 0.4564, 0.0887)
+const ADD_FLAGS: u32 = bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_NO_DEPTH_WRITE
+
+@inline(always)
+fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+@inline(always)
+fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline(always)
+fn clampf(v: f32, lo: f32, hi: f32) -> f32 { fmin(fmax(v, lo), hi) }
+
+@inline(always)
+fn mix3(a: math.Vec3, b: math.Vec3, t: f32) -> math.Vec3 { a.add(b.sub(a).scale(t)) }
+
+@inline(always)
+fn tint(c: math.Vec3, k: f32) -> u32 { bxr.rgba(c.x * k, c.y * k, c.z * k, 1.0) }
+
+@inline(always)
+fn quat_y(angle: f32) -> math.Quat { math.Quat.from_rotation_y(angle) }
+
+/// Faces a ring or disc mesh (local +Z) back toward the eye at this head yaw.
+@inline(always)
+fn face_rot(yaw: f32) -> math.Quat { quat_y(yaw).mul(math.Quat.from_rotation_x(std.f32.HALF_PI)) }
+
+/// The band of corridor the player is facing, flattened to a yaw so the HUD stays upright.
+@derive(Copy)
+struct Corridor {
+    eye: math.Vec3
+    fwd: math.Vec3
+    right: math.Vec3
+    yaw: f32
+}
+
+fn corridor_of(eye: math.Vec3, yaw: f32) -> Corridor {
+    let (s, c) = std.f32.sin_cos(yaw)
+    Corridor { eye, fwd: math.Vec3.new(-s, 0.0, -c), right: math.Vec3.new(c, 0.0, -s), yaw }
+}
+
+@inline(always)
+fn cpoint(c: Corridor, x: f32, y: f32, d: f32) -> math.Vec3 {
+    c.eye.add(c.right.scale(x)).add(math.Vec3.new(0.0, y, 0.0)).add(c.fwd.scale(d))
+}
+
+fn head_yaw(f: bxr.input.Frame, previous: f32) -> f32 {
+    let dir = f.head.rot.mul_vec3(math.Vec3.NEG_Z)
+    let flat = dir.x * dir.x + dir.z * dir.z
+    if flat < 0.01 { previous } else { std.f32.atan2(-dir.x, -dir.z) }
+}
+
+@inline(always)
+fn kind_color(kind: u8) -> math.Vec3 {
+    if kind == 0 { CYAN } else if kind == 1 { CRIMSON } else if kind == 2 { WHITE } else { AMBER }
+}
+
+/// 1x for the first three hits, rising one step every three hits, capped at 8x.
+pub fn mult_of(combo: u32) -> u32 {
+    let m = 1 + combo / HITS_PER_MULT
+    if m > MULT_MAX { MULT_MAX } else { m }
+}
+
+fn wave_count_for(wave: u32) -> u32 {
+    if wave <= 1 { 8 } else {
+        let n = 6 + wave
+        if n > 12 { 12 } else { n }
+    }
+}
+
+fn beat_for(wave: u32) -> f32 {
+    let b = 0.42 - 0.022 * (wave - 1).to_f32()
+    if b < 0.20 { 0.20 } else { b }
+}
+
+fn travel_for(wave: u32) -> f32 {
+    let t = 0.86 - 0.035 * (wave - 1).to_f32()
+    if t < 0.50 { 0.50 } else { t }
+}
+
+/// Orbit world point: accelerates from the far gate toward the catch disc while unwinding its spin.
+fn orb_world(c: Corridor, tx: f32, ty: f32, age: f32, travel: f32, spin: f32) -> math.Vec3 {
+    let f = clampf(age / travel, 0.0, 1.0)
+    let depth = CATCH_D + (SPAWN_D - CATCH_D) * (1.0 - f * f)
+    let q = 1.0 - f
+    let (s, cs) = std.f32.sin_cos(spin * q * q)
+    let k = depth / CATCH_D
+    let x0 = tx * k
+    let y0 = ty * k
+    cpoint(c, x0 * cs - y0 * s, x0 * s + y0 * cs, depth)
+}
+
+/// Whether this input is a flat page, desktop pointer or phone touch rather than tracked XR hands.
+fn is_pointer_mode(f: bxr.input.Frame) -> bool {
+    f.mode == bxr.abi.MODE_FLAT || f.device == bxr.abi.DEVICE_DESKTOP || f.device == bxr.abi.DEVICE_PHONE
+}
+
+/// Where the desktop cursor or touch ray meets the catch disc.
+fn cursor_point(f: bxr.input.Frame, corr: Corridor) -> math.Vec3 {
+    let dir = f.through(f.desktop.cursor)
+    let denom = dir.dot(corr.fwd)
+    if denom < 0.08 { return cpoint(corr, 0.0, 0.0, CATCH_D) }
+    let t = CATCH_D / denom
+    if t < 0.05 || t > 6.0 { return cpoint(corr, 0.0, 0.0, CATCH_D) }
+    f.head.pos.add(dir.scale(t))
+}
+
+/// A real press from mouse, touch or a pinch, used only to trigger a desktop/pointer catch.
+fn tap_active(f: bxr.input.Frame, p: Pulse) -> bool {
+    if (f.desktop.buttons & 1) != 0 { return true }
+    let a = p.tracker.hands[0]
+    let b = p.tracker.hands[1]
+    a.select.held || a.grab.held || b.select.held || b.grab.held
+}
+
+@overflow(wrap)
+fn next_rand(mut s: u32) -> u32 {
+    s ^= s << 13
+    s ^= s >> 17
+    s ^= s << 5
+    s
+}
+
+fn rand01(mut p: Pulse) -> f32 {
+    let v = next_rand(mut p.rng)
+    (v >> 8).to_f32() / 16777216.0
+}
+
+/// The whole game and its pre-allocated pools.
+pub struct Pulse {
+    tracker: bxr.input.Tracker
+
+    orb_core: [bxr.Entity; 32]
+    orb_halo: [bxr.Entity; 32]
+    orb_target: [bxr.Entity; 32]
+    orb_kind: [u8; 32]
+    /// 0 free, 1 flying.
+    orb_state: [u8; 32]
+    orb_age: [f32; 32]
+    orb_travel: [f32; 32]
+    orb_tx: [f32; 32]
+    orb_ty: [f32; 32]
+    orb_spin: [f32; 32]
+
+    part_ent: [bxr.Entity; 192]
+    part_pos: [math.Vec3; 192]
+    part_vel: [math.Vec3; 192]
+    part_life: [f32; 192]
+    part_max: [f32; 192]
+    part_size: [f32; 192]
+    /// 0 cyan, 1 crimson, 2 white-hot spark, 3 amber miss ember.
+    part_kind: [u8; 192]
+    part_live: [bool; 192]
+    part_cursor: u64
+
+    burst_ent: [bxr.Entity; 8]
+    burst_pos: [math.Vec3; 8]
+    burst_rot: [math.Quat; 8]
+    burst_age: [f32; 8]
+    burst_life: [f32; 8]
+    burst_from: [f32; 8]
+    burst_to: [f32; 8]
+    burst_bright: [f32; 8]
+    burst_kind: [u8; 8]
+    burst_live: [bool; 8]
+    burst_cursor: u64
+
+    hand_halo: [bxr.Entity; 2]
+    hand_ring: [bxr.Entity; 2]
+    hand_pulse: [f32; 2]
+    hand_shown: [bool; 2]
+
+    cursor_halo: bxr.Entity
+    cursor_ring: bxr.Entity
+    cursor_pulse: f32
+    cursor_shown: bool
+
+    hud_arc: [bxr.Entity; 8]
+    hud_core: bxr.Entity
+    hud_outer: bxr.Entity
+    hud_glow: bxr.Entity
+    hud_shown: bool
+
+    grid: bxr.Entity
+    horizon_a: bxr.Entity
+    horizon_b: bxr.Entity
+    back_a: bxr.Entity
+    back_b: bxr.Entity
+    motes: [bxr.Entity; 16]
+    dress_shown: bool
+    motes_shown: bool
+
+    score: u32
+    combo: u32
+    best_combo: u32
+    wave: u32
+    hits: u32
+    misses: u32
+    wave_count: u32
+    wave_spawned: u32
+    spawn_timer: f32
+    time: f32
+    frames: u64
+    rng: u32
+    last_kind: u8
+    same_run: u32
+    yaw: f32
+    hit_flash: f32
+    miss_flash: f32
+    seg_flash: f32
+    mult_flash: f32
+    wave_flash: f32
+}
+
+fn place(mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat, scale: math.Vec3, color: u32) {
+    w.set_pos(e, pos)
+    w.set_rot(e, rot)
+    w.set_scale(e, scale)
+    w.set_color(e, color)
+}
+
+/// One eighth of the score ring in the XY plane facing +Z, with a gap between neighbours.
+fn hud_arc_mesh() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let span = std.f32.TAU / 8.0
+    let half = span * 0.5 - 0.045
+    let steps: u64 = 6
+    let inner: f32 = 0.925
+    let outer: f32 = 1.0
+    for i in 0..=steps {
+        let a = -half + (i.to_f32() / steps.to_f32()) * 2.0 * half
+        let (s, c) = std.f32.sin_cos(a)
+        let _ = m.vertex(math.Vec3.new(c * inner, s * inner, 0.0), math.Vec3.Z, 0.0, 0.0)
+        let _ = m.vertex(math.Vec3.new(c * outer, s * outer, 0.0), math.Vec3.Z, 1.0, 0.0)
+    }
+    for i in 0..steps.to_u32() {
+        let a = i * 2
+        m.triangle(a, a + 1, a + 3)
+        m.triangle(a, a + 3, a + 2)
+    }
+    m
+}
+
+/// Builds the world and every pool member once, for `bxr_boot`.
+pub fn setup() -> (bxr.World, Pulse) {
+    let w = bxr.World.new()
+    w.env.exposure = 1.0
+
+    let sphere_mesh = w.mesh(bxr.geo.sphere(1.0, 14, 9))
+    let halo_mesh = w.mesh(bxr.geo.soft_disc(0.5, 12))
+    let ring_mesh = w.mesh(bxr.geo.torus(1.0, 0.055, 24, 5))
+    let arc_mesh = w.mesh(hud_arc_mesh())
+    let grid_mesh = w.mesh(bxr.geo.plane(1.0, 1.0, 1))
+
+    let core_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: ADD_FLAGS, color: WHITE, emissive: WHITE,
+        params: math.Vec4.new(2.2, 1.8, 0.0, 0.0),
+    })
+    let halo_mat = w.material(bxr.halo(WHITE, 2.6))
+    let ring_mat = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, flags: ADD_FLAGS, color: WHITE })
+    let grid_mat = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GRID, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE,
+        color: WHITE, opacity: 0.62, emissive: math.Vec3.new(0.045, 0.055, 0.10),
+        params: math.Vec4.new(0.6, 0.014, 2.5, 24.0),
+    })
+
+    let zero = bxr.Entity { slot: 0, gen: 0 }
+    let orb_core: [bxr.Entity; 32] = [zero; 32]
+    let orb_halo: [bxr.Entity; 32] = [zero; 32]
+    let orb_target: [bxr.Entity; 32] = [zero; 32]
+    for i in 0..32u64 {
+        orb_core[i] = w.spawn_hidden(sphere_mesh, core_mat)
+        orb_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        orb_target[i] = w.spawn_hidden(ring_mesh, ring_mat)
+    }
+    let part_ent: [bxr.Entity; 192] = [zero; 192]
+    for i in 0..192u64 { part_ent[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+    let burst_ent: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..8u64 { burst_ent[i] = w.spawn_hidden(ring_mesh, ring_mat) }
+    let hand_halo: [bxr.Entity; 2] = [zero; 2]
+    let hand_ring: [bxr.Entity; 2] = [zero; 2]
+    for i in 0..2u64 {
+        hand_halo[i] = w.spawn_hidden(halo_mesh, halo_mat)
+        hand_ring[i] = w.spawn_hidden(ring_mesh, ring_mat)
+    }
+    let cursor_halo = w.spawn_hidden(halo_mesh, halo_mat)
+    let cursor_ring = w.spawn_hidden(ring_mesh, ring_mat)
+    let hud_arc: [bxr.Entity; 8] = [zero; 8]
+    for i in 0..8u64 { hud_arc[i] = w.spawn_hidden(arc_mesh, ring_mat) }
+    let hud_core = w.spawn_hidden(ring_mesh, ring_mat)
+    let hud_outer = w.spawn_hidden(ring_mesh, ring_mat)
+    let hud_glow = w.spawn_hidden(halo_mesh, halo_mat)
+    let grid = w.spawn_hidden(grid_mesh, grid_mat)
+    let horizon_a = w.spawn_hidden(ring_mesh, ring_mat)
+    let horizon_b = w.spawn_hidden(ring_mesh, ring_mat)
+    let back_a = w.spawn_hidden(halo_mesh, halo_mat)
+    let back_b = w.spawn_hidden(halo_mesh, halo_mat)
+    let motes: [bxr.Entity; 16] = [zero; 16]
+    for i in 0..16u64 { motes[i] = w.spawn_hidden(halo_mesh, halo_mat) }
+
+    let pulse = Pulse {
+        tracker: bxr.input.Tracker.new()
+        orb_core, orb_halo, orb_target
+        orb_kind: [0u8; 32], orb_state: [0u8; 32], orb_age: [0.0f32; 32], orb_travel: [0.0f32; 32]
+        orb_tx: [0.0f32; 32], orb_ty: [0.0f32; 32], orb_spin: [0.0f32; 32]
+        part_ent, part_pos: [math.Vec3.ZERO; 192], part_vel: [math.Vec3.ZERO; 192]
+        part_life: [0.0f32; 192], part_max: [0.0f32; 192], part_size: [0.0f32; 192]
+        part_kind: [0u8; 192], part_live: [false; 192], part_cursor: 0
+        burst_ent, burst_pos: [math.Vec3.ZERO; 8], burst_rot: [math.Quat.IDENTITY; 8]
+        burst_age: [0.0f32; 8], burst_life: [0.0f32; 8], burst_from: [0.0f32; 8], burst_to: [0.0f32; 8]
+        burst_bright: [0.0f32; 8], burst_kind: [0u8; 8], burst_live: [false; 8], burst_cursor: 0
+        hand_halo, hand_ring, hand_pulse: [0.0f32; 2], hand_shown: [false; 2]
+        cursor_halo, cursor_ring, cursor_pulse: 0.0, cursor_shown: false
+        hud_arc, hud_core, hud_outer, hud_glow, hud_shown: false
+        grid, horizon_a, horizon_b, back_a, back_b, motes, dress_shown: false, motes_shown: false
+        score: 0, combo: 0, best_combo: 0, wave: 1, hits: 0, misses: 0, wave_count: 8, wave_spawned: 0
+        spawn_timer: 0.0, time: 0.0, frames: 0, rng: SEED, last_kind: 0, same_run: 0, yaw: 0.0
+        hit_flash: 0.0, miss_flash: 0.0, seg_flash: 0.0, mult_flash: 0.0, wave_flash: 0.0
+    }
+    pulse.reset(mut w)
+    (w, pulse)
+}
+
+fn Pulse.hide_orb(mut p: Pulse, mut w: bxr.World, i: u64) {
+    p.orb_state[i] = 0
+    w.set_shown(p.orb_core[i], false)
+    w.set_shown(p.orb_halo[i], false)
+    w.set_shown(p.orb_target[i], false)
+}
+
+fn Pulse.launch(
+    mut p: Pulse, mut w: bxr.World, kind: u8, tx: f32, ty: f32, travel: f32, age: f32, spin: f32,
+) -> bool {
+    let slot: u64 = ORBS
+    for i in 0..ORBS {
+        if p.orb_state[i] == 0 { slot = i; break }
+    }
+    if slot >= ORBS { return false }
+    p.orb_state[slot] = 1
+    p.orb_kind[slot] = kind
+    p.orb_age[slot] = age
+    p.orb_travel[slot] = travel
+    p.orb_tx[slot] = tx
+    p.orb_ty[slot] = ty
+    p.orb_spin[slot] = spin
+    w.set_shown(p.orb_core[slot], true)
+    w.set_shown(p.orb_halo[slot], true)
+    w.set_shown(p.orb_target[slot], true)
+    true
+}
+
+/// Clears all pools and live play, then launches the opening four-orb salvo so the game starts moving at once.
+pub fn Pulse.reset(mut p: Pulse, mut w: bxr.World) {
+    for i in 0..ORBS {
+        p.hide_orb(mut w, i)
+        p.orb_age[i] = 0.0
+        p.orb_travel[i] = 0.0
+    }
+    for i in 0..PARTICLES {
+        if p.part_live[i] { w.set_shown(p.part_ent[i], false) }
+        p.part_live[i] = false
+        p.part_life[i] = 0.0
+    }
+    for i in 0..BURST_RINGS {
+        if p.burst_live[i] { w.set_shown(p.burst_ent[i], false) }
+        p.burst_live[i] = false
+        p.burst_age[i] = 0.0
+    }
+    p.part_cursor = 0
+    p.burst_cursor = 0
+    p.score = 0
+    p.combo = 0
+    p.best_combo = 0
+    p.wave = 1
+    p.hits = 0
+    p.misses = 0
+    p.wave_count = wave_count_for(1)
+    p.wave_spawned = PRESEED
+    p.spawn_timer = 0.05
+    p.time = 0.0
+    p.rng = SEED
+    p.last_kind = 1
+    p.same_run = 1
+    p.hit_flash = 0.0
+    p.miss_flash = 0.0
+    p.seg_flash = 0.0
+    p.mult_flash = 0.0
+    p.wave_flash = 0.0
+    p.hand_pulse = [0.0; 2]
+    p.cursor_pulse = 0.0
+    // Ages are chosen so the four orbs arrive at 0.18, 0.36, 0.54 and 0.72 seconds.
+    let travel: f32 = 0.95
+    let _ = p.launch(mut w, 0, -0.22, 0.12, travel, travel - 0.18, -0.6)
+    let _ = p.launch(mut w, 1, 0.26, 0.06, travel, travel - 0.36, 0.7)
+    let _ = p.launch(mut w, 0, -0.30, -0.08, travel, travel - 0.54, 0.55)
+    let _ = p.launch(mut w, 1, 0.20, 0.18, travel, travel - 0.72, -0.5)
+}
+
+fn Pulse.spawn_wave_orb(mut p: Pulse, mut w: bxr.World) {
+    let kind: u8 = if rand01(mut p) < 0.5 { 0 } else { 1 }
+    if p.same_run >= 2 && kind == p.last_kind { kind = 1 - kind }
+    if kind == p.last_kind {
+        p.same_run += 1
+    } else {
+        p.last_kind = kind
+        p.same_run = 1
+    }
+    let r = 0.16 + 0.20 * rand01(mut p)
+    // Cyan targets stay in the left half of the catch disc and crimson in the right, so each colour
+    // reads as belonging to one hand even when the other hand crosses over.
+    let angle = if kind == 0 {
+        (115.0 + 130.0 * rand01(mut p)) * DEG
+    } else {
+        (-65.0 + 130.0 * rand01(mut p)) * DEG
+    }
+    let (s, c) = std.f32.sin_cos(angle)
+    let tx = c * r
+    let ty = s * r
+    let flip = rand01(mut p)
+    let spin = (if flip < 0.5 { -1.0 } else { 1.0 }) * (0.45 + 1.0 * rand01(mut p))
+    let travel = travel_for(p.wave)
+    let _ = p.launch(mut w, kind, tx, ty, travel, 0.0, spin)
+}
+
+fn Pulse.step_waves(mut p: Pulse, mut w: bxr.World, corr: Corridor, dt: f32) {
+    p.spawn_timer -= dt
+    if p.wave_spawned >= p.wave_count {
+        if p.spawn_timer <= 0.0 {
+            p.wave += 1
+            p.wave_count = wave_count_for(p.wave)
+            p.wave_spawned = 0
+            p.spawn_timer = 0.0
+            p.wave_flash = 1.0
+            let at = cpoint(corr, 0.0, HUD_Y, HUD_D)
+            w.sound(bxr.abi.SND_WHOOSH, at, 0.20, 1.0 + 0.025 * (p.wave - 1).to_f32(), 3.0)
+        }
+    }
+    let beat = beat_for(p.wave)
+    let guard: u32 = 0
+    while p.spawn_timer <= 0.0 && p.wave_spawned < p.wave_count && guard < 4 {
+        p.spawn_wave_orb(mut w)
+        p.wave_spawned += 1
+        if p.wave_spawned >= p.wave_count {
+            // A short breath separates the last spawn of one wave from the first of the next.
+            p.spawn_timer += beat * 1.6
+        } else {
+            p.spawn_timer += beat
+        }
+        guard += 1
+    }
+}
+
+fn Pulse.spawn_ring(
+    mut p: Pulse, mut w: bxr.World, pos: math.Vec3, rot: math.Quat, kind: u8,
+    from: f32, to: f32, life: f32, bright: f32,
+) {
+    let i = p.burst_cursor
+    p.burst_cursor = (i + 1) % BURST_RINGS
+    p.burst_pos[i] = pos
+    p.burst_rot[i] = rot
+    p.burst_age[i] = 0.0
+    p.burst_life[i] = life
+    p.burst_from[i] = from
+    p.burst_to[i] = to
+    p.burst_bright[i] = bright
+    p.burst_kind[i] = kind
+    p.burst_live[i] = true
+    w.set_shown(p.burst_ent[i], true)
+    place(mut w, p.burst_ent[i], pos, rot, math.Vec3.splat(from), tint(kind_color(kind), bright))
+}
+
+fn Pulse.spawn_burst(
+    mut p: Pulse, mut w: bxr.World, center: math.Vec3, kind: u8, mult: u32, power: f32,
+) {
+    let miss = kind == 3
+    let count: u32 = if miss { 8 } else { 12 + 2 * mult }
+    let speed_k = (if miss { 0.55 } else { 0.85 + 0.075 * mult.to_f32() }) * power
+    let size_k = if miss { 0.72 } else { 1.0 + 0.055 * mult.to_f32() }
+    for _ in 0..count.to_u64() {
+        let i = p.part_cursor
+        p.part_cursor = (i + 1) % PARTICLES
+        let u = rand01(mut p) * 2.0 - 1.0
+        let a = rand01(mut p) * std.f32.TAU
+        let ring = std.f32.sqrt(fmax(0.0, 1.0 - u * u))
+        let (s, c) = std.f32.sin_cos(a)
+        let dir = math.Vec3.new(ring * c, u, ring * s)
+        let spd = (0.55 + 2.0 * rand01(mut p)) * speed_k
+        let spread = 0.03 + 0.06 * rand01(mut p)
+        let max_life = (0.34 + 0.46 * rand01(mut p)) * (if miss { 0.75 } else { 1.0 })
+        let size = (0.026 + 0.050 * rand01(mut p)) * size_k
+        let pick = rand01(mut p)
+        let pkind: u8 = if miss { 3 } else if pick < 0.16 { 2 } else if pick < 0.25 { 1 - kind } else { kind }
+        let pos = center.add(dir.scale(spread))
+        p.part_pos[i] = pos
+        p.part_vel[i] = dir.scale(spd)
+        p.part_max[i] = max_life
+        p.part_life[i] = max_life
+        p.part_size[i] = size
+        p.part_kind[i] = pkind
+        p.part_live[i] = true
+        let col = if pkind == 3 { AMBER } else { kind_color(pkind) }
+        w.set_shown(p.part_ent[i], true)
+        place(mut w, p.part_ent[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, 0.95))
+        w.set_param(p.part_ent[i], 0.1)
+    }
+}
+
+fn Pulse.charge(mut p: Pulse, mut w: bxr.World, slot: u64, pos: math.Vec3, corr: Corridor, source: u32) {
+    let kind = p.orb_kind[slot]
+    let prev = mult_of(p.combo)
+    p.hide_orb(mut w, slot)
+    p.hits += 1
+    p.combo += 1
+    if p.combo > p.best_combo { p.best_combo = p.combo }
+    let mult = mult_of(p.combo)
+    let gain = 100 * mult
+    p.score = if p.score > 999_999_000 { 999_999_999 } else { p.score + gain }
+    p.hit_flash = clampf(p.hit_flash + 0.62 + 0.04 * mult.to_f32(), 0.0, 1.3)
+    p.seg_flash = 1.0
+    if mult > prev {
+        p.mult_flash = 1.0
+        w.sound(bxr.abi.SND_BURST, pos, 0.18 + 0.02 * mult.to_f32(), 1.05 + 0.07 * mult.to_f32(), 3.0)
+    }
+    p.spawn_burst(mut w, pos, kind, mult, 1.0)
+    p.spawn_ring(mut w, pos, face_rot(corr.yaw), kind, 0.10, 0.52 + 0.045 * mult.to_f32(), 0.38, 1.0)
+    let pitch = 0.92 + 0.055 * (mult - 1).to_f32() + (if kind == 0 { 0.0 } else { 0.04 })
+    w.sound(bxr.abi.SND_CHIME, pos, 0.30 + 0.022 * mult.to_f32(), pitch, 3.0)
+    if source < 2 {
+        p.hand_pulse[source.to_u64()] = 1.0
+        w.haptic(source, 0.30 + 0.035 * mult.to_f32(), 10.0 + 2.5 * mult.to_f32())
+    } else {
+        p.cursor_pulse = 1.0
+        w.haptic(1, 0.14, 8.0)
+    }
+}
+
+fn Pulse.drop_orb(mut p: Pulse, mut w: bxr.World, slot: u64, pos: math.Vec3, corr: Corridor) {
+    p.hide_orb(mut w, slot)
+    p.misses += 1
+    p.combo = 0
+    p.miss_flash = 1.0
+    p.spawn_burst(mut w, pos, 3, 1, 0.55)
+    p.spawn_ring(mut w, pos, face_rot(corr.yaw), 3, 0.06, 0.30, 0.28, 0.7)
+    w.sound(bxr.abi.SND_FAIL, pos, 0.20, 0.78, 2.0)
+}
+
+fn Pulse.update_particles(mut p: Pulse, mut w: bxr.World, dt: f32) {
+    let drag = 1.0 / (1.0 + 2.2 * dt)
+    let fall = 1.4 * dt
+    for i in 0..PARTICLES {
+        if !p.part_live[i] { continue }
+        let life = p.part_life[i] - dt
+        if life <= 0.0 {
+            p.part_life[i] = 0.0
+            p.part_live[i] = false
+            w.set_shown(p.part_ent[i], false)
+            continue
+        }
+        p.part_life[i] = life
+        let frac = life / p.part_max[i]
+        let vel = p.part_vel[i].scale(drag)
+        let settled = math.Vec3.new(vel.x, vel.y - fall, vel.z)
+        p.part_vel[i] = settled
+        let pos = p.part_pos[i].add(settled.scale(dt))
+        p.part_pos[i] = pos
+        let kind = p.part_kind[i]
+        let base = kind_color(kind)
+        let col = if kind == 2 { mix3(base, AMBER, 0.18) } else { mix3(base, WHITE, 0.10 + 0.30 * frac) }
+        let k = clampf(frac * 1.35, 0.0, 1.0)
+        let size = p.part_size[i] * (0.22 + 0.78 * frac)
+        place(mut w, p.part_ent[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, k))
+        w.set_param(p.part_ent[i], 0.1)
+    }
+}
+
+fn Pulse.update_bursts(mut p: Pulse, mut w: bxr.World, dt: f32) {
+    for i in 0..BURST_RINGS {
+        if !p.burst_live[i] { continue }
+        let age = p.burst_age[i] + dt
+        if age >= p.burst_life[i] {
+            p.burst_live[i] = false
+            p.burst_age[i] = p.burst_life[i]
+            w.set_shown(p.burst_ent[i], false)
+            continue
+        }
+        p.burst_age[i] = age
+        let k = age / p.burst_life[i]
+        let ease = 1.0 - (1.0 - k) * (1.0 - k)
+        let radius = p.burst_from[i] + (p.burst_to[i] - p.burst_from[i]) * ease
+        let bright = clampf((1.0 - k) * (1.0 - k) * 1.45 * p.burst_bright[i], 0.0, 1.0)
+        let base = kind_color(p.burst_kind[i])
+        let col = mix3(base, WHITE, clampf(0.45 * (1.0 - k), 0.0, 0.45))
+        place(mut w, p.burst_ent[i], p.burst_pos[i], p.burst_rot[i], math.Vec3.splat(radius), tint(col, bright))
+    }
+}
+
+/// One simulation tick. Only called while the round is running (menu closed, dt positive).
+fn Pulse.tick(mut p: Pulse, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor, dt: f32) {
+    p.hit_flash = fmax(0.0, p.hit_flash - dt * 3.6)
+    p.miss_flash = fmax(0.0, p.miss_flash - dt * 3.2)
+    p.seg_flash = fmax(0.0, p.seg_flash - dt * 3.8)
+    p.mult_flash = fmax(0.0, p.mult_flash - dt * 2.6)
+    p.wave_flash = fmax(0.0, p.wave_flash - dt * 2.4)
+    for i in 0..2u64 { p.hand_pulse[i] = fmax(0.0, p.hand_pulse[i] - dt * 4.2) }
+    p.cursor_pulse = fmax(0.0, p.cursor_pulse - dt * 4.6)
+
+    let pointer_mode = is_pointer_mode(f)
+    let hand_ok: [bool; 2] = [false; 2]
+    let hand_pos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    for i in 0..2u64 {
+        let hs = p.tracker.hands[i]
+        let ok = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hand_ok[i] = ok
+        if ok {
+            hand_pos[i] = hs.pinch_point
+        } else {
+            let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+            hand_pos[i] = cpoint(corr, side * 0.34, -0.32, 0.50)
+        }
+    }
+    let cursor = cursor_point(f, corr)
+    let tap = tap_active(f, p)
+    let ray_ok = false
+    let ray_pos = math.Vec3.ZERO
+    for k in 0..2u64 {
+        if ray_ok || !f.pointers[k].active { continue }
+        let pose = f.pointers[k].pose
+        let dir = pose.forward()
+        let denom = dir.dot(corr.fwd)
+        if denom > 0.08 {
+            let t = CATCH_D / denom
+            if t > 0.05 {
+                ray_pos = pose.pos.add(dir.scale(t))
+                ray_ok = true
+            }
+        }
+    }
+
+    p.step_waves(mut w, corr, dt)
+
+    let ptr_used = false
+    for i in 0..ORBS {
+        if p.orb_state[i] != 1 { continue }
+        let age = p.orb_age[i] + dt
+        p.orb_age[i] = age
+        let travel = p.orb_travel[i]
+        let kind = p.orb_kind[i]
+        let pos = orb_world(corr, p.orb_tx[i], p.orb_ty[i], age, travel, p.orb_spin[i])
+        if age >= travel - CATCH_LEAD {
+            let hand: u64 = if kind == 0 { 0 } else { 1 }
+            if hand_ok[hand] && hand_pos[hand].distance(pos) <= CATCH_RADIUS {
+                p.charge(mut w, i, pos, corr, hand.to_u32())
+                continue
+            }
+            if !ptr_used && tap {
+                let near_cursor = cursor.distance(pos) <= POINTER_RADIUS
+                let near_ray = ray_ok && ray_pos.distance(pos) <= POINTER_RADIUS
+                if near_cursor || near_ray {
+                    p.charge(mut w, i, pos, corr, 2)
+                    ptr_used = true
+                    continue
+                }
+            }
+        }
+        if age >= travel {
+            p.drop_orb(mut w, i, pos, corr)
+        }
+    }
+
+    p.update_particles(mut w, dt)
+    p.update_bursts(mut w, dt)
+}
+
+fn Pulse.draw_orbs(
+    mut p: Pulse, mut w: bxr.World, corr: Corridor,
+    hand_ok: [bool; 2], hand_pos: [math.Vec3; 2], cursor: math.Vec3, tap: bool, pointer_mode: bool,
+) {
+    let t = p.time
+    let front = face_rot(corr.yaw)
+    for i in 0..ORBS {
+        if p.orb_state[i] != 1 { continue }
+        let age = p.orb_age[i]
+        let travel = p.orb_travel[i]
+        let kind = p.orb_kind[i]
+        let tx = p.orb_tx[i]
+        let ty = p.orb_ty[i]
+        let spin = p.orb_spin[i]
+        let kf = i.to_f32()
+        let frac = clampf(age / travel, 0.0, 1.0)
+        let pos = orb_world(corr, tx, ty, age, travel, spin)
+        let base = kind_color(kind)
+        let depth = pos.sub(corr.eye).dot(corr.fwd)
+        let core_r = 0.060 * std.f32.sqrt(clampf(depth / CATCH_D, 0.25, 16.0))
+        let fade = clampf(frac / 0.10, 0.0, 1.0)
+        let breathe = 0.88 + 0.12 * std.f32.sin(t * 9.0 + kf * 1.7)
+        let hot = clampf((frac - 0.82) / 0.18, 0.0, 1.0)
+        let core_col = mix3(base, WHITE, 0.20 + 0.25 * hot)
+        let core_k = clampf(fade * (0.82 + 0.18 * breathe), 0.0, 1.0)
+        let core_s = core_r * (1.0 + 0.08 * breathe + 0.10 * hot)
+        place(mut w, p.orb_core[i], pos, math.Quat.IDENTITY, math.Vec3.splat(core_s), tint(core_col, core_k))
+        w.set_param(p.orb_core[i], frac)
+        let halo_r = core_r * (4.4 + 0.5 * hot)
+        let halo_k = clampf(fade * (0.36 + 0.16 * breathe + 0.12 * hot), 0.0, 1.0)
+        place(mut w, p.orb_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(halo_r, halo_r, 1.0), tint(base, halo_k))
+        w.set_param(p.orb_halo[i], 0.25 + 0.5 * frac)
+
+        let target = cpoint(corr, tx, ty, CATCH_D)
+        let hand: u64 = if kind == 0 { 0 } else { 1 }
+        let lock: f32 = 0.0
+        if pointer_mode {
+            if cursor.distance(target) <= POINTER_RADIUS {
+                lock = if tap { 1.0 } else { 0.6 }
+            }
+        } else if hand_ok[hand] && hand_pos[hand].distance(target) <= CATCH_RADIUS {
+            lock = 1.0
+        }
+        let ring_r = 0.150 - 0.034 * frac + 0.034 * lock + 0.007 * std.f32.sin(t * 6.0 + kf * 2.1)
+        let ring_k = clampf((0.22 + 0.52 * frac + 0.30 * lock) * clampf(frac * 12.0, 0.0, 1.0), 0.0, 1.0)
+        let ring_col = mix3(base, WHITE, 0.18 + 0.45 * lock)
+        let twist = if kind == 0 { 1.3 } else { -1.3 }
+        let ring_rot = front.mul(math.Quat.from_rotation_z(t * twist + kf * 0.7))
+        place(mut w, p.orb_target[i], target, ring_rot, math.Vec3.splat(ring_r), tint(ring_col, ring_k))
+    }
+}
+
+fn Pulse.draw_hands(
+    mut p: Pulse, mut w: bxr.World, corr: Corridor,
+    hand_ok: [bool; 2], hand_pos: [math.Vec3; 2],
+    cursor: math.Vec3, tap: bool, pointer_mode: bool,
+) {
+    let t = p.time
+    let front = face_rot(corr.yaw)
+    for i in 0..2u64 {
+        let show = !pointer_mode
+        if show != p.hand_shown[i] {
+            p.hand_shown[i] = show
+            w.set_shown(p.hand_halo[i], show)
+            w.set_shown(p.hand_ring[i], show)
+        }
+        if !show { continue }
+        let kind: u8 = if i == 0 { 0 } else { 1 }
+        let base = kind_color(kind)
+        let live = hand_ok[i]
+        let pulse = p.hand_pulse[i]
+        let raw = hand_pos[i]
+        let pos = math.Vec3.new(raw.x, raw.y + 0.006 * std.f32.sin(t * 3.2 + i.to_f32() * 1.7), raw.z)
+        let rr = 0.105 + 0.010 * std.f32.sin(t * 5.0 + i.to_f32() * 2.0) + 0.050 * pulse + (if live { 0.018 } else { 0.0 })
+        let kk = clampf((if live { 0.78 } else { 0.24 }) + 0.22 * pulse + 0.06 * std.f32.sin(t * 4.1 + i.to_f32()), 0.0, 1.0)
+        let twist = if i == 0 { 1.3 } else { -1.3 }
+        place(mut w, p.hand_ring[i], pos, front.mul(math.Quat.from_rotation_z(t * twist)), math.Vec3.splat(rr), tint(mix3(base, WHITE, 0.12 + 0.35 * pulse), kk))
+        let hr = 0.20 + 0.05 * (if live { 1.0 } else { 0.0 }) + 0.13 * pulse
+        place(mut w, p.hand_halo[i], pos, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(base, clampf((if live { 0.32 } else { 0.10 }) + 0.28 * pulse, 0.0, 1.0)))
+        w.set_param(p.hand_halo[i], 0.2 + 0.3 * pulse)
+    }
+
+    if pointer_mode != p.cursor_shown {
+        p.cursor_shown = pointer_mode
+        w.set_shown(p.cursor_halo, pointer_mode)
+        w.set_shown(p.cursor_ring, pointer_mode)
+    }
+    if pointer_mode {
+        let pulse = p.cursor_pulse
+        let base = mix3(CYAN, WHITE, 0.45)
+        let cr = 0.095 + 0.014 * std.f32.sin(t * 7.0) + 0.050 * pulse + (if tap { 0.012 } else { 0.0 })
+        let ck = clampf(0.72 + 0.25 * pulse + (if tap { 0.15 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.cursor_ring, cursor, front.mul(math.Quat.from_rotation_z(t * 1.8 + 0.6)), math.Vec3.splat(cr), tint(mix3(base, WHITE, 0.35 * pulse + (if tap { 0.15 } else { 0.0 })), ck))
+        let hr = 0.21 + 0.10 * pulse + (if tap { 0.04 } else { 0.0 })
+        let hk = clampf(0.26 + 0.30 * pulse + (if tap { 0.16 } else { 0.0 }), 0.0, 1.0)
+        place(mut w, p.cursor_halo, cursor, math.Quat.IDENTITY, math.Vec3.new(hr, hr, 1.0), tint(base, hk))
+        w.set_param(p.cursor_halo, 0.25 + 0.3 * pulse)
+    }
+}
+
+/// The score ring: eight arcs light with the combo multiplier (1x..8x), spinning faster as waves speed up.
+fn Pulse.draw_hud(mut p: Pulse, mut w: bxr.World, corr: Corridor) {
+    if !p.hud_shown {
+        p.hud_shown = true
+        for i in 0..HUD_SEGMENTS { w.set_shown(p.hud_arc[i], true) }
+        w.set_shown(p.hud_core, true)
+        w.set_shown(p.hud_outer, true)
+        w.set_shown(p.hud_glow, true)
+    }
+    let t = p.time
+    let center = cpoint(corr, 0.0, HUD_Y, HUD_D)
+    let qy = quat_y(corr.yaw)
+    let front = face_rot(corr.yaw)
+    let mult = mult_of(p.combo)
+    let hit = p.hit_flash
+    let miss = p.miss_flash
+    let seg = p.seg_flash
+    let wavef = p.wave_flash
+    let mflash = p.mult_flash
+    let spin = t * (0.30 + 0.05 * (p.wave - 1).to_f32())
+    let frac_mult = clampf((mult - 1).to_f32() / 7.0, 0.0, 1.0)
+    let pulse = 1.0 + 0.035 * hit + 0.02 * mflash + 0.012 * std.f32.sin(t * 3.4)
+
+    for i in 0..HUD_SEGMENTS {
+        let idx = i.to_u32()
+        let lit = idx < mult
+        let u = i.to_f32() / 7.0
+        let base = mix3(CYAN, CRIMSON, u)
+        let col = if lit { mix3(base, WHITE, 0.16 + 0.28 * hit + 0.20 * seg + 0.18 * mflash) } else { mix3(base, WHITE, 0.06) }
+        let k = if lit {
+            clampf(0.72 + 0.15 * std.f32.sin(t * 7.0 + u * 5.0) + 0.26 * seg + 0.18 * hit + 0.20 * wavef, 0.0, 1.0)
+        } else {
+            clampf(0.10 + 0.06 * std.f32.sin(t * 2.2 + u * 3.0) + 0.18 * seg + 0.12 * wavef, 0.0, 1.0)
+        }
+        let grow = if lit && idx + 1 == mult { 1.0 + 0.045 * (0.6 + 0.4 * std.f32.sin(t * 8.5)) } else { 1.0 }
+        let sc = HUD_R * grow * (1.0 + 0.018 * seg + 0.010 * mflash)
+        let ang = spin + i.to_f32() * (std.f32.TAU / 8.0)
+        let rot = qy.mul(math.Quat.from_rotation_z(ang))
+        place(mut w, p.hud_arc[i], center, rot, math.Vec3.new(sc, sc, 1.0), tint(col, k))
+    }
+
+    let accent = mix3(CYAN, CRIMSON, frac_mult)
+    let flash_col = if miss > hit {
+        mix3(accent, AMBER, clampf(miss * 0.85, 0.0, 1.0))
+    } else {
+        mix3(accent, WHITE, clampf(hit * 0.45 + mflash * 0.35, 0.0, 0.85))
+    }
+    let core_r = HUD_R * 0.80 * pulse * (1.0 + 0.03 * mflash)
+    let core_k = clampf(0.16 + 0.42 * frac_mult + 0.42 * hit + 0.22 * mflash + 0.12 * wavef, 0.0, 1.0)
+    place(mut w, p.hud_core, center, front, math.Vec3.splat(core_r), tint(flash_col, core_k))
+    let outer_r = HUD_R * 1.075 * (1.0 + 0.012 * wavef + 0.015 * miss)
+    let outer_k = clampf(0.20 + 0.20 * frac_mult + 0.34 * hit + 0.22 * wavef + 0.20 * miss, 0.0, 1.0)
+    place(mut w, p.hud_outer, center, front, math.Vec3.splat(outer_r), tint(mix3(flash_col, WHITE, 0.25), outer_k))
+    let glow_r = HUD_R * (1.55 + 0.35 * frac_mult + 0.22 * hit + 0.30 * mflash)
+    let glow_k = clampf(0.055 + 0.085 * frac_mult + 0.22 * hit + 0.10 * wavef + 0.10 * miss, 0.0, 1.0)
+    place(mut w, p.hud_glow, center, math.Quat.IDENTITY, math.Vec3.new(glow_r, glow_r, 1.0), tint(flash_col, glow_k))
+    w.set_param(p.hud_glow, 0.15 + 0.2 * hit)
+}
+
+/// Midnight preview dressing: only in VR or flat preview, never in passthrough AR where black is clear air.
+fn Pulse.draw_dressing(mut p: Pulse, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    let show = f.mode != bxr.abi.MODE_AR
+    if show != p.dress_shown {
+        p.dress_shown = show
+        w.set_shown(p.grid, show)
+        w.set_shown(p.horizon_a, show)
+        w.set_shown(p.horizon_b, show)
+        w.set_shown(p.back_a, show)
+        w.set_shown(p.back_b, show)
+    }
+    if show != p.motes_shown {
+        p.motes_shown = show
+        for i in 0..MOTES { w.set_shown(p.motes[i], show) }
+    }
+    if !show { return }
+    let eye = corr.eye
+    let t = p.time
+    let ground = math.Vec3.new(eye.x, 0.0, eye.z)
+    place(mut w, p.grid, ground, math.Quat.IDENTITY, math.Vec3.new(64.0, 1.0, 64.0), bxr.rgba(0.36, 0.44, 0.92, 1.0))
+    let hpulse = 0.5 + 0.5 * std.f32.sin(t * 0.7)
+    place(mut w, p.horizon_a, math.Vec3.new(eye.x, 0.035, eye.z), quat_y(t * 0.025), math.Vec3.splat(21.0), tint(mix3(CYAN, CRIMSON, 0.5), 0.22 + 0.07 * hpulse))
+    place(mut w, p.horizon_b, math.Vec3.new(eye.x, 0.09, eye.z), quat_y(-t * 0.018), math.Vec3.splat(33.0), tint(CYAN, 0.12 + 0.05 * (1.0 - hpulse)))
+    let bg_a = cpoint(corr, -2.3, 1.1, 11.5)
+    let bg_b = cpoint(corr, 2.4, 1.5, 12.0)
+    place(mut w, p.back_a, bg_a, math.Quat.IDENTITY, math.Vec3.new(6.5, 6.5, 1.0), tint(CRIMSON, 0.085 + 0.03 * std.f32.sin(t * 0.5)))
+    place(mut w, p.back_b, bg_b, math.Quat.IDENTITY, math.Vec3.new(7.0, 7.0, 1.0), tint(CYAN, 0.075 + 0.03 * std.f32.sin(t * 0.43 + 1.4)))
+    w.set_param(p.back_a, 0.1)
+    w.set_param(p.back_b, 0.1)
+    for i in 0..MOTES {
+        let k = i.to_f32()
+        let ang = t * (0.05 + 0.014 * (i % 4).to_f32()) + k * 2.399
+        let (s, c) = std.f32.sin_cos(ang)
+        let rad = 2.3 + (i % 5).to_f32() * 0.62
+        let h = 0.55 + (i % 7).to_f32() * 0.33 + 0.10 * std.f32.sin(t * 0.6 + k)
+        let pos = math.Vec3.new(eye.x + rad * s, h, eye.z + rad * c)
+        let size = (0.055 + 0.024 * (i % 4).to_f32()) * (0.8 + 0.3 * std.f32.sin(t * 1.7 + k))
+        let col = if i % 2 == 0 { CYAN } else { CRIMSON }
+        let kk = clampf(0.22 + 0.12 * std.f32.sin(t * 1.3 + k), 0.0, 1.0)
+        place(mut w, p.motes[i], pos, math.Quat.IDENTITY, math.Vec3.new(size, size, 1.0), tint(col, kk))
+        w.set_param(p.motes[i], 0.1)
+    }
+}
+
+/// Additive optics in AR: pure black environment. VR and flat previews get a glowing midnight sky.
+fn Pulse.draw_env(mut p: Pulse, mut w: bxr.World, f: bxr.input.Frame, corr: Corridor) {
+    w.env.exposure = 1.0
+    if f.mode == bxr.abi.MODE_AR {
+        w.env.sun_dir = math.Vec3.new(-0.4, -0.8, -0.45).normalize_or_zero()
+        w.env.sun_color = math.Vec3.ZERO
+        w.env.sky_top = math.Vec3.ZERO
+        w.env.sky_horizon = math.Vec3.ZERO
+        w.env.sky_ground = math.Vec3.ZERO
+        w.env.fog_start = 0.0
+        w.env.fog_end = 0.0
+        w.env.lamp.reach = 0.0
+        return
+    }
+    w.env.sun_dir = math.Vec3.new(-0.35, -0.82, -0.45).normalize_or_zero()
+    w.env.sun_color = math.Vec3.new(0.30, 0.34, 0.62)
+    w.env.sky_top = math.Vec3.new(0.010, 0.012, 0.045)
+    w.env.sky_horizon = math.Vec3.new(0.085, 0.030, 0.120)
+    w.env.sky_ground = math.Vec3.new(0.008, 0.008, 0.024)
+    w.env.fog_start = 11.0
+    w.env.fog_end = 58.0
+    w.env.lamp.pos = cpoint(corr, 0.0, 0.0, 1.2)
+    w.env.lamp.reach = 7.0
+    w.env.lamp.color = mix3(CYAN, CRIMSON, 0.5).scale(0.55)
+}
+
+/// Advances and draws one frame. `tracker` follows the hands every frame, even while paused.
+pub fn Pulse.step(mut p: Pulse, mut w: bxr.World, f: bxr.input.Frame) {
+    p.frames += 1
+    let dt = clampf(f.dt, 0.0, 0.1)
+    p.tracker.update(f)
+    p.yaw = head_yaw(f, p.yaw)
+    let corr = corridor_of(f.head.pos, p.yaw)
+    if !f.menu_open && dt > 0.0 {
+        p.time += dt
+        p.tick(mut w, f, corr, dt)
+    }
+
+    // Drawing reads the current corridor every frame so orbs, reticles, HUD and hand markers stay aligned
+    // with the head even while the round is paused.
+    let pointer_mode = is_pointer_mode(f)
+    let hand_ok: [bool; 2] = [false; 2]
+    let hand_pos: [math.Vec3; 2] = [math.Vec3.ZERO; 2]
+    for i in 0..2u64 {
+        let hs = p.tracker.hands[i]
+        let ok = !pointer_mode && hs.live && (hs.source == .Hand || hs.source == .Controller)
+        hand_ok[i] = ok
+        if ok {
+            hand_pos[i] = hs.pinch_point
+        } else {
+            let side: f32 = if i == 0 { -1.0 } else { 1.0 }
+            hand_pos[i] = cpoint(corr, side * 0.34, -0.32, 0.50)
+        }
+    }
+    let cursor = cursor_point(f, corr)
+    let tap = tap_active(f, p)
+    p.draw_orbs(mut w, corr, hand_ok, hand_pos, cursor, tap, pointer_mode)
+    p.draw_hands(mut w, corr, hand_ok, hand_pos, cursor, tap, pointer_mode)
+    p.draw_hud(mut w, corr)
+    p.draw_dressing(mut w, f, corr)
+    p.draw_env(mut w, f, corr)
+}
+
+/// Writes the live game state into `out`; see `STATE_*`. Returns how many words were written (up to 16).
+pub fn Pulse.fill_state(p: Pulse, mut out: [u32]) -> u32 {
+    let active: u32 = 0
+    for i in 0..ORBS { if p.orb_state[i] == 1 { active += 1 } }
+    let particles: u32 = 0
+    for i in 0..PARTICLES { if p.part_live[i] { particles += 1 } }
+    let ms = ((p.time * 1000.0).to_u64() & 0xffff_ffff).to_u32()
+    let values: [u32; 16] = [
+        p.score, p.combo, p.wave, p.hits, p.misses, mult_of(p.combo), p.best_combo, p.hits + p.misses,
+        active, p.wave_spawned, ms, p.combo % HITS_PER_MULT, particles, TARGET_HZ,
+        (p.frames & 0xffff_ffff).to_u32(), p.wave_count,
+    ]
+    let n = std.num.min(out.len, 16)
+    for i in 0..n { out[i] = values[i] }
+    n.to_u32()
+}

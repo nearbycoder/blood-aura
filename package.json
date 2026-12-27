@@ -10,11 +10,17 @@
     "url": "git+https://github.com/nearbycoder/blood-aura.git"
   },
   "scripts": {
-    "build:xr": "node tools/build-xr.mjs",
-    "build:site": "node tools/build-xr.mjs && node tools/verify-site.mjs",
-    "test:xr": "node --test tests/xr-engine.test.mjs",
-    "test:protocol": "node --test tests/protocol.test.mjs",
+    "build:xr": "node tools/build-xr.mjs && node tools/build-pulse.mjs && node tools/build-cinema.mjs",
+    "build:site": "npm run build:xr && node tools/verify-site.mjs",
+    "bench": "node tools/bench-xr.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "setup:neutts": "node scripts/setup-neutts.mjs",
+    "sideload": "node scripts/sideload-aura.mjs",
+    "test:xr": "node --test tests/xr-engine.test.mjs tests/aura-pulse.test.mjs tests/aura-cinema.test.mjs",
+    "test:protocol": "node --test tests/protocol.test.mjs tests/conformance.test.mjs",
     "test:site": "node --test tests/site.test.mjs",
+    "test:labs": "node --test tests/spatial-audio.test.mjs tests/voice-studio.test.mjs tests/experience-demos.test.mjs tests/gesture-lab.test.mjs tests/architecture-explorer.test.mjs tests/showcase-extras.test.mjs tests/scripts.test.mjs",
+    "test:ci": "node --test tests/protocol.test.mjs tests/conformance.test.mjs tests/site.test.mjs tests/spatial-audio.test.mjs tests/voice-studio.test.mjs tests/experience-demos.test.mjs tests/gesture-lab.test.mjs tests/architecture-explorer.test.mjs tests/showcase-extras.test.mjs tests/scripts.test.mjs",
     "test": "node --test tests/*.test.mjs",
     "serve:site": "node tools/serve-site.mjs"
   },

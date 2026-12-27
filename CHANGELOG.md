@@ -1,0 +1,151 @@
+# Changelog
+
+All notable changes to **Blood Aura** are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.22, `bloodxr.com`).
+
+---
+
+## [Unreleased]
+
+Planning notes for changes after `0.2.0` will live here until the next release.
+
+---
+
+## [0.2.0] — 2026-12-26 (Wave 2)
+
+The **Documentation, Privacy & Showcase** release. The Android XR shell, 24-command protocol, voice stack, and Blood XR stage keep full compatibility with `0.1.0`; `aura_commands.json` remains `schemaVersion: "1.0.0"` with 5 modes and 24 commands.
+
+### Documentation & Governance Suite
+
+- **Added [docs/GESTURES_AND_UX.md](docs/GESTURES_AND_UX.md)** — complete ergonomic handbook for XREAL Aura hands-first UX:
+  - 26-joint hand model, normalized pinch geometry (`0.30` start / `0.46` release of palm scale, `0.8 mm` drag epsilon), pinch+drag, two-hand scale/twist (`0.4–2.5` scale ratio, `±30°/frame` curve), palm-up 8-sector radial command wheel (`320 ms` dwell, palm normal Y `≥ 0.60`, fingers extended), wrist flick (`1.6 m/s`, `120 ms` history, `450 ms` cooldown, left park / right close), gaze + pinch with One-Euro smoothing (callback to `bxr.input.PoseFilter` / `Smoothing`), lap micro-gestures, air keyboard layout/typing/dictation rules, Compute Puck `trackpad` / `laser_pointer` / `scroll_wheel` modes, additive-optics visual hierarchy (L0–L5 layers, theme palettes, pure-black=clear rules), voice shortcuts, and troubleshooting.
+- **Added [docs/CINEMA_AND_GAMING.md](docs/CINEMA_AND_GAMING.md)** — user and power-user guide for **IMAX Cinema** and **120 Hz Hyper Gaming**:
+  - IMAX Cinema: `cinema_hero` geometry, 42° curvature, 5-level electrochromic dimming + auto lux curve, `CinemaTheaterOverlay` transport/subtitles/ambient glow, **3D SBS/OU stereo** layouts (full/half, swap eyes, convergence, comfort checks), **Bose 7.1.4 spatial audio** virtualization (bed/height mapping, per-window anchors, inverse-distance gain, ITD, 4 EQ preset curves), Plex / Jellyfin / YouTube setup and movie-night runbooks.
+  - Hyper Gaming: cockpit geometry and HUD, `gaming_profile`, 120 Hz lock, **USB-C DP-In** negotiation matrix (1440p120/1080p120/4K60, 8 ms low-latency vs 22 ms standard budget, HDR), device playbooks for Steam Deck / PS5 / Switch / MacBook, **Moonlight/Sunshine** 120 Hz streaming, **Xbox Cloud Gaming**, **Bluetooth 5.3 gamepads**, native **Blood XR arcade** world catalog/controls/scene mutation, cheat sheet and troubleshooting.
+- **Added [docs/BLOOD_XR_PLUGIN_GUIDE.md](docs/BLOOD_XR_PLUGIN_GUIDE.md)** — step-by-step developer guide for custom 3D worlds, widgets, and games in **Blood 0.0.22**:
+  - `bxr.abi` v1 export contract (`bxr_boot`, `bxr_frame`, mesh/material/text/restore/free), full package and `exports.blood` templates, hidden pools + zero-allocation warm-frame rules, `BLEND_ADDITIVE`/additive-optics design, `bxr.ui.Panel`/`Holder` widgets, hand/controller input and One Euro smoothing, `aura_command` opcodes, text commands, `aura_state` word layout, and voice `bxr_tool` hook mapping/extensions.
+  - Build and ship to both WASM (`site/xr/blood-aura.wasm` + host modules) and Android ARM64 (`jniLibs/arm64-v8a/libblood_aura_xr.so`, JNI `dlopen`, fallback scene, world catalog registration), with test matrix, performance budget, pitfalls, and submission checklist.
+- **Added [CONTRIBUTING.md](CONTRIBUTING.md)** — open-source contributor guide: prerequisites, Blood 0.0.22 install, Node/WASM/Android/Blood test commands, repository map, **protocol-first change workflow** across JSON/Kotlin/OpenAI tool schema/site/`xr-engine`/tests, additive-optics and zero-allocation standards, privacy/security requirements, PR workflow and checklist, issue reporting.
+- **Added [SECURITY.md](SECURITY.md)** — threat model and security policy:
+  - OpenAI OAuth 2.0 PKCE flow and Android Keystore `EncryptedSharedPreferences` token vault; loopback/custom-scheme callback validation; refresh/sign-out behavior; API base override caveat.
+  - Hugging Face gated token **call-scoped non-persistence** (only sent to `huggingface.co`, never persisted/logged), license gating, `SHA256SUMS` + GGUF structural verification, atomic temp downloads.
+  - **XREAL Aura RGB camera privacy LED enforcement** (`cameraPrivacyLed = true` on every `SpatialCapture`, capture metadata, no background capture), voice/mic data-flow disclosure (`SpeechRecognizer` vs `LocalSttBridge`), storage and endpoint inventory, Blood XR plugin trust model, known limitations/hardening roadmap, coordinated vulnerability disclosure via GitHub Security Advisories (90-day window, 3/7-day response targets, safe harbor, no bounty).
+- **Added [CHANGELOG.md](CHANGELOG.md)** — complete `0.1.0` and `0.2.0` release notes for every Blood Aura subsystem.
+- All new documents cross-link the existing [README.md](README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SPECS_XREAL_AURA.md](docs/SPECS_XREAL_AURA.md), and [docs/VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md) guides.
+
+### Voice, Personas, Memory & Privacy-First Vision (`:feature-openai`)
+
+- **Added contextual spatial AI personas** (`android/feature-openai/.../personas/AuraPersonaCatalog.kt`): 5 personas — **Aura Prime** (`amelia`), **Director** (`oscar`), **Coach** (`felix`), **Sensei** (`haruka`, EN/JA), **Polyglot** (auto language/voice switch) — each with system instructions layered onto the 24-tool prompt, local NeuTTS voice/language defaults, greeting and speech rate. Language table covers all 9 base languages + `en-GB` across the 22 stock voices.
+- **Added bounded spatial memory** (`SpatialMemoryStore.kt`): persistent JSON-serializable user preferences (preferred apps, favorite cinema curvature, dimming habits per mode, workspace aliases, facts, active persona) with normalization, size limits and prompt-budget compaction for lean OpenAI turns.
+- **Added privacy-first camera vision contract** (`PrivacyVisionContext.kt`): per-turn `VisionTurnConsent` requiring **explicit opt-in** and **privacy LED acknowledgement** before any RGB frame can be prepared; JPEG validation, downscaling (default max long edge 1280 px, 4 MB inline limit), metadata allowlist redaction (GPS/EXIF/device IDs stripped), Responses API `input_image` formatting, and audit records. Missing consent or LED acknowledgement throws `VisionPrivacyException`.
+- **Added tests** (`PersonasAndMemoryTest.kt`): persona catalog uniqueness/voices, prompt assembly, memory bounds/recall/compaction, vision consent/LED gating, JPEG resizing/redaction, vision content-block formatting.
+
+### Web Showcase & Spatial Audio (`site/`)
+
+- **Added zero-dependency procedural spatial audio engine** (`site/js/spatial-audio.js`, `site/js/spatial-audio.js` tests in `tests/spatial-audio.test.mjs`):
+  - Four EQ preset BiquadFilter chains matching Blood Aura’s native presets (`bose_spatial`, `cinema_bass`, `gaming_footsteps`, `voice_clarity`).
+  - 3D panel-to-audio mapping (`panCoordinatesFromWindow`): azimuth/elevation/distance, constant-power-ish stereo pan with folded rear hemisphere, inverse-distance gain, Web Audio `PannerNode` coordinates.
+  - Procedural interaction synthesis with `PannerNode` + stereo-pan fallback, master compressor, mute/volume/EQ/audio-context handling; safe no-op when `AudioContext` is unavailable (Node/SSR).
+  - 11 headless unit tests covering mapping, EQ chains, synthesis paths, fallbacks.
+- **Added showcase extras** (`site/js/showcase-extras.js`, `site/styles/showcase-extras.css`):
+  - “Why Blood Aura?” comparison matrix (Blood Aura vs stock Android XR launcher vs closed smart-glass apps).
+  - XREAL Aura battery/thermal/RAM estimator based on 4,455 mAh / 34.84 Wh, 11.5 W thermal envelope, 72/90/120 Hz, brightness, dimming, voice activity and 12/16 GB tiers.
+  - Developer FAQ accordion (eligibility, PKCE vs API key, NeuTTS license/offline, sideloading, custom Blood XR worlds, hardware features, privacy).
+- Showcase site remains static, zero-dependency, zero-telemetry; all new modules are plain ES modules testable from Node.
+
+### Tests & CI
+
+- New `tests/spatial-audio.test.mjs` (11 tests) and `PersonasAndMemoryTest.kt`.
+- Existing suites remain green: protocol schema (5 modes, 24 tools), site/simulator, Blood XR WASM/ABI/commands, Android Kotlin unit suites, GitHub Pages deployment workflow.
+- `npm test` runs every `tests/*.test.mjs`; Android CI continues to run `gradle testDebugUnitTest assembleDebug`.
+
+### Security & Compatibility Notes
+
+- No breaking protocol changes (`schemaVersion 1.0.0`, 5 modes, 24 commands). `bxr.abi` remains v1.
+- `camera` vision attachment is opt-in per turn and LED-gated; default voice turns still send text + workspace summary only.
+- Known hardening items tracked in [SECURITY.md](SECURITY.md) §4.6 (`allowBackup="true"` backup rules, just-in-time `CAMERA` permission, system `SpeechRecognizer` network behavior, custom-scheme verification, trusted native `.so` loading).
+- Clean checkouts still build without gated NeuTTS weights (`neutts.aar`/GGUF) or `libblood_aura_xr.so` using the documented fallbacks.
+
+---
+
+## [0.1.0] — 2026-12-26
+
+Initial open-source release of **Blood Aura** (`package.json` version `0.1.0`, MIT License): a complete Android XR spatial OS engineered around the **XREAL Aura** hardware architecture — dual Sony Micro-OLED `1920 × 1200` per eye, 70° diagonal FOV, 32 PPD, 1050 nits, 72/90/120 Hz, 5-level electrochromic dimming, X1S ~3 ms stabilization, Snapdragon Reality Elite Compute Puck (48 TOPS NPU, 12/16 GB RAM, 4,455 mAh / 34.84 Wh), 26-joint bare-hand tracking, Compute Puck touchpad, Bose open-ear spatial speakers, 4-mic array, Bluetooth 5.3, and USB-C DP Alt Mode video in.
+
+### Shared Protocol (`shared/protocol/aura_commands.json`)
+
+- **Added schema v1.0.0** defining:
+  - **5 workspace modes**: `command_center` (dim 2, 90 Hz, 24°), `imax_cinema` (dim 5, 90 Hz, 42°), `hyper_gaming` (dim 4, 120 Hz, 30°), `focus_pod` (dim 3, 90 Hz, 12°), `spatial_party`/Spatial Sandbox (dim 1, 90 Hz, 18°).
+  - **24 OpenAI-compatible spatial tools** with JSON-Schema parameters: `open_app`, `close_app`, `focus_window`, `arrange_workspace`, `move_resize_window`, `pin_window`, `switch_mode`, `set_electrochromic_dimming`, `set_refresh_rate`, `set_display_brightness`, `media_control`, `audio_control`, `launch_blood_xr_world`, `mutate_xr_scene`, `gaming_profile`, `set_voice_persona`, `start_voice_clone`, `save_workspace_snapshot`, `load_workspace_snapshot`, `recenter_space`, `toggle_hand_rays`, `customize_theme`, `list_open_windows`, `capture_spatial_moment`.
+- **Added Kotlin protocol layer** (`android/core-xr/.../protocol`): `AuraEnums.kt` (modes, layouts, window kinds, slots, anchors, media actions, EQ presets, themes, palm hand, puck modes, backdrops, languages, NeuTTS voices, Blood XR world catalog, web app catalog), serializable `AuraCommand`/`AuraCommandResult`/`AuraWorkspaceState`/`SpatialPose`, `AuraProtocolCodec`, `AuraCommandBus`, and `AuraCommandDispatcher` with validation, deterministic state summaries, single-writer mutex, rollback on failure, and state JSON.
+
+### Core XR Hardware Layer (`android/core-xr`)
+
+- **AuraHardwareProfile**: FOV geometry helpers (70° diagonal → 61.4° × 40.7°, 54° × 34° comfort cone), PPD/nits/refresh constants, panel limits (1–4.5 m radius, 0.35–4 m width, 0.5–3.2 aspect, 0–60° curvature), render-cost factors, FOV/comfort-cone predicates.
+- **ElectrochromicDimmerController**: 5-level film control (`0` Clear Passthrough → `5` Cinema Blackout), manual/auto/mode-preset sources, ambient-lux auto curve (`<25 → 0`, `<150 → 1`, `<800 → 2`, `<4,000 → 3`, `<15,000 → 4`, else `5`), snapshot restore.
+- **AuraHandGestureEngine**: deterministic 26-joint gesture state machine — pinch+drag with hysteresis (`0.30`/`0.46`), two-hand scale/curve transform, palm-up dwell radial wheel, wrist-flick detection with cooldown, gaze+pinch distant click, hand-loss cleanup, configurable palm-menu hand and PDE-style events.
+- **PuckTouchpadController**: `trackpad`, `laser_pointer` (0.65× gyro-assisted) and `scroll_wheel` modes; tap/double-tap/long-press/drag/scroll events; normalized cursor state.
+- **SpatialAudioRouter**: 4 Bose EQ profiles (`bose_spatial`, `cinema_bass`, `gaming_footsteps`, `voice_clarity`), per-window 3D anchors with inverse-distance gain (0 dB at 1.5 m, −24…+6 dB), ITD approximation, mute/volume/spatial-anchor controls, mode presets.
+- **DisplayPortInManager**: USB-C DP Alt Mode hot-plug state, source kinds (console/handheld/PC/phone), profile negotiation up to 1440p120 / 1080p120 / 4K60/90 with HDR and 8 ms low-latency / 22 ms standard budgets, passthrough panel spec (1.6 m, 16:9, 30°).
+
+### Workspace OS (`android/feature-workspace`)
+
+- **SpatialWindowManager**: unlimited floating windows across `android_app`, `web_panel`, `dp_in_stream`, `blood_xr_world`, `media_player`; focus, move/resize/curve, pin (`world_6dof` / `body_follow` / `head_hud`), minimize/restore, title close, close-all-non-pinned, recenter, snapshot restore; off-FOV thermal LOD hibernation (5 full-rate + 3 reduced allowance, rest `HIBERNATED`).
+- **SpatialLayoutEngine**: 6 ergonomic solvers — `panoramic_arc`, `cinema_hero`, `tiered_wall`, `carousel_ring`, `gaming_cockpit`, `stacked_focus` — with FOV/comfort-cone diagnostics and pinned-panel preservation.
+- **WorkspaceSnapshotStore**: named snapshots persisted to JSON; restores windows, layout, dimming, audio, input preferences, and theme.
+- **AuraCommandDispatcher**: reference handlers for all 24 protocol commands, mode switching (dimming/refresh/layout/EQ), DP-In hot-plug handling, capture metadata with privacy-LED flag, window/audio anchor sync, platform action hooks.
+- **Additive-optics Compose UI**: `AuraTheme`/`AuraGlassSurface`, `AuraSpatialRoot`, `SpatialWindowChrome`, `SpatialDock`, `AppLauncherDrawer`, **`PalmRadialMenu` (8 sectors)**, `CinemaTheaterOverlay`, `GamingCockpitHud`, `UiWidgets` — pure-black-as-clear styling, luminous crimson/cyan rims, comfort-cone layouts, 5 theme presets.
+
+### Voice, NeuTTS Mini 1 & OpenAI (`:native-neutts`, `:feature-openai`, `:feature-voice`)
+
+- **On-device NeuTTS Mini 1** (`:native-neutts`): C++/JNI bridge to `neutts.h` (`libneutts.so` via optional `neutts.aar`), deterministic 24 kHz formant fallback synthesizer for clean checkouts, `NeuTtsModelManager` with gated HF Q8_0 download (backbone ~54 MB, decoder ~24 MB, optional voice encoder ~49 MB, Japanese dictionary), SHA-256 `SHA256SUMS` verification + GGUF magic/size checks, atomic `.part` downloads, non-persistent HF token scoped only to `huggingface.co`; storage under `filesDir/neutts/`; 22 stock voices across 9 languages via `NeuTtsCatalog`; 5–8 s on-device voice cloning (`.mtv` + `.meta.json`); streaming 24 kHz float PCM `NeuTtsEngine`, sentence chunker (~47 ms TTFA), low-latency `AudioTrack` player with `< 10 ms` stop/flush.
+- **OpenAI Subscription OAuth 2.0 PKCE** (`:feature-openai`): RFC 7636 S256 (64-byte verifier / 32-byte state), Custom Tabs login, single-use loopback `127.0.0.1:1455/auth/callback` + `bloodaura://auth/callback` deep link, token exchange at `auth.openai.com`, JWT account/plan/email claims, **Android Keystore `EncryptedSharedPreferences`** (AES-256-GCM master key, AES-256-SIV keys, AES-256-GCM values) with in-memory fallback, automatic refresh (60 s skew, retry once on 401), sign-out clear, optional BYO API key mode.
+- **Responses API client** (`OpenAiSpatialClient`): streaming SSE (`response.output_text.delta`, reasoning filtered), parallel tool calls with up to 4 rounds, stateless body (`store: false`), `AuraToolDefinitions` embedding all 24 commands verbatim (unit-tested), `WorkspaceSummaryFormatter` system prompt, request cancellation.
+- **Full-duplex orchestrator** (`:feature-voice`): 4-mic capture/VAD/barge-in (`< 10 ms` flush), system `SpeechRecognizer` or pluggable `LocalSttBridge`, `SentenceStreamChunker`, word-timed captions, `VoiceToVoiceOrchestrator` bridging OpenAI ↔ `AuraCommandBus` ↔ NeuTTS ↔ voice cloning; Compose HUD: `AuraVoiceOrb`, `SpatialSubtitleBar`, `OpenAiAccountCard`, `NeuTtsVoiceStudioPanel`, `AuraVoiceAndOpenAiPanel`; `AuraModuleSlots` wiring.
+
+### Blood XR Engine (`xr-engine/`, `vendor/blood-xr/`, `android/native-bloodxr`)
+
+- **Real Blood 0.0.22 spatial stage**: `xr-engine/` package (`stage.blood`, `commands.blood`, `exports.blood`, `package.blood`) with `bxr.abi` v1 exports compiled to `site/xr/blood-aura.wasm` (≈99.5 KB gzipped) and `android-arm64` (`libblood_aura_xr.so`); target 120 Hz, up to 4096 instances / 512 draws / 128 events; zero-allocation warm frames via hidden pools (16 panels, 5 pedestals, 24 motes, 5 launcher glyphs, voice orb, rings, grid).
+- **Stage content & interaction**: 5 mode layouts (Command Center, IMAX Cinema, Hyper Gaming, Focus Pod, Spatial Sandbox) with protocol defaults; additive glass panels with curved 3-face geometry + luminous frames; reactive voice orb states; mode pedestals; palm-up launcher; pinch/grab panel move, empty-space workspace orbit, pedestal/orb touch/ray, `w.offer` targeting rays, controller stick orbit; 3D hand rendering; `BLEND_ADDITIVE` AR environment (clear sky/black=transparent) + VR/desktop midnight preview with dimming response.
+- **Live control hooks**: 14 numeric `aura_command` opcodes, `aura_apply_command` text parser, 16-word `aura_state` telemetry, `bxr_tool` voice hook mapping (`set_mode`/`switch_mode`, `set_dimming`, `set_accent`/`customize_theme`/`mutate_xr_scene`, `set_voice`/`set_voice_persona`, `open_app`, `focus_window`, `recenter_space`, etc.) with status out.
+- **Native Android XR host** (`android/native-bloodxr`): `bloodxr_host_jni.cpp` JNI/CMake (`libbloodxr_host.so`), `dlopen`/`dlsym` `bxr.abi` v1 loader, head/eye matrices, 26→25 joint mapping, `BLEND_ADDITIVE`/120 Hz/1920×1200 configuration, reusable frame buffers, `BloodXrEngineBridge`, `BloodXrEngineHost`, and an embedded fallback scene when `libblood_aura_xr.so` is absent; **8-world catalog** (`aura-hub`, `blood-hunt`, `veinshot`, `mechanic-vr`, `bloodmart`, `hold-my-beer`, `interior-designer-vr`, `stylist-vr`).
+- **Build tooling**: `tools/build-xr.mjs` (Blood WASM build → `dist/` + `site/xr/`, host JS module copy, size report, optional `--android` cross-compile with `ANDROID_NDK_HOME`).
+
+### Android XR App (`android/app`)
+
+- Jetpack XR app shell (`BloodAuraXrShell`, `XrSessionController` with ARCore hand tracking), `MainActivity` lifecycle, runtime permission requests (`RECORD_AUDIO`, `CAMERA`, `HAND_TRACKING`), runtime wiring (`BloodAuraRuntime`), deep-link handling (`OAuthCallbackParser`), `AndroidAuraPlatformActions` (launch installed apps/URLs, refresh rate/brightness window attributes, capture metadata with private storage), optional disabled-by-default Home launcher alias.
+
+### Marketing Site & Live Simulator (`site/`)
+
+- GitHub Pages launch site (`site/index.html`, CSS/JS assets) with interactive spatial simulator: live 3D canvas renderer of curved panels in a dimmable room, 5 modes, electrochromic dimming demo, hand gesture tester, voice command console with free-form parser, live protocol/JSON tool explorer, settings, architecture/specs sections, and Blood XR WASM/WebXR probe + “Load Native Blood XR Engine”.
+- `site/js/protocol-data.js` browser mirror of protocol modes/commands/catalogs/themes/layouts/apps; `tools/serve-site.mjs` local server; `tools/verify-site.mjs` asset/link verification.
+
+### Documentation, CI & Tests
+
+- **Docs**: [README.md](README.md), [docs/SPECS_XREAL_AURA.md](docs/SPECS_XREAL_AURA.md) (hardware matrix & additive-optics rules), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (system diagram & module map), [docs/VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md) (NeuTTS setup, gated model download, OAuth flow, HUD, troubleshooting).
+- **CI**: `.github/workflows/android-ci.yml` (Node protocol/site tests; JDK 21, Android SDK 36, NDK r28, CMake 3.22.1, Gradle 8.11.1 `testDebugUnitTest assembleDebug`, debug APK artifact) and `.github/workflows/pages.yml` (best-effort Blood WASM rebuild, verification, GitHub Pages deploy).
+- **Tests**:
+  - Node: `tests/protocol.test.mjs` (schema/5 modes/24 unique tools), `tests/site.test.mjs` (site/simulator/voice parser/renderer/protocol mirror behavior), `tests/xr-engine.test.mjs` (build + bxr.abi boot contract + 60-frame draw/instance validation + commands/text/tool hooks + hand/controller interaction + AR/VR env).
+  - Android JVM: `SpatialLayoutEngineTest`, `SpatialWindowManagerTest`, `ElectrochromicDimmerControllerTest`, `AuraCommandDispatcherTest`, `AuraHandGestureEngineTest`, `PkceHelperTest`, `JwtUtilsTest`, `OpenAiTokenParsingTest`, `OpenAiSseTest`, `AuraToolDefinitionsTest`, `SentenceStreamChunkerTest`, `BargeInFlowTest`, `VoicePipelineEndToEndTest`, `OAuthCallbackParserTest`, plus the `:native-neutts` Gradle test task.
+- **License**: MIT ([LICENSE](LICENSE)); vendored Blood XR engine MIT; NeuTTS Mini 1 weights not redistributed (NeuTTS Open License 1.1).
+
+### Security & Privacy Baseline
+
+- Tokens encrypted at rest via Android Keystore; no plaintext fallback; OAuth state validated in constant time; custom-scheme + loopback callbacks parser-guarded.
+- Hugging Face token never persisted/hardcoded; sent only to `huggingface.co`; downloads verified by SHA-256 and GGUF checks.
+- RGB camera captures always flagged `cameraPrivacyLed = true`; metadata under app-private storage; no analytics/crash/ad SDKs.
+
+### Known Limitations at 0.1.0
+
+- Clean checkouts build with deterministic fallback TTS until `neutts.aar` and gated Q8_0 weights are supplied per [docs/VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md), and with an embedded fallback Blood XR scene until `node tools/build-xr.mjs --android` produces `libblood_aura_xr.so`.
+- Loopback OAuth login requires TCP port `1455` free; only one login may be pending at a time.
+- Default Android `SpeechRecognizer` may rely on the system speech service; supply a `LocalSttBridge` for fully local STT.
+- `android:allowBackup="true"`, initial permission batching for camera, and custom-scheme verification (`autoVerify="false"`) are documented hardening items addressed in [SECURITY.md](SECURITY.md) §4.6.
+- `tests/xr-engine.test.mjs` requires the Blood 0.0.22 compiler plus Clang/LLD; protocol/site tests have no such dependency.
+
+---
+
+[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nearbycoder/blood-aura/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/nearbycoder/blood-aura/releases/tag/v0.1.0

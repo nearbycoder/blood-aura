@@ -42,9 +42,9 @@ jobs:
             echo "Using prebuilt site/xr artifacts"
           fi
 
-      - name: Verify Marketing Site & Protocol Tests
+      - name: Verify Marketing Site, Labs & Protocol Conformance Tests
         run: |
-          node --test tests/protocol.test.mjs tests/site.test.mjs
+          npm run test:ci && node tools/verify-site.mjs
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

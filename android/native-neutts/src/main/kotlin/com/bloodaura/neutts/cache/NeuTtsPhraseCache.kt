@@ -88,7 +88,9 @@ data class PhraseCacheKey(
 
         /** Trims, collapses all whitespace runs to a single space and lowercases. */
         fun normalizeText(text: String): String =
-            text.trim().replace(WHITESPACE, " ").lowercase(Locale.ROOT)
+            text.trim { it.isWhitespace() || it == '\u00A0' || it == '\u2007' || it == '\u202F' }
+                .replace(WHITESPACE, " ")
+                .lowercase(Locale.ROOT)
 
         fun of(
             voiceId: String,
@@ -114,7 +116,7 @@ data class PhraseCacheKey(
             speechRateBucket = speechRateBucket,
         )
 
-        private val WHITESPACE = Regex("\\s+")
+        private val WHITESPACE = Regex("[\\s\\u00A0\\u2007\\u202F]+")
     }
 }
 

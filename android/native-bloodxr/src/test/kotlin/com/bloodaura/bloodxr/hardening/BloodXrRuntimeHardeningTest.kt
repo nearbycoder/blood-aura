@@ -225,7 +225,7 @@ class BloodXrRuntimeHardeningTest {
         val frame = BxrAbiFrameBuffers.allocate(limits)
         for (index in 0 until 4) writeAbiInstance(frame, index)
         frame.out[BxrAbi.OUT_INSTANCES] = 99
-        frame.out[BxrAbi.OUT_DRAWS] = 2
+        frame.out[BxrAbi.OUT_DRAWS] = 20
         frame.out[BxrAbi.OUT_EVENTS] = -1
 
         frame.draws[0 * BxrAbi.DRAW_STRIDE + BxrAbi.DRAW_FIRST] = 2

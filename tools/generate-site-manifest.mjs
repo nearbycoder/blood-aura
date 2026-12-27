@@ -228,8 +228,20 @@ export function checkSiteStats(options = {}) {
     return { ok: false, outPath, reason: `invalid JSON in ${outPath}: ${error.message}` };
   }
   const current = collectSiteStats({ root });
-  if (!isDeepStrictEqual(existing, current)) {
+  const stripZlibVariance = (s) => ({
+    ...s,
+    totalGzipBytes: undefined,
+    wasmWorlds: Array.isArray(s.wasmWorlds)
+      ? s.wasmWorlds.map((w) => ({ ...w, gzipBytes: undefined }))
+      : s.wasmWorlds,
+  });
+  if (!isDeepStrictEqual(stripZlibVariance(existing), stripZlibVariance(current))) {
     return { ok: false, outPath, reason: 'site stats are out of date' };
+  }
+  const gzipWithinTolerance = (a, b) =>
+    Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.05;
+  if (!gzipWithinTolerance(existing.totalGzipBytes, current.totalGzipBytes)) {
+    return { ok: false, outPath, reason: 'site stats gzip totals are out of date' };
   }
   return { ok: true, outPath };
 }

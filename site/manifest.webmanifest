@@ -1,0 +1,67 @@
+{
+  "name": "Blood Aura — Android XR Spatial OS",
+  "short_name": "Blood Aura",
+  "description": "Open-source Android XR Spatial OS for XREAL Aura with floating apps, hand UX, IMAX cinema, 120Hz XR gaming, and on-device voice control.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#04060b",
+  "theme_color": "#dc2626",
+  "orientation": "any",
+  "categories": ["productivity", "games", "entertainment", "utilities"],
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Playable 9-World XR Arcade",
+      "short_name": "XR Arcade",
+      "description": "Play all 9 compiled Blood 0.0.22 WASM XR worlds.",
+      "url": "./arcade.html",
+      "icons": [
+        {
+          "src": "./assets/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Compute Puck LAN Remote",
+      "short_name": "LAN Remote",
+      "description": "Control the Blood Aura compute puck over your local network.",
+      "url": "./remote.html",
+      "icons": [
+        {
+          "src": "./assets/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Architecture Docs",
+      "short_name": "Docs",
+      "description": "Explore the Blood Aura architecture and protocol documentation.",
+      "url": "./docs.html",
+      "icons": [
+        {
+          "src": "./assets/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

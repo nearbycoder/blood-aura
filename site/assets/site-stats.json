@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "Blood Aura",
+  "protocolVersion": "1.0.0",
+  "commandsCount": 24,
+  "modesCount": 5,
+  "wasmWorldsCount": 9,
+  "wasmWorlds": [
+    {
+      "id": "aura-beats",
+      "file": "aura-beats.wasm",
+      "rawBytes": 155587,
+      "gzipBytes": 60644,
+      "sha256": "bfc0f10c86329ca7864aceff4dc03290fe4032612f500fac3cdb1ce88156f10f"
+    },
+    {
+      "id": "aura-cinema",
+      "file": "aura-cinema.wasm",
+      "rawBytes": 258334,
+      "gzipBytes": 96052,
+      "sha256": "d0c37ddd279336105fb2529ce132b4190165b8abfccf2686e0f3974df63838fe"
+    },
+    {
+      "id": "aura-cyberdeck",
+      "file": "aura-cyberdeck.wasm",
+      "rawBytes": 188292,
+      "gzipBytes": 69091,
+      "sha256": "3cf1552924f4d3be598602040ae50222d89a928695c1d4a76eb8e5c7db69c978"
+    },
+    {
+      "id": "aura-pulse",
+      "file": "aura-pulse.wasm",
+      "rawBytes": 161989,
+      "gzipBytes": 62217,
+      "sha256": "fc10f9c440170b5f703b988a38fe17af480681200bfaeb48f28d9706a04b1e5e"
+    },
+    {
+      "id": "aura-solar",
+      "file": "aura-solar.wasm",
+      "rawBytes": 143202,
+      "gzipBytes": 57638,
+      "sha256": "170f610db030314b161ac69e8adf555c1181971ab2d7f9039e3a24436915fb30"
+    },
+    {
+      "id": "aura-tabletop",
+      "file": "aura-tabletop.wasm",
+      "rawBytes": 163113,
+      "gzipBytes": 62654,
+      "sha256": "eb0df5d180b47847efbb9a89f9de14e6be886c65c63b922ef01fcbd2ee8b988f"
+    },
+    {
+      "id": "aura-whiteboard",
+      "file": "aura-whiteboard.wasm",
+      "rawBytes": 152617,
+      "gzipBytes": 59524,
+      "sha256": "ca3ae8c372c5e2a51a9dbcdb5f743f7a523bd363c324295d4832e558b68c6aaf"
+    },
+    {
+      "id": "aura-zen",
+      "file": "aura-zen.wasm",
+      "rawBytes": 180167,
+      "gzipBytes": 70376,
+      "sha256": "1b64c06c923da428020748366f24cc50ffacb16501e49d189d7321a43cf3f253"
+    },
+    {
+      "id": "blood-aura",
+      "file": "blood-aura.wasm",
+      "rawBytes": 267803,
+      "gzipBytes": 100145,
+      "sha256": "492174d60c366bd1ff492636ce7e02e193fb2f4652e2a55e740022ee5e99b55c"
+    }
+  ],
+  "totalRawBytes": 1671104,
+  "totalGzipBytes": 638341,
+  "androidModules": 7,
+  "androidKotlinMainFiles": 198,
+  "androidKotlinTestFiles": 137,
+  "androidKotlinFiles": 335,
+  "androidCppHeaders": 8,
+  "androidCppSources": 3,
+  "androidCppFiles": 11,
+  "jsModules": 36,
+  "jsTotalBytes": 2752438,
+  "docsCount": 14,
+  "docs": [
+    "ARCHITECTURE.md",
+    "BLOOD_XR_PLUGIN_GUIDE.md",
+    "BLOOD_XR_WORLDS_AND_ENGINE.md",
+    "CINEMA_AND_GAMING.md",
+    "ECOSYSTEM_TRAVEL_AND_PRIVACY.md",
+    "GESTURES_AND_UX.md",
+    "PRODUCTIVITY_AND_DEVTOOLS.md",
+    "PRO_GAMING_AND_SIM_COCKPIT.md",
+    "SPATIAL_AUDIO_AND_MEDIA.md",
+    "SPECS_XREAL_AURA.md",
+    "SWARM_200_ROADMAP.md",
+    "VOICE_AI_AGENTIC_ENGINE.md",
+    "VOICE_AND_OPENAI.md",
+    "WEB_SHOWCASE_AND_PWA.md"
+  ],
+  "fovDeg": 70,
+  "resolutionPerEye": "1920x1200",
+  "ppd": 32,
+  "maxRefreshHz": 120,
+  "peakNits": 1050,
+  "voicesCount": 22,
+  "languagesCount": 9,
+  "ttfaMedianMs": 47
+}

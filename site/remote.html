@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en" data-aura-theme="blood_crimson">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Blood Aura — Compute Puck LAN Companion Remote</title>
+  <meta name="description" content="Turn your phone into a native obsidian-glass companion remote for XREAL Aura's Blood Aura Compute Puck over local Wi-Fi — with an instant Demo Loopback mode on GitHub Pages." />
+  <meta name="theme-color" content="#dc2626" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="author" content="Blood Aura contributors" />
+
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Aura Remote" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="preload" as="image" href="./assets/og-card.svg" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Blood Aura" />
+  <meta property="og:title" content="Blood Aura — Compute Puck LAN Companion Remote" />
+  <meta property="og:description" content="A mobile-first, installable PWA remote for XREAL Aura's Compute Puck over local Wi-Fi. PIN-paired, HMAC-signed, LAN-only, zero cloud relay." />
+  <meta property="og:url" content="https://nearbycoder.github.io/blood-aura/remote.html" />
+  <meta property="og:image" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Blood Aura — Compute Puck LAN Companion Remote" />
+  <meta name="twitter:description" content="Pocket control for XREAL Aura's Compute Puck over local Wi-Fi — installable PWA with a demo loopback on the web." />
+  <meta name="twitter:image" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/labs-hub.css" />
+
+  <style>
+    /* Mobile-first obsidian-glass remote shell — scoped to remote.html */
+    html, body { min-height: 100%; }
+    body.remote-page {
+      margin: 0;
+      background:
+        radial-gradient(120% 70% at 50% -10%, rgba(220, 38, 38, 0.22), transparent 60%),
+        radial-gradient(90% 60% at 100% 110%, rgba(56, 189, 248, 0.12), transparent 62%),
+        var(--void, #05050a);
+      color: var(--ink, #f8f6fb);
+      font-family: var(--font-ui, system-ui, sans-serif);
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      -webkit-tap-highlight-color: transparent;
+    }
+    .remote-shell {
+      width: min(100%, 520px);
+      margin: 0 auto;
+      padding: 12px 14px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .remote-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      margin: 0 -4px;
+      border: 1px solid var(--line, rgba(255,255,255,0.09));
+      border-radius: 20px;
+      background: rgba(8, 8, 17, 0.82);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+    }
+    .remote-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      color: var(--ink, #f8f6fb);
+      text-decoration: none;
+      font-family: var(--font-display, Syne, sans-serif);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      font-size: 0.82rem;
+      white-space: nowrap;
+    }
+    .remote-brand img { width: 26px; height: 26px; border-radius: 8px; flex: none; }
+    .remote-brand em { color: var(--crimson, #ff2e58); font-style: normal; }
+    .remote-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(45, 255, 179, 0.32);
+      background: rgba(45, 255, 179, 0.08);
+      color: var(--mint, #2dffb3);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .remote-status[data-connection="demo"] { border-color: rgba(245, 196, 81, 0.34); background: rgba(245, 196, 81, 0.08); color: var(--gold, #f5c451); }
+    .remote-status .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; flex: none; }
+    .remote-back {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.74rem;
+    }
+    .remote-back a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line, rgba(255,255,255,0.09));
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--ink-2, #dcd8e6);
+      text-decoration: none;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      letter-spacing: 0.02em;
+    }
+    .remote-back a:hover,
+    .remote-back a:focus-visible { border-color: var(--line-strong, rgba(255,255,255,0.17)); color: var(--ink, #f8f6fb); }
+    .remote-main { display: flex; flex-direction: column; gap: 14px; }
+    .remote-intro { padding: 4px 4px 0; }
+    .remote-intro h1 {
+      margin: 0 0 6px;
+      font-family: var(--font-display, Syne, sans-serif);
+      font-size: clamp(1.45rem, 6.2vw, 1.9rem);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+    .remote-intro p { margin: 0; color: var(--muted, #a39fb0); font-size: 0.84rem; line-height: 1.5; }
+    .remote-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 8px;
+      color: var(--crimson-hot, #ff6b8b);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+    .remote-card {
+      border: 1px solid var(--line, rgba(255,255,255,0.09));
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(20, 21, 34, 0.86), rgba(8, 8, 17, 0.9));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px rgba(0, 0, 0, 0.32);
+      padding: 14px;
+    }
+    #puck-remote-mount { min-height: 180px; border-radius: 22px; }
+    #puck-remote-mount:empty::before {
+      content: "Waking the local Compute Puck link…";
+      display: grid;
+      place-items: center;
+      min-height: 180px;
+      color: var(--muted, #a39fb0);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.74rem;
+      border: 1px dashed var(--line, rgba(255,255,255,0.09));
+      border-radius: 22px;
+    }
+    .remote-card h2 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 10px;
+      font-family: var(--font-grotesk, "Space Grotesk", sans-serif);
+      font-size: 0.95rem;
+      letter-spacing: 0.01em;
+    }
+    .remote-card h2 .tag {
+      margin-left: auto;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line, rgba(255,255,255,0.09));
+      color: var(--muted, #a39fb0);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.6rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .security-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .security-list li {
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: 9px;
+      align-items: start;
+      padding: 9px 10px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.045);
+      font-size: 0.77rem;
+      line-height: 1.42;
+      color: var(--ink-2, #dcd8e6);
+    }
+    .security-list .ico {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 9px;
+      background: rgba(220, 38, 38, 0.12);
+      color: var(--crimson-hot, #ff6b8b);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .security-list strong { color: var(--ink, #f8f6fb); font-weight: 600; }
+    .security-list code {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.72em;
+      padding: 1px 4px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--cyan-soft, #8bdcff);
+    }
+    .beam-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .beam-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 8px 8px 11px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.055);
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .beam-meta { min-width: 0; flex: 1; display: grid; gap: 2px; }
+    .beam-meta small { color: var(--muted, #a39fb0); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.09em; font-family: var(--font-mono, ui-monospace, monospace); }
+    .beam-meta a {
+      color: var(--cyan-soft, #8bdcff);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.74rem;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+    .beam-copy {
+      flex: none;
+      min-height: 34px;
+      padding: 6px 11px;
+      border-radius: 11px;
+      border: 1px solid rgba(220, 38, 38, 0.36);
+      background: rgba(220, 38, 38, 0.14);
+      color: #fff;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.67rem;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+    .beam-copy:hover,
+    .beam-copy:focus-visible { background: rgba(220, 38, 38, 0.24); }
+    .beam-hint { margin: 9px 0 0; color: var(--dim, #757182); font-size: 0.7rem; line-height: 1.45; }
+    .remote-footer {
+      padding: 4px 6px 0;
+      color: var(--dim, #757182);
+      font-size: 0.68rem;
+      line-height: 1.5;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .remote-footer code { font-family: var(--font-mono, ui-monospace, monospace); color: var(--muted, #a39fb0); }
+    .remote-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 16px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(13, 14, 25, 0.96);
+      border: 1px solid var(--line-strong, rgba(255,255,255,0.17));
+      color: var(--ink, #f8f6fb);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 0.7rem;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 50;
+    }
+    .remote-toast[data-show="true"] { opacity: 1; transform: translate(-50%, 0); }
+    .noscript-note { margin: 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); font-size: 0.78rem; }
+    @media (min-width: 600px) {
+      .remote-shell { padding-top: 22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .remote-toast { transition: none; }
+    }
+    @media (display-mode: standalone) {
+      .remote-back { display: none; }
+    }
+  </style>
+</head>
+<body class="remote-page">
+  <a class="skip-link" href="#puck-remote-mount">Skip to Compute Puck remote</a>
+  <div class="page-aurora" aria-hidden="true"></div>
+  <div class="page-noise" aria-hidden="true"></div>
+
+  <div class="remote-shell">
+    <header class="remote-header">
+      <a class="remote-brand" href="./index.html" aria-label="Blood Aura home">
+        <img src="./assets/icon.svg" width="26" height="26" alt="" />
+        <span>BLOOD <em>AURA</em> REMOTE</span>
+      </a>
+      <span class="remote-status" id="remote-connection-badge" data-connection="demo" role="status" aria-live="polite">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span id="remote-connection-label">Demo Loopback</span>
+      </span>
+    </header>
+
+    <nav class="remote-back" aria-label="Blood Aura site navigation">
+      <a href="./index.html" aria-label="Back to Blood Aura home">← Home</a>
+      <a href="./arcade.html" aria-label="Open Blood Aura Arcade">Arcade</a>
+      <a href="./docs.html" aria-label="Open Blood Aura Docs">Docs</a>
+    </nav>
+
+    <main class="remote-main" id="main">
+      <section class="remote-intro" aria-labelledby="remote-title">
+        <span class="remote-kicker">LAN Companion / Compute Puck</span>
+        <h1 id="remote-title">Pocket control for your<br />XREAL Aura Puck.</h1>
+        <p>Native obsidian-glass controls over local Wi-Fi. On GitHub Pages you are in <strong>Demo Loopback</strong> — every tap is simulated locally with zero network calls.</p>
+      </section>
+
+      <section class="remote-card" id="remote-controls" aria-label="Compute Puck remote controls" aria-live="polite">
+        <div id="puck-remote-mount" data-puck-remote-mount></div>
+      </section>
+
+      <noscript>
+        <p class="noscript-note">The interactive Compute Puck remote needs JavaScript. LAN pairing controls remain available once scripts are enabled.</p>
+      </noscript>
+
+      <section class="remote-card" id="remote-security" aria-labelledby="remote-security-title">
+        <h2 id="remote-security-title">LAN Security <span class="tag">Zero Cloud Relay</span></h2>
+        <ul class="security-list">
+          <li>
+            <span class="ico" aria-hidden="true">PIN</span>
+            <span><strong>6-digit, 90s pairing PIN.</strong> Shown on the puck display, verified locally, and expired after 90 seconds with rate-limited attempts.</span>
+          </li>
+          <li>
+            <span class="ico" aria-hidden="true">HMAC</span>
+            <span><strong>HMAC-SHA256 signed envelopes.</strong> Every remote command is authenticated and replay-protected with a per-session key derived during pairing.</span>
+          </li>
+          <li>
+            <span class="ico" aria-hidden="true">LAN</span>
+            <span><strong>RFC-1918 LAN-only guard.</strong> The companion accepts only private <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, and <code>192.168.0.0/16</code> peers — never public addresses.</span>
+          </li>
+          <li>
+            <span class="ico" aria-hidden="true">0</span>
+            <span><strong>Zero cloud relay.</strong> No accounts, no telemetry, no broker. Phone and puck talk directly over your own Wi-Fi; GitHub Pages runs only the offline Demo Loopback.</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="remote-card" id="remote-beam" aria-labelledby="remote-beam-title">
+        <h2 id="remote-beam-title">QR / Deep-Link Beam <span class="tag">Cheatsheet</span></h2>
+        <ul class="beam-list">
+          <li class="beam-row">
+            <span class="beam-meta">
+              <small>Beam spatial mode</small>
+              <a href="bloodaura://mode/imax" data-beam-uri="bloodaura://mode/imax">bloodaura://mode/imax</a>
+            </span>
+            <button type="button" class="beam-copy" data-copy-uri="bloodaura://mode/imax" aria-label="Copy bloodaura mode imax deep link">Copy</button>
+          </li>
+          <li class="beam-row">
+            <span class="beam-meta">
+              <small>Beam spatial world</small>
+              <a href="bloodaura://world/aura-solar" data-beam-uri="bloodaura://world/aura-solar">bloodaura://world/aura-solar</a>
+            </span>
+            <button type="button" class="beam-copy" data-copy-uri="bloodaura://world/aura-solar" aria-label="Copy bloodaura world aura-solar deep link">Copy</button>
+          </li>
+        </ul>
+        <p class="beam-hint">Point the puck camera at a pairing QR on the XREAL Aura display, or paste a <code>bloodaura://</code> deep link into the companion scanner. Links open the matching IMAX mode or Aura Solar world instantly — no app store hop.</p>
+      </section>
+    </main>
+
+    <footer class="remote-footer">
+      <span>Blood Aura Compute Puck LAN Companion · <span id="remote-mode-note">Demo Loopback</span></span>
+      <span>MIT licensed · <a href="./docs.html" style="color: inherit;">Docs</a> · <a href="./index.html" style="color: inherit;">Home</a></span>
+    </footer>
+  </div>
+
+  <div class="remote-toast" id="remote-toast" role="status" aria-live="polite" data-show="false"></div>
+
+  <script type="module">
+    import { mountPuckCompanionWeb } from './js/puck-companion-web.js';
+
+    const mountEl = document.getElementById('puck-remote-mount');
+    const badgeEl = document.getElementById('remote-connection-badge');
+    const labelEl = document.getElementById('remote-connection-label');
+    const modeNoteEl = document.getElementById('remote-mode-note');
+    const toastEl = document.getElementById('remote-toast');
+    let toastTimer = 0;
+
+    function showToast(message) {
+      if (!toastEl) return;
+      toastEl.textContent = message;
+      toastEl.dataset.show = 'true';
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => { toastEl.dataset.show = 'false'; }, 1800);
+    }
+
+    function setConnection(state) {
+      const label = state === 'lan' ? 'LAN Paired' : 'Demo Loopback';
+      if (badgeEl) {
+        badgeEl.dataset.connection = state === 'lan' ? 'lan' : 'demo';
+        badgeEl.setAttribute('aria-label', `Connection status: ${label}`);
+      }
+      if (labelEl) labelEl.textContent = label;
+      if (modeNoteEl) modeNoteEl.textContent = label;
+    }
+
+    function flashCopied(button, uri) {
+      const original = button.textContent;
+      button.textContent = 'Copied';
+      showToast(`Copied ${uri}`);
+      window.setTimeout(() => { button.textContent = original; }, 1300);
+    }
+
+    async function copyUri(uri, button) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(uri);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = uri;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        flashCopied(button, uri);
+      } catch {
+        showToast(`Deep link: ${uri}`);
+      }
+    }
+
+    for (const button of document.querySelectorAll('[data-copy-uri]')) {
+      button.addEventListener('click', () => copyUri(button.dataset.copyUri, button));
+    }
+
+    try {
+      const handle = mountPuckCompanionWeb(mountEl, {
+        demoLoopback: true,
+        page: 'remote',
+        onConnectionChange: (state) => setConnection(state),
+        onBeam: (uri) => showToast(`Beam → ${uri}`),
+      });
+      if (handle && handle.mode === 'lan') {
+        setConnection('lan');
+      } else if (handle && handle.mode) {
+        setConnection('demo');
+      }
+      window.__puckRemoteHandle = handle;
+    } catch (error) {
+      if (mountEl) {
+        mountEl.innerHTML = '';
+        const note = document.createElement('p');
+        note.className = 'noscript-note';
+        note.textContent = 'Compute Puck remote module failed to load. Reload over HTTPS or local Wi-Fi to retry.';
+        mountEl.appendChild(note);
+      }
+      console.error('[remote] failed to mount Compute Puck companion', error);
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((error) => {
+          console.warn('[remote] service worker registration skipped', error);
+        });
+      });
+    }
+  </script>
+</body>
+</html>

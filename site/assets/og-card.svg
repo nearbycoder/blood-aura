@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="70%" cy="42%" r="80%">
+      <stop offset="0%" stop-color="#1a0b15"/>
+      <stop offset="42%" stop-color="#0a0911"/>
+      <stop offset="100%" stop-color="#04060b"/>
+    </radialGradient>
+    <radialGradient id="crimsonBloom" cx="72%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#ff1e4d" stop-opacity="0.5"/>
+      <stop offset="45%" stop-color="#e11d48" stop-opacity="0.16"/>
+      <stop offset="78%" stop-color="#0ea5e9" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#04060b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="horizonFade" x1="0" y1="468" x2="0" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#38bdf8" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#ff1e4d" stop-opacity="0.1"/>
+    </linearGradient>
+    <linearGradient id="horizonLine" x1="80" y1="0" x2="1120" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#38bdf8" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.9"/>
+      <stop offset="75%" stop-color="#ff2e58" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ff2e58" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rimStroke" x1="20" y1="20" x2="1180" y2="610" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff4d6d" stop-opacity="0.6"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="prismLeft" x1="810" y1="120" x2="900" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff6b8b"/>
+      <stop offset="40%" stop-color="#f41d4e"/>
+      <stop offset="100%" stop-color="#7f0928"/>
+    </linearGradient>
+    <linearGradient id="prismRight" x1="900" y1="112" x2="990" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffd1dc"/>
+      <stop offset="28%" stop-color="#ff2e58"/>
+      <stop offset="72%" stop-color="#a60d34"/>
+      <stop offset="100%" stop-color="#3b0518"/>
+    </linearGradient>
+    <linearGradient id="prismCore" x1="900" y1="186" x2="900" y2="276" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="38%" stop-color="#ff99b0" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#ff1e4d" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="haloArc" x1="780" y1="236" x2="1020" y2="214" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="22%" stop-color="#38bdf8" stop-opacity="0.95"/>
+      <stop offset="52%" stop-color="#ffffff" stop-opacity="0.95"/>
+      <stop offset="82%" stop-color="#ff2e58" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ff2e58" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="80" y1="170" x2="640" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#ffe4ea"/>
+      <stop offset="100%" stop-color="#ff5c7a"/>
+    </linearGradient>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Obsidian backdrop -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="10" y="10" width="1180" height="610" rx="26" stroke="url(#rimStroke)" stroke-width="2"/>
+  <circle cx="900" cy="280" r="300" fill="url(#crimsonBloom)"/>
+
+  <!-- Subtle perspective XR horizon grid -->
+  <g opacity="0.55">
+    <path d="M0 470L1200 470" stroke="url(#horizonLine)" stroke-width="2"/>
+    <g stroke="url(#horizonFade)" stroke-width="1.2">
+      <path d="M0 630L520 470"/>
+      <path d="M130 630L590 470"/>
+      <path d="M280 630L670 470"/>
+      <path d="M430 630L750 470"/>
+      <path d="M600 630L830 470"/>
+      <path d="M770 630L900 470"/>
+      <path d="M920 630L970 470"/>
+      <path d="M1070 630L1040 470"/>
+      <path d="M1200 630L1100 470"/>
+      <path d="M0 630L330 470"/>
+      <path d="M1200 630L690 470"/>
+    </g>
+    <g stroke="url(#horizonFade)" stroke-width="1">
+      <path d="M0 502H1200"/>
+      <path d="M0 542H1200"/>
+      <path d="M0 592H1200"/>
+    </g>
+  </g>
+
+  <!-- Faceted blood-crimson "A" prism emblem -->
+  <g>
+    <ellipse cx="900" cy="232" rx="132" ry="124" stroke="#38bdf8" stroke-opacity="0.26" stroke-width="1.5" stroke-dasharray="4 9"/>
+    <path d="M900 112L812 300C805 315 816 332 832 332H870L900 266V112Z" fill="url(#prismLeft)"/>
+    <path d="M900 112L988 300C995 315 984 332 968 332H930L900 266V112Z" fill="url(#prismRight)"/>
+    <path d="M900 112L930 266L900 298L870 266L900 112Z" fill="#ffffff" fill-opacity="0.14"/>
+    <path d="M900 112V266" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.8"/>
+    <path d="M900 198C900 198 868 240 868 266C868 283.7 882.3 298 900 298C917.7 298 932 283.7 932 266C932 240 900 198 900 198Z" fill="url(#prismCore)" filter="url(#softGlow)"/>
+    <path d="M889 250C885 257 884 266 887 273" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.88"/>
+    <path d="M770 242C790 288 842 308 900 308C958 308 1010 288 1030 242" stroke="url(#haloArc)" stroke-width="5.5" stroke-linecap="round" filter="url(#softGlow)"/>
+    <path d="M786 246C804 284 847 300 900 300C953 300 996 284 1014 246" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="798" cy="264" r="3.5" fill="#38bdf8"/>
+    <circle cx="1002" cy="264" r="3.5" fill="#ff4d6d"/>
+  </g>
+
+  <!-- Brand eyebrow -->
+  <g>
+    <rect x="72" y="92" width="214" height="34" rx="17" fill="#140a12" stroke="#ff2e58" stroke-opacity="0.45" stroke-width="1.2"/>
+    <circle cx="92" cy="109" r="4" fill="#38bdf8"/>
+    <text x="106" y="114" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2.2" fill="#ffd7e0">SPATIAL OS · XREAL AURA</text>
+  </g>
+
+  <!-- Title and subtitle -->
+  <text x="70" y="238" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="104" font-weight="900" letter-spacing="-2.5" fill="url(#titleGrad)">BLOOD AURA</text>
+  <text x="74" y="292" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="29" font-weight="600" fill="#e7eaf3">Open-Source Android XR Spatial OS for XREAL Aura</text>
+  <text x="74" y="330" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="500" fill="#8e97ad">Obsidian-glass UI · faceted crimson optics · prism-cyan spatial depth</text>
+
+  <!-- Spec pill badges -->
+  <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="700">
+    <rect x="72" y="368" width="278" height="42" rx="21" fill="#130d16" stroke="#ff2e58" stroke-opacity="0.38" stroke-width="1.2"/>
+    <text x="96" y="394" fill="#ffccd8">70° FOV · 120Hz Micro-OLED</text>
+
+    <rect x="364" y="368" width="270" height="42" rx="21" fill="#130d16" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="1.2"/>
+    <text x="388" y="394" fill="#c9edff">NeuTTS Mini 1 · 47ms Voice</text>
+
+    <rect x="648" y="368" width="264" height="42" rx="21" fill="#130d16" stroke="#ff2e58" stroke-opacity="0.38" stroke-width="1.2"/>
+    <text x="672" y="394" fill="#ffccd8">9 Blood 0.0.22 WASM Worlds</text>
+
+    <rect x="72" y="424" width="146" height="42" rx="21" fill="#130d16" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="1.2"/>
+    <text x="96" y="450" fill="#c9edff">MIT License</text>
+  </g>
+
+  <!-- Footer URL -->
+  <text x="72" y="574" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="0.6" fill="#9aa4ba">nearbycoder.github.io/blood-aura</text>
+  <text x="1128" y="574" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.8" fill="#ff5c7a">ANDROID XR · OPEN SOURCE</text>
+</svg>

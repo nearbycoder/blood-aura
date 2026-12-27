@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="en" data-aura-theme="blood_crimson">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Blood Aura — Architecture &amp; Developer Documentation Hub</title>
+  <meta name="description" content="Searchable Blood Aura architecture and developer documentation hub: XREAL Aura hardware specs, on-device NeuTTS Mini 1 and OpenAI voice engine, 9 Blood XR worlds, 120Hz Vulkan/OpenXR engine, cinema, gaming, gestures, productivity and privacy guides." />
+  <meta name="theme-color" content="#05050a" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="author" content="Blood Aura contributors" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Blood Aura" />
+  <meta property="og:title" content="Blood Aura — Architecture &amp; Developer Documentation Hub" />
+  <meta property="og:description" content="Searchable hub for all 13 Blood Aura guides: XREAL Aura specs, NeuTTS + OpenAI voice, Blood XR worlds and engine, cinema, gaming, gestures, productivity and privacy." />
+  <meta property="og:url" content="https://nearbycoder.github.io/blood-aura/docs.html" />
+  <meta property="og:image" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+  <meta property="og:image:alt" content="Blood Aura Architecture &amp; Developer Documentation Hub" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Blood Aura — Architecture &amp; Developer Documentation Hub" />
+  <meta name="twitter:description" content="Search 13 Blood Aura guides and explore the live 24-command spatial protocol on GitHub Pages." />
+  <meta name="twitter:image" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/labs-hub.css" />
+  <link rel="stylesheet" href="./styles/architecture-explorer.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "name": "Blood Aura Architecture & Developer Documentation Hub",
+    "description": "Searchable documentation hub covering the Blood Aura Android XR spatial OS architecture, XREAL Aura hardware specs, NeuTTS and OpenAI voice engine, Blood XR worlds and engine, cinema, gaming, gestures, productivity and privacy.",
+    "url": "https://nearbycoder.github.io/blood-aura/docs.html",
+    "inLanguage": "en",
+    "isPartOf": {
+      "@type": "WebSite",
+      "name": "Blood Aura",
+      "url": "https://nearbycoder.github.io/blood-aura/"
+    },
+    "codeRepository": "https://github.com/nearbycoder/blood-aura",
+    "license": "https://opensource.org/licenses/MIT"
+  }
+  </script>
+
+  <style>
+    /* Docs-hub layout layer — built on tokens.css + base.css + labs-hub.css */
+    .labs-hub-page { overflow-wrap: break-word; }
+    .docs-nav {
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      border-bottom: 1px solid var(--line);
+      background: rgba(5, 5, 10, 0.82);
+      backdrop-filter: blur(18px) saturate(1.35);
+      -webkit-backdrop-filter: blur(18px) saturate(1.35);
+    }
+    .docs-nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: var(--nav-h);
+    }
+    .docs-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: 0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .docs-brand em { color: var(--accent); font-style: normal; }
+    .docs-nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .docs-nav-links a {
+      padding: 9px 12px;
+      border-radius: 999px;
+      color: var(--ink-2);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+    .docs-nav-links a:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+    .docs-nav-links a[aria-current="page"] {
+      color: var(--accent-hot);
+      background: var(--accent-soft);
+    }
+    .docs-github {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .docs-github:hover { border-color: rgba(var(--accent-rgb), 0.6); background: rgba(var(--accent-rgb), 0.1); }
+
+    .docs-hero { padding-block: clamp(56px, 8vw, 104px) clamp(32px, 5vw, 56px); }
+    .docs-hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 5.6vw, 74px);
+      font-weight: 800;
+      line-height: 0.98;
+      letter-spacing: -0.035em;
+      max-width: 18ch;
+      margin-top: 18px;
+    }
+    .docs-hero h1 .grad-text {
+      background: var(--accent-rim);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .docs-hero-lede {
+      margin-top: 20px;
+      max-width: 70ch;
+      color: var(--ink-2);
+      font-size: clamp(15px, 1.6vw, 18px);
+    }
+    .docs-hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 26px;
+    }
+    .docs-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-top: 34px;
+      max-width: 880px;
+    }
+    .docs-stat {
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+    }
+    .docs-stat b {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 24px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .docs-stat span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font: 600 10.5px/1.3 var(--font-mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .docs-section { padding-block: clamp(40px, 6vw, 72px); }
+    .docs-section + .docs-section { border-top: 1px solid rgba(255, 255, 255, 0.05); }
+    .docs-section-head { margin-bottom: 24px; max-width: 760px; }
+    .docs-section-head h2 {
+      font-family: var(--font-display);
+      font-size: clamp(26px, 3.6vw, 44px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-top: 12px;
+    }
+    .docs-section-head p { margin-top: 10px; color: var(--muted); }
+
+    /* CLI quick start */
+    .docs-cli-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .docs-cli-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .docs-cli-card h3 { font-size: 14px; color: var(--ink); }
+    .docs-cli-card p { font-size: 12.5px; color: var(--muted); }
+    .docs-cli-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: auto;
+      padding: 8px 8px 8px 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.42);
+    }
+    .docs-cli-row code {
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: 12px;
+      color: var(--cyan-soft);
+      scrollbar-width: none;
+    }
+    .docs-copy-btn {
+      flex-shrink: 0;
+      padding: 7px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      font: 600 11px/1 var(--font-mono);
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .docs-copy-btn:hover {
+      background: rgba(var(--accent-rgb), 0.16);
+      border-color: rgba(var(--accent-rgb), 0.6);
+    }
+    .docs-copy-btn[data-copied="true"] {
+      color: var(--mint);
+      border-color: rgba(45, 255, 179, 0.5);
+    }
+    .docs-copy-status {
+      min-height: 20px;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    /* Docs explorer controls */
+    .docs-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(12px);
+    }
+    .docs-search-wrap {
+      position: relative;
+      flex: 1 1 280px;
+      min-width: 220px;
+    }
+    .docs-search-wrap svg {
+      position: absolute;
+      top: 50%;
+      left: 13px;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .docs-search-input {
+      width: 100%;
+      padding: 11px 14px 11px 40px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--ink);
+      font-size: 14px;
+      outline: none;
+    }
+    .docs-search-input:focus {
+      border-color: rgba(var(--accent-rgb), 0.7);
+      box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
+    }
+    .docs-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .docs-filter {
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.025);
+      color: var(--ink-2);
+      font: 600 11.5px/1 var(--font-ui);
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .docs-filter:hover { color: var(--ink); border-color: var(--line-strong); }
+    .docs-filter[aria-pressed="true"] {
+      color: var(--accent-ink);
+      background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+      border-color: transparent;
+    }
+    .docs-results-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 14px 2px 18px;
+    }
+    .docs-results-count { color: var(--muted); font: 500 12.5px/1.4 var(--font-mono); }
+    .docs-empty {
+      padding: 28px;
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--radius-md);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 16px;
+    }
+    .docs-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018)),
+        var(--panel);
+      transition: border-color 0.25s ease, transform 0.25s var(--ease-out), box-shadow 0.25s ease;
+    }
+    .docs-card:hover {
+      border-color: rgba(var(--accent-rgb), 0.42);
+      transform: translateY(-2px);
+      box-shadow: 0 18px 42px -26px rgba(var(--accent-rgb), 0.6);
+    }
+    .docs-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .docs-card-cat {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(var(--accent-rgb), 0.12);
+      color: var(--accent-hot);
+      font: 600 10px/1 var(--font-mono);
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+    }
+    .docs-card-file {
+      color: var(--dim);
+      font: 500 10.5px/1.2 var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .docs-card h3 {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .docs-card-summary { color: var(--ink-2); font-size: 13.5px; line-height: 1.55; }
+    .docs-specs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .docs-specs li {
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--muted);
+      font: 500 10.5px/1.25 var(--font-mono);
+    }
+    .docs-card-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 6px;
+      color: var(--accent-hot);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .docs-card-link:hover { color: var(--ink); }
+    .docs-card-link span[aria-hidden="true"] { transition: transform 0.2s ease; }
+    .docs-card-link:hover span[aria-hidden="true"] { transform: translateX(3px); }
+
+    /* Protocol explorer & fallback */
+    .docs-arch-shell {
+      padding: clamp(10px, 2vw, 20px);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: rgba(255, 255, 255, 0.02);
+    }
+    #docs-arch-mount:empty::before {
+      content: "Loading interactive architecture explorer…";
+      display: block;
+      padding: 30px;
+      color: var(--muted);
+      font: 500 13px/1.4 var(--font-mono);
+      text-align: center;
+    }
+    .docs-fallback {
+      margin-top: 16px;
+      padding: 18px;
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--radius-md);
+      background: rgba(0, 0, 0, 0.24);
+    }
+    .docs-fallback h3 {
+      font-family: var(--font-display);
+      font-size: 18px;
+      margin-bottom: 6px;
+    }
+    .docs-fallback p { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+    .docs-command-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .docs-command-chips li {
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--ink-2);
+      font: 500 11px/1.25 var(--font-mono);
+    }
+    .docs-protocol-meta {
+      margin-top: 12px;
+      color: var(--muted);
+      font: 500 12px/1.4 var(--font-mono);
+    }
+
+    .docs-footer {
+      margin-top: 40px;
+      border-top: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.25);
+    }
+    .docs-footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding-block: 28px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .docs-footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .docs-footer-links a:hover { color: var(--accent-hot); }
+    .docs-footer-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-weight: 600; }
+
+    .docs-sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    @media (max-width: 760px) {
+      .docs-nav-inner { flex-wrap: wrap; padding-block: 10px; }
+      .docs-nav-links { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+      .docs-card-file { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .docs-card, .docs-card-link span[aria-hidden="true"] { transition: none; }
+      .docs-card:hover { transform: none; }
+    }
+  </style>
+</head>
+<body class="labs-hub-page">
+  <a class="skip-link" href="#main">Skip to documentation hub</a>
+  <div class="page-noise" aria-hidden="true"></div>
+  <div class="page-aurora" aria-hidden="true"></div>
+
+  <header class="docs-nav site-header" id="site-header">
+    <div class="docs-nav-inner container">
+      <a class="docs-brand" href="./index.html" aria-label="Blood Aura home">
+        <img src="./assets/icon.svg" width="34" height="34" alt="" />
+        <span>BLOOD <em>AURA</em> DOCS</span>
+      </a>
+      <nav class="docs-nav-links" aria-label="Primary navigation">
+        <a href="./index.html">Home</a>
+        <a href="./arcade.html">WebXR Arcade</a>
+        <a href="./remote.html">Remote Desktop</a>
+        <a href="./docs.html" aria-current="page">Docs Hub</a>
+      </nav>
+      <a class="docs-github" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer" aria-label="Blood Aura on GitHub — MIT licensed">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        <span>GitHub</span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <!-- ══════════════════════════ HERO ══════════════════════════ -->
+    <section class="docs-hero container" aria-labelledby="docs-title">
+      <p class="kicker"><span class="pulse-dot" aria-hidden="true"></span> DEVELOPER DOCUMENTATION HUB <span aria-hidden="true">/</span> 14 GUIDES <span aria-hidden="true">/</span> 100% MIT</p>
+      <h1 id="docs-title">Blood Aura <span class="grad-text">Architecture &amp; Developer Hub</span></h1>
+      <p class="docs-hero-lede">Every authoritative Blood Aura guide in one searchable place — from XREAL Aura optical and compute hardware limits to the on-device NeuTTS Mini 1 + OpenAI voice engine, nine Blood XR worlds, the 120&nbsp;Hz Vulkan/OpenXR pipeline, cinema, gaming, gestures, productivity, travel and privacy. Filter the library, copy a CLI quick-start, or explore all 24 spatial protocol commands live.</p>
+      <div class="docs-hero-actions">
+        <a class="btn btn-primary btn-lg" href="#docs-guides">Browse 14 guides <span class="btn-arrow" aria-hidden="true">→</span></a>
+        <a class="btn btn-glass btn-lg" href="#docs-architecture">Open 24-command explorer</a>
+        <a class="btn btn-text btn-lg" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Read ARCHITECTURE.md <span aria-hidden="true">↗</span></a>
+      </div>
+      <dl class="docs-stats" aria-label="Documentation hub coverage">
+        <div class="docs-stat"><dt>Guides</dt><dd><b>14</b><span>Markdown sources</span></dd></div>
+        <div class="docs-stat"><dt>Protocol</dt><dd><b>24</b><span>Voice &amp; spatial tools</span></dd></div>
+        <div class="docs-stat"><dt>Modes</dt><dd><b>5</b><span>Spatial presets</span></dd></div>
+        <div class="docs-stat"><dt>Stack</dt><dd><b>6</b><span>Hardware → software layers</span></dd></div>
+      </dl>
+    </section>
+
+    <!-- ══════════════════════════ CLI QUICK START ══════════════════════════ -->
+    <section class="docs-section container" id="docs-quickstart" aria-labelledby="docs-quickstart-title">
+      <div class="docs-section-head">
+        <p class="kicker">QUICK START <span aria-hidden="true">/</span> COPY &amp; RUN</p>
+        <h2 id="docs-quickstart-title">Developer CLI quick start</h2>
+        <p>From a clone of <code>nearbycoder/blood-aura</code>, copy any command below to verify the workspace, benchmark every Blood XR world, run the environment doctor, or launch the live developer bridge.</p>
+      </div>
+      <div class="docs-cli-grid">
+        <article class="docs-cli-card">
+          <h3>Run the full test suite</h3>
+          <p>Node test runner across protocol, site, Blood XR worlds and all Wave 3–10 subsystems.</p>
+          <div class="docs-cli-row">
+            <code>npm test</code>
+            <button type="button" class="docs-copy-btn" data-copy="npm test" aria-label="Copy command: npm test">Copy</button>
+          </div>
+        </article>
+        <article class="docs-cli-card">
+          <h3>Benchmark all XR worlds</h3>
+          <p>Frame-budget and zero-warm-allocation benchmarks for the compiled Blood XR WASM catalog.</p>
+          <div class="docs-cli-row">
+            <code>node tools/bench-all-xr.mjs</code>
+            <button type="button" class="docs-copy-btn" data-copy="node tools/bench-all-xr.mjs" aria-label="Copy command: node tools/bench-all-xr.mjs">Copy</button>
+          </div>
+        </article>
+        <article class="docs-cli-card">
+          <h3>Diagnose your environment</h3>
+          <p>Checks Node, Android SDK, Blood toolchain, NeuTTS assets and connected Aura compute puck.</p>
+          <div class="docs-cli-row">
+            <code>node scripts/doctor.mjs</code>
+            <button type="button" class="docs-copy-btn" data-copy="node scripts/doctor.mjs" aria-label="Copy command: node scripts/doctor.mjs">Copy</button>
+          </div>
+        </article>
+        <article class="docs-cli-card">
+          <h3>Launch the Blood XR dev bridge</h3>
+          <p>Starts the LAN-only hot-reload bridge for rebuilding and pushing Blood XR worlds to Aura.</p>
+          <div class="docs-cli-row">
+            <code>node scripts/dev-bloodxr.mjs</code>
+            <button type="button" class="docs-copy-btn" data-copy="node scripts/dev-bloodxr.mjs" aria-label="Copy command: node scripts/dev-bloodxr.mjs">Copy</button>
+          </div>
+        </article>
+      </div>
+      <p class="docs-copy-status" id="copy-status" role="status" aria-live="polite">Select “Copy” to put a command on your clipboard.</p>
+    </section>
+
+    <!-- ══════════════════════════ DOCUMENTATION LIBRARY ══════════════════════════ -->
+    <section class="docs-section container" id="docs-guides" aria-labelledby="docs-guides-title">
+      <div class="docs-section-head">
+        <p class="kicker">LIBRARY <span aria-hidden="true">/</span> SEARCH &amp; FILTER</p>
+        <h2 id="docs-guides-title">All Blood Aura engineering guides</h2>
+        <p>Search by keyword, spec or subsystem and narrow by category. Every card links directly to its canonical Markdown source on GitHub.</p>
+      </div>
+
+      <div class="docs-toolbar" role="search" aria-label="Search and filter documentation">
+        <div class="docs-search-wrap">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="m20 20-4.2-4.2M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z"/></svg>
+          <label class="docs-sr-only" for="docs-search">Search Blood Aura documentation</label>
+          <input id="docs-search" class="docs-search-input" type="search" placeholder="Search 14 guides — e.g. NeuTTS, Vulkan, hand tracking, privacy…" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="docs-filters" role="group" aria-label="Filter documentation by category">
+          <button type="button" class="docs-filter" data-category-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="docs-filter" data-category-filter="core" aria-pressed="false">Core</button>
+          <button type="button" class="docs-filter" data-category-filter="hardware" aria-pressed="false">Hardware</button>
+          <button type="button" class="docs-filter" data-category-filter="voice" aria-pressed="false">Voice AI</button>
+          <button type="button" class="docs-filter" data-category-filter="xr" aria-pressed="false">Blood XR</button>
+          <button type="button" class="docs-filter" data-category-filter="media" aria-pressed="false">Cinema &amp; Media</button>
+          <button type="button" class="docs-filter" data-category-filter="gaming" aria-pressed="false">Gaming</button>
+          <button type="button" class="docs-filter" data-category-filter="ux" aria-pressed="false">Gestures &amp; UX</button>
+          <button type="button" class="docs-filter" data-category-filter="productivity" aria-pressed="false">Productivity</button>
+          <button type="button" class="docs-filter" data-category-filter="ecosystem" aria-pressed="false">Ecosystem</button>
+          <button type="button" class="docs-filter" data-category-filter="roadmap" aria-pressed="false">Roadmap</button>
+        </div>
+      </div>
+
+      <div class="docs-results-row">
+        <p class="docs-results-count" id="docs-count" role="status" aria-live="polite">Showing 14 of 14 guides</p>
+        <p class="docs-results-count">Sources: <code>docs/*.md</code> @ <code>main</code></p>
+      </div>
+
+      <div class="docs-grid" id="docs-grid" aria-live="polite">
+        <article class="docs-card" data-doc-card data-category="core" data-doc="ARCHITECTURE.md" data-search="architecture system overview android xr shell blood xr engine neutts openai aurabus six layer stack module map 5 modes 24 commands spatial os">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Core</span>
+            <span class="docs-card-file">docs/ARCHITECTURE.md</span>
+          </div>
+          <h3>Blood Aura System Architecture</h3>
+          <p class="docs-card-summary">How Android XR’s spatial multitasking shell, the zero-allocation Blood XR engine, on-device NeuTTS Mini 1 and OpenAI subscription tool-calling unite behind AuraBus into one six-layer spatial OS for XREAL Aura.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>6-layer stack</li>
+            <li>AuraBus IPC</li>
+            <li>5 spatial modes</li>
+            <li>24 voice tools</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="hardware" data-doc="SPECS_XREAL_AURA.md" data-search="xreal aura hardware specification optics x1s micro oled 70 fov 1920 1200 120hz 32 ppd 1050 nits electrochromic dimming snapdragon reality elite compute puck 26 joint hand tracking bose 4 mic">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Hardware</span>
+            <span class="docs-card-file">docs/SPECS_XREAL_AURA.md</span>
+          </div>
+          <h3>XREAL Aura Hardware Specs &amp; UX Engineering</h3>
+          <p class="docs-card-summary">Every physical constant Blood Aura exploits: additive X Prism optics, dual 1920×1200 Micro-OLED panels, 5-level electrochromic film, X1S reprojection, 26-joint hand tracking, Bose speakers and the Snapdragon Reality Elite puck.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>70° FOV</li>
+            <li>1920×1200 / eye</li>
+            <li>120 Hz · 32 PPD</li>
+            <li>X1S · 3 ms</li>
+            <li>5-level dimming</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/SPECS_XREAL_AURA.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="voice" data-doc="VOICE_AND_OPENAI.md" data-search="voice openai neutts mini 1 oauth 2.0 pkce subscription codex responses api streaming tool calling spatial audio subtitles barge in voice clone 22 voices 9 languages">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Voice AI</span>
+            <span class="docs-card-file">docs/VOICE_AND_OPENAI.md</span>
+          </div>
+          <h3>On-Device NeuTTS Mini 1 + OpenAI Voice</h3>
+          <p class="docs-card-summary">The baseline voice-to-voice stack: Q8_0 NeuTTS Mini 1 on the puck, ChatGPT subscription OAuth 2.0 PKCE with Keystore storage, streaming Responses API tool-calling and full-duplex barge-in with word-timed spatial captions.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>NeuTTS Mini 1</li>
+            <li>OAuth 2.0 PKCE</li>
+            <li>24 spatial tools</li>
+            <li>24 kHz audio</li>
+            <li>5–8 s voice cloning</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/VOICE_AND_OPENAI.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="voice" data-doc="VOICE_AI_AGENTIC_ENGINE.md" data-search="wave 6 voice agentic engine wake word hey aura whisper sherpa onnx stt echo cancellation barge in offline nlu bilingual interpreter 9 language neutts pro agentic workflows planner undo quota circuit breaker dictation accessibility privacy">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Voice AI</span>
+            <span class="docs-card-file">docs/VOICE_AI_AGENTIC_ENGINE.md</span>
+          </div>
+          <h3>Agentic Voice Engine &amp; On-Device Whisper STT</h3>
+          <p class="docs-card-summary">Wave 6 layers an always-on “Hey Aura” wake-word, Whisper/Sherpa-ONNX streaming STT, Bose NLMS echo cancellation, 100% offline 24-command NLU, a 9-language interpreter and transactional agentic OpenAI workflows.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>“Hey Aura” wake-word</li>
+            <li>Offline Whisper STT</li>
+            <li>9-language interpreter</li>
+            <li>10-step planner</li>
+            <li>Transactional undo</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/VOICE_AI_AGENTIC_ENGINE.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="xr" data-doc="BLOOD_XR_WORLDS_AND_ENGINE.md" data-search="blood xr worlds engine 9 compiled wasm xr worlds c++20 vulkan openxr 120hz bxr abi v1 zero allocation hot swap lru cache 5 ms lan hot reload">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Blood XR</span>
+            <span class="docs-card-file">docs/BLOOD_XR_WORLDS_AND_ENGINE.md</span>
+          </div>
+          <h3>9-World Blood XR Ecosystem &amp; 120 Hz Engine</h3>
+          <p class="docs-card-summary">Architecture of the nine compiled Blood 0.0.22 WASM worlds and the C++20 120 Hz Vulkan/OpenXR rendering engine: shared bxr.abi v1 contract, zero-warm-allocation gate, 3-world LRU hot-swap under 5 ms and LAN hot-reload.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>9 WASM worlds</li>
+            <li>C++20 Vulkan/OpenXR</li>
+            <li>120 Hz frame pacing</li>
+            <li>&lt;5 ms hot-swap</li>
+            <li>bxr.abi v1</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/BLOOD_XR_WORLDS_AND_ENGINE.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="xr" data-doc="BLOOD_XR_PLUGIN_GUIDE.md" data-search="blood xr plugin developer guide blood 0.0.22 custom 3d spatial worlds widgets games wasm32 unknown unknown android arm64 bxr abi aura hooks xr engine">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Blood XR</span>
+            <span class="docs-card-file">docs/BLOOD_XR_PLUGIN_GUIDE.md</span>
+          </div>
+          <h3>Blood XR Plugin Developer Guide</h3>
+          <p class="docs-card-summary">Build custom 3D worlds, floating widgets and games with Blood 0.0.22. One codebase compiles to Wasm for the web simulator and Android ARM64 for XREAL Aura, both speaking bxr.abi v1 plus aura_* scene and voice hooks.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>Blood 0.0.22</li>
+            <li>Wasm + Android ARM64</li>
+            <li>bxr.abi v1</li>
+            <li>aura_* hooks</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/BLOOD_XR_PLUGIN_GUIDE.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="media" data-doc="CINEMA_AND_GAMING.md" data-search="imax cinema hyper gaming 42 degree curved screen 4.9 m dimming 5 90hz 120hz displayport dp in moonlight sunshine plex jellyfin youtube steam deck ps5 switch">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Cinema &amp; Media</span>
+            <span class="docs-card-file">docs/CINEMA_AND_GAMING.md</span>
+          </div>
+          <h3>IMAX Cinema &amp; Hyper Gaming Guide</h3>
+          <p class="docs-card-summary">The two flagship entertainment presets as protocol-defined workspaces: a 42° curved 4.9 m IMAX screen at dimming level 5 and 90 Hz, plus a 120 Hz Hyper Gaming cockpit with USB-C DisplayPort-In passthrough and Moonlight/Sunshine streaming.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>42° · 4.9 m screen</li>
+            <li>Dimming 5 blackout</li>
+            <li>120 Hz DP-In</li>
+            <li>5.3 gamepads</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/CINEMA_AND_GAMING.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="media" data-doc="SPATIAL_AUDIO_AND_MEDIA.md" data-search="spatial audio media wave 4 hdr10 hlg tone mapping 3d stereo sbs ou ipd convergence bose 10 band parametric eq hrtf early reflections watch party multiview plex jellyfin smb webdav karaoke podcast audiobook">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Cinema &amp; Media</span>
+            <span class="docs-card-file">docs/SPATIAL_AUDIO_AND_MEDIA.md</span>
+          </div>
+          <h3>Spatial Audio &amp; Media Technical Reference</h3>
+          <p class="docs-card-summary">Wave 4 media stack: HDR10/HLG tone mapping to 1050 nits, 3D stereo SBS/OU calibration, 6DoF head-tracked HRTF, 10-band Bose parametric EQ, synchronized watch parties, sports multiview, streaming, karaoke and podcast decks.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>HDR → 1050 nits</li>
+            <li>3D stereo SBS/OU</li>
+            <li>10-band Bose EQ</li>
+            <li>Watch-party sync</li>
+            <li>6-box multiview</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/SPATIAL_AUDIO_AND_MEDIA.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="gaming" data-doc="PRO_GAMING_AND_SIM_COCKPIT.md" data-search="pro gaming sim cockpit wave 5 moonlight sunshine cloud gaming xbox geforce now usb c displayport alt mode trackir opentrack 6dof head tracking sim racing windshield telemetry retro crt arcade bfi black frame insertion esports aim trainer gamepad dualsense">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Gaming</span>
+            <span class="docs-card-file">docs/PRO_GAMING_AND_SIM_COCKPIT.md</span>
+          </div>
+          <h3>Pro Gaming, Cloud Play &amp; 6DoF Sim Cockpit</h3>
+          <p class="docs-card-summary">Wave 5 gaming suite layered on Hyper Gaming: 120 Hz Moonlight/Sunshine and cloud play, USB-C DP-In capture, TrackIR/OpenTrack 6DoF head tracking, sim-racing telemetry HUD, retro CRT with OLED BFI and esports tooling.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>120 Hz cloud play</li>
+            <li>DP-In capture</li>
+            <li>6DoF TrackIR/OpenTrack</li>
+            <li>Retro CRT · BFI</li>
+            <li>DualSense triggers</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/PRO_GAMING_AND_SIM_COCKPIT.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="ux" data-doc="GESTURES_AND_UX.md" data-search="gestures spatial ux handbook hand tracking 26 joints pinch palm up wrist flick gaze pinch radial wheel palm radial menu puck capacitive touchpad comfort cone additive ui">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Gestures &amp; UX</span>
+            <span class="docs-card-file">docs/GESTURES_AND_UX.md</span>
+          </div>
+          <h3>Gestures &amp; Spatial UX Handbook</h3>
+          <p class="docs-card-summary">Hands-first interaction design for XREAL Aura: 26-joint tracking with 2 corner cameras, pinch/drag, two-hand scale and curve, palm-up radial menu, wrist flick, gaze+pinch targeting, Puck touchpad precision and additive-optics UI rules.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>26-joint hand tracking</li>
+            <li>Palm radial menu</li>
+            <li>54°×34° comfort cone</li>
+            <li>Puck touchpad</li>
+            <li>Gaze + pinch</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/GESTURES_AND_UX.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="productivity" data-doc="PRODUCTIVITY_AND_DEVTOOLS.md" data-search="productivity devtools wave 8 pro productivity 5 monitor remote desktop 120x36 terminal grid spatial devtools github diffs latex teleprompter focus pod command center multi monitor desk">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Productivity</span>
+            <span class="docs-card-file">docs/PRODUCTIVITY_AND_DEVTOOLS.md</span>
+          </div>
+          <h3>Pro Productivity, Remote Desktop &amp; Spatial DevTools</h3>
+          <p class="docs-card-summary">Wave 8 workstation suite: five-monitor remote desktop layout, a 120×36 terminal grid mapped 1:1 to the 32 PPD panels, spatial code review and diffs, GitHub workflows, LaTeX editor and an eye-line teleprompter.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>5-monitor remote desktop</li>
+            <li>120×36 terminal grid</li>
+            <li>32 PPD text</li>
+            <li>Spatial DevTools</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/PRODUCTIVITY_AND_DEVTOOLS.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="ecosystem" data-doc="ECOSYSTEM_TRAVEL_AND_PRIVACY.md" data-search="ecosystem travel smart home privacy wave 9 airplane train horizon stabilization compute puck power thermal guardian optical calibration ambient lux dimmer biometric multi user vault guest demo privacy shield 6dof smart home multi device everyday companions">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Ecosystem</span>
+            <span class="docs-card-file">docs/ECOSYSTEM_TRAVEL_AND_PRIVACY.md</span>
+          </div>
+          <h3>Travel, Smart Home, Ecosystem &amp; Privacy Suite</h3>
+          <p class="docs-card-summary">Wave 9 covers airplane and train horizon stabilization, puck power and thermal governance, automatic ambient-lux dimming, a biometric multi-user vault with guest demo, a privacy shield and 6DoF smart-home controls.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>Travel horizon lock</li>
+            <li>Auto ambient-lux dimming</li>
+            <li>Biometric multi-user vault</li>
+            <li>Privacy shield</li>
+            <li>Smart home 6DoF</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/ECOSYSTEM_TRAVEL_AND_PRIVACY.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="core" data-doc="WEB_SHOWCASE_AND_PWA.md" data-search="web showcase pwa github pages service worker offline 9 wasm arcade live runner 18 interactive labs hub cmd k command palette onboarding tour lan companion remote lighthouse budget">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Core</span>
+            <span class="docs-card-file">docs/WEB_SHOWCASE_AND_PWA.md</span>
+          </div>
+          <h3>Web Showcase, 9-World Arcade &amp; Offline PWA</h3>
+          <p class="docs-card-summary">Wave 10 GitHub Pages architecture: zero-build static ES modules, the playable 9-world bxr.abi v1 browser WASM runner, 18 lazy-loaded interactive labs, Cmd+K spotlight palette, mobile Compute Puck LAN remote PWA and 100/100 static Lighthouse gates.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>9 playable WASMs</li>
+            <li>18 lazy labs</li>
+            <li>Offline PWA SW</li>
+            <li>100/100 budget gate</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/WEB_SHOWCASE_AND_PWA.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+
+        <article class="docs-card" data-doc-card data-category="roadmap" data-doc="SWARM_200_ROADMAP.md" data-search="swarm 200 roadmap expansion performance waves 20 subagents deepseek gemini neon wave 3 4 5 6 7 8 9 10 11 12 status roadmap 224 agents">
+          <div class="docs-card-top">
+            <span class="docs-card-cat">Roadmap</span>
+            <span class="docs-card-file">docs/SWARM_200_ROADMAP.md</span>
+          </div>
+          <h3>200-Subagent Expansion &amp; Performance Roadmap</h3>
+          <p class="docs-card-summary">The 10-wave × 20-agent buildout behind Blood Aura’s Wave 3–12 expansion, tracking completed performance, cinema, gaming, voice, Blood XR, productivity and ecosystem waves alongside the Wave 10 showcase and release waves.</p>
+          <ul class="docs-specs" aria-label="Key specs">
+            <li>10 waves × 20 agents</li>
+            <li>200 expansion agents</li>
+            <li>224 total DeepSeek agents</li>
+            <li>Waves 3–12</li>
+          </ul>
+          <a class="docs-card-link" href="https://github.com/nearbycoder/blood-aura/blob/main/docs/SWARM_200_ROADMAP.md" target="_blank" rel="noopener noreferrer">Read on GitHub <span aria-hidden="true">→</span></a>
+        </article>
+      </div>
+
+      <p class="docs-empty" id="docs-empty" hidden>No guides match that search and category filter. Try a broader keyword or choose “All”.</p>
+    </section>
+
+    <!-- ══════════════════════════ ARCHITECTURE & PROTOCOL EXPLORER ══════════════════════════ -->
+    <section class="docs-section container" id="docs-architecture" aria-labelledby="docs-architecture-title">
+      <div class="docs-section-head">
+        <p class="kicker">INTERACTIVE <span aria-hidden="true">/</span> 24-COMMAND PROTOCOL</p>
+        <h2 id="docs-architecture-title">System architecture &amp; protocol explorer</h2>
+        <p>Explore the six-layer hardware-to-software stack and all 24 OpenAI-compatible spatial commands. The explorer loads <code>./assets/aura_commands.json</code> and mounts <code>./js/architecture-explorer.js</code>; if scripts or the JSON cannot load, a complete command summary remains below.</p>
+      </div>
+      <div class="docs-arch-shell">
+        <div id="docs-arch-mount" data-arch-mount aria-live="polite"></div>
+        <p class="docs-protocol-meta" id="docs-protocol-meta" role="status">Protocol explorer initializing…</p>
+        <details class="docs-fallback" id="docs-arch-fallback" data-protocol-fallback>
+          <summary><strong>Static fallback summary — all 24 spatial protocol commands (schema 1.0.0)</strong></summary>
+          <p>The shared protocol (<code>./assets/aura_commands.json</code>, mirrored at <code>shared/protocol/aura_commands.json</code>) exposes 5 spatial modes and 24 tools callable by voice, agent or UI.</p>
+          <ul class="docs-command-chips" aria-label="All 24 spatial protocol commands">
+            <li>open_app</li>
+            <li>close_app</li>
+            <li>focus_window</li>
+            <li>arrange_workspace</li>
+            <li>move_resize_window</li>
+            <li>pin_window</li>
+            <li>switch_mode</li>
+            <li>set_electrochromic_dimming</li>
+            <li>set_refresh_rate</li>
+            <li>set_display_brightness</li>
+            <li>media_control</li>
+            <li>audio_control</li>
+            <li>launch_blood_xr_world</li>
+            <li>mutate_xr_scene</li>
+            <li>gaming_profile</li>
+            <li>set_voice_persona</li>
+            <li>start_voice_clone</li>
+            <li>save_workspace_snapshot</li>
+            <li>load_workspace_snapshot</li>
+            <li>recenter_space</li>
+            <li>toggle_hand_rays</li>
+            <li>customize_theme</li>
+            <li>list_open_windows</li>
+            <li>capture_spatial_moment</li>
+          </ul>
+          <noscript><p>The interactive explorer requires JavaScript. The full command schema lives in <a href="https://github.com/nearbycoder/blood-aura/blob/main/shared/protocol/aura_commands.json">shared/protocol/aura_commands.json</a>.</p></noscript>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="docs-footer site-footer">
+    <div class="docs-footer-inner container">
+      <p class="docs-footer-brand"><img src="./assets/icon.svg" width="24" height="24" alt="" /> Blood Aura — Open-source spatial OS for XREAL Aura</p>
+      <nav class="docs-footer-links" aria-label="Footer navigation">
+        <a href="./index.html">Home</a>
+        <a href="./arcade.html">WebXR Arcade</a>
+        <a href="./remote.html">Remote Desktop</a>
+        <a href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/nearbycoder/blood-aura/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Docs source</a>
+      </nav>
+      <p>MIT licensed · Built with Blood XR</p>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { mountArchitectureExplorer } from './js/architecture-explorer.js';
+
+    // ── Documentation search & category filtering ───────────────────────────
+    const cards = Array.from(document.querySelectorAll('[data-doc-card]'));
+    const searchInput = document.getElementById('docs-search');
+    const filterButtons = Array.from(document.querySelectorAll('[data-category-filter]'));
+    const countEl = document.getElementById('docs-count');
+    const emptyEl = document.getElementById('docs-empty');
+    const total = cards.length;
+    let activeCategory = 'all';
+
+    const normalize = (value) => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+    function applyFilters() {
+      const query = normalize(searchInput ? searchInput.value : '');
+      const terms = query ? query.split(' ') : [];
+      let visible = 0;
+      for (const card of cards) {
+        const categoryMatch = activeCategory === 'all' || card.dataset.category === activeCategory;
+        const haystack = normalize(card.dataset.search || card.textContent);
+        const queryMatch = terms.every((term) => haystack.includes(term));
+        const show = categoryMatch && queryMatch;
+        card.hidden = !show;
+        if (show) visible += 1;
+      }
+      if (countEl) countEl.textContent = `Showing ${visible} of ${total} guides`;
+      if (emptyEl) emptyEl.hidden = visible !== 0;
+    }
+
+    if (searchInput) searchInput.addEventListener('input', applyFilters);
+    for (const button of filterButtons) {
+      button.addEventListener('click', () => {
+        activeCategory = button.dataset.categoryFilter || 'all';
+        for (const other of filterButtons) {
+          other.setAttribute('aria-pressed', String(other === button));
+        }
+        applyFilters();
+      });
+    }
+
+    // ── CLI copy buttons ────────────────────────────────────────────────────
+    const copyStatus = document.getElementById('copy-status');
+    async function copyText(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      if (!ok) throw new Error('Clipboard is unavailable');
+    }
+
+    for (const button of document.querySelectorAll('[data-copy]')) {
+      button.addEventListener('click', async () => {
+        const text = button.getAttribute('data-copy') || '';
+        const original = button.textContent;
+        try {
+          await copyText(text);
+          button.textContent = 'Copied';
+          button.dataset.copied = 'true';
+          if (copyStatus) copyStatus.textContent = `Copied to clipboard: ${text}`;
+        } catch (error) {
+          button.textContent = 'Copy failed';
+          if (copyStatus) copyStatus.textContent = `Could not copy “${text}”. Select the command and copy it manually.`;
+        }
+        window.setTimeout(() => {
+          button.textContent = original;
+          delete button.dataset.copied;
+        }, 1600);
+      });
+    }
+
+    // ── Interactive architecture & 24-command protocol explorer ────────────
+    const mountEl = document.getElementById('docs-arch-mount');
+    const fallbackEl = document.getElementById('docs-arch-fallback');
+    const metaEl = document.getElementById('docs-protocol-meta');
+
+    async function initExplorer() {
+      if (!mountEl) return;
+      try {
+        const response = await fetch('./assets/aura_commands.json', { cache: 'no-cache' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const protocol = await response.json();
+        const commandCount = Array.isArray(protocol.commands) ? protocol.commands.length : 0;
+        const modeCount = Array.isArray(protocol.modes) ? protocol.modes.length : 0;
+        if (commandCount !== 24) throw new Error(`Expected 24 commands, found ${commandCount}`);
+
+        const explorer = mountArchitectureExplorer(mountEl);
+        if (!explorer) throw new Error('Explorer mount failed');
+        mountEl.dataset.commands = String(commandCount);
+        mountEl.dataset.modes = String(modeCount);
+        if (fallbackEl) fallbackEl.hidden = true;
+        if (metaEl) metaEl.textContent = `Loaded ${commandCount} commands across ${modeCount} spatial modes from ./assets/aura_commands.json · schema ${protocol.schemaVersion || '1.0.0'}`;
+      } catch (error) {
+        if (fallbackEl) fallbackEl.hidden = false;
+        if (metaEl) metaEl.textContent = `Interactive explorer unavailable (${error.message}). Showing static command summary below.`;
+      }
+    }
+
+    initExplorer();
+  </script>
+</body>
+</html>

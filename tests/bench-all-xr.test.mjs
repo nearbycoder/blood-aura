@@ -116,7 +116,7 @@ test('CLI --json emits valid JSON and exits zero', () => {
 });
 
 test('CLI human mode prints the markdown summary table', () => {
-  const result = spawnSync(process.execPath, [toolPath, '--frames', '12'], {
+  const result = spawnSync(process.execPath, [toolPath, '--frames', '40'], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },

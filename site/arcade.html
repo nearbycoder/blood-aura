@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="en" data-aura-theme="blood_crimson">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Blood XR Arcade — 9 Playable Blood 0.0.22 WASM XR Worlds | Blood Aura</title>
+  <meta name="description" content="Play all 9 compiled Blood 0.0.22 WASM XR worlds in your browser. 649.7 KB gzipped total, 120 Hz / 90 Hz target refresh, +0 WASM memory page growth and bxr.abi v1 — powered by Blood Aura." />
+  <meta name="theme-color" content="#05050a" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="author" content="Blood Aura contributors" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://nearbycoder.github.io/blood-aura/arcade.html" />
+
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Blood Aura" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Blood XR Arcade — 9 Playable Blood 0.0.22 WASM XR Worlds" />
+  <meta property="og:description" content="Nine compiled Blood 0.0.22 WebAssembly XR worlds playable in your browser. 649.7 KB gzipped total, 120 Hz / 90 Hz, +0 WASM memory page growth, bxr.abi v1." />
+  <meta property="og:url" content="https://nearbycoder.github.io/blood-aura/arcade.html" />
+  <meta property="og:image" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+  <meta property="og:image:type" content="image/svg+xml" />
+  <meta property="og:image:alt" content="Blood Aura — 9-world Blood XR WASM arcade" />
+  <meta property="og:image:secure_url" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Blood XR Arcade — 9 Playable Blood 0.0.22 WASM XR Worlds" />
+  <meta name="twitter:description" content="Play all nine compiled Blood 0.0.22 WASM XR worlds. 649.7 KB gzipped total, 120 Hz / 90 Hz, +0 memory page growth, bxr.abi v1." />
+  <meta name="twitter:image" content="https://nearbycoder.github.io/blood-aura/assets/og-card.svg" />
+  <meta name="twitter:image:alt" content="Blood Aura — 9-world Blood XR WASM arcade" />
+  <link rel="image_src" href="./assets/og-card.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;family=Syne:wght@600;700;800&amp;display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/labs-hub.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Blood XR Arcade",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Any modern web browser",
+    "description": "Playable Blood XR arcade with 9 compiled Blood 0.0.22 WASM XR worlds, 649.7 KB gzipped total, 120 Hz / 90 Hz targets, +0 memory page growth and bxr.abi v1.",
+    "url": "https://nearbycoder.github.io/blood-aura/arcade.html",
+    "image": "https://nearbycoder.github.io/blood-aura/assets/og-card.svg",
+    "isPartOf": {
+      "@type": "SoftwareApplication",
+      "name": "Blood Aura",
+      "url": "https://nearbycoder.github.io/blood-aura/"
+    },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "license": "https://opensource.org/licenses/MIT",
+    "featureList": [
+      "9 compiled Blood 0.0.22 WASM XR worlds",
+      "Live WASM runner with ?world=<id> deep links",
+      "Interactive 9-world arcade catalog and WASM header probes",
+      "WASM size, frame-budget and memory benchmarks",
+      "120 Hz / 90 Hz target refresh with bxr.abi v1 and +0 memory page growth"
+    ]
+  }
+  </script>
+
+  <style>
+    .arcade-page {
+      --nav-h: 60px;
+      min-height: 100vh;
+      background: var(--void);
+    }
+
+    .arcade-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      border-bottom: 1px solid var(--line);
+      background: rgba(5, 5, 10, 0.82);
+      backdrop-filter: blur(18px) saturate(1.35);
+      -webkit-backdrop-filter: blur(18px) saturate(1.35);
+    }
+
+    .arcade-topbar-inner {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-height: var(--nav-h);
+      padding-block: 8px;
+    }
+
+    .arcade-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
+    .arcade-brand img {
+      width: 32px;
+      height: 32px;
+      filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), 0.45));
+    }
+
+    .arcade-brand-word {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.02em;
+    }
+
+    .arcade-brand-word em {
+      font-style: normal;
+      color: var(--accent);
+    }
+
+    .arcade-brand-tag {
+      padding: 3px 7px;
+      border: 1px solid rgba(var(--accent-rgb), 0.4);
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-hot);
+      font: 600 9px/1 var(--font-mono);
+      letter-spacing: 0.14em;
+    }
+
+    .arcade-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .arcade-nav::-webkit-scrollbar {
+      display: none;
+    }
+
+    .arcade-nav a {
+      padding: 7px 11px;
+      border-radius: 999px;
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+
+    .arcade-nav a:hover {
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .arcade-nav .arcade-nav-github {
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+    }
+
+    .arcade-command-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--dim);
+      font: 500 10px/1 var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .arcade-command-hint kbd {
+      padding: 2px 5px;
+      border: 1px solid var(--line-strong);
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--ink-2);
+      font: inherit;
+    }
+
+    .arcade-hero {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: calc(100svh - var(--nav-h));
+      padding-block: clamp(44px, 7vh, 86px) clamp(28px, 4vh, 48px);
+      overflow: hidden;
+    }
+
+    .arcade-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(52% 48% at 82% 8%, rgba(var(--accent-rgb), 0.17), transparent 68%),
+        radial-gradient(44% 40% at 8% 24%, rgba(var(--accent-2-rgb), 0.12), transparent 70%),
+        linear-gradient(180deg, rgba(13, 14, 25, 0.55), transparent 76%);
+    }
+
+    .arcade-hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
+      align-items: center;
+      gap: clamp(28px, 5vw, 64px);
+    }
+
+    .arcade-hero-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .arcade-hero-copy h1 {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: clamp(38px, 6.4vw, 84px);
+      line-height: 0.98;
+      letter-spacing: -0.045em;
+      max-width: 14ch;
+    }
+
+    .arcade-hero-copy .lede {
+      max-width: 62ch;
+      font-size: clamp(15px, 1.25vw, 17.5px);
+    }
+
+    .arcade-hero-ctas {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .arcade-world-param-note {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .arcade-world-param-note code {
+      padding: 4px 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--accent-hot);
+      font-size: 11.5px;
+    }
+
+    .arcade-live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 12px var(--mint);
+    }
+
+    .arcade-hero-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background:
+        linear-gradient(145deg, rgba(var(--accent-rgb), 0.1), transparent 42%),
+        rgba(8, 8, 17, 0.72);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.35);
+    }
+
+    .arcade-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 15px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .arcade-stat:first-child {
+      grid-column: 1 / -1;
+      border-color: rgba(var(--accent-rgb), 0.32);
+      background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.15), rgba(var(--accent-2-rgb), 0.06));
+    }
+
+    .arcade-stat b {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: clamp(22px, 2.6vw, 34px);
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--ink);
+    }
+
+    .arcade-stat:first-child b {
+      font-size: clamp(34px, 4.2vw, 56px);
+      color: var(--accent-hot);
+    }
+
+    .arcade-stat span {
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .arcade-stat em {
+      color: var(--dim);
+      font: 500 10px/1.35 var(--font-mono);
+      font-style: normal;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .arcade-proof-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: clamp(26px, 5vh, 54px);
+    }
+
+    .arcade-proof-strip span {
+      padding: 6px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.025);
+      color: var(--muted);
+      font: 500 10.5px/1 var(--font-mono);
+      letter-spacing: 0.05em;
+    }
+
+    .arcade-section {
+      position: relative;
+      padding-block: clamp(56px, 7vw, 96px);
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .arcade-section .section-head {
+      margin-bottom: clamp(24px, 3.2vw, 38px);
+    }
+
+    .arcade-section .section-head h2 {
+      font-size: clamp(30px, 4.2vw, 54px);
+    }
+
+    .arcade-mount {
+      position: relative;
+      width: 100%;
+      min-height: 260px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background:
+        linear-gradient(160deg, rgba(var(--accent-rgb), 0.05), transparent 38%),
+        rgba(8, 8, 17, 0.7);
+      overflow: hidden;
+    }
+
+    .arcade-live-mount {
+      min-height: min(70vh, 660px);
+    }
+
+    .arcade-fallback,
+    .arcade-mount-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 240px;
+      padding: 32px;
+      color: var(--muted);
+      font-size: 13.5px;
+      text-align: center;
+    }
+
+    .arcade-mount code,
+    .arcade-fallback code {
+      color: var(--accent-hot);
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+    }
+
+    .arcade-roster-wrap {
+      margin-top: clamp(28px, 4vw, 44px);
+    }
+
+    .arcade-subhead {
+      margin-bottom: 14px;
+      color: var(--ink-2);
+      font-family: var(--font-grotesk);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .arcade-roster {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .arcade-roster li {
+      display: flex;
+    }
+
+    .arcade-world-card {
+      --wc: var(--accent);
+      --wc2: var(--accent-2);
+      position: relative;
+      display: flex;
+      gap: 12px;
+      width: 100%;
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--wc);
+      border-radius: var(--radius-sm);
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--wc) 10%, transparent), transparent 48%),
+        rgba(10, 11, 20, 0.82);
+      transition: transform 0.25s var(--ease-out), border-color 0.25s ease, background 0.25s ease;
+    }
+
+    .arcade-world-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--line-strong);
+      border-left-color: var(--wc);
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--wc) 16%, transparent), transparent 54%),
+        rgba(13, 14, 25, 0.95);
+    }
+
+    .arcade-world-card.is-active {
+      border-color: rgba(var(--accent-rgb), 0.55);
+      box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.22), 0 16px 44px rgba(0, 0, 0, 0.32);
+    }
+
+    .arcade-world-glyph {
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      width: 38px;
+      height: 38px;
+      border: 1px solid color-mix(in srgb, var(--wc) 55%, transparent);
+      border-radius: 11px;
+      background: color-mix(in srgb, var(--wc) 14%, transparent);
+      color: var(--wc);
+      font: 700 11px/1 var(--font-mono);
+      letter-spacing: 0.04em;
+    }
+
+    .arcade-world-body {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .arcade-world-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 7px;
+    }
+
+    .arcade-world-top b {
+      color: var(--ink);
+      font-family: var(--font-grotesk);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+
+    .arcade-world-top em {
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      font: 500 9px/1.4 var(--font-mono);
+      font-style: normal;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .arcade-world-desc {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .arcade-world-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+
+    .arcade-world-meta span {
+      padding: 2px 6px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--dim);
+      font: 500 9.5px/1.5 var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .arcade-world-meta span:first-child {
+      color: var(--wc2);
+      border-color: color-mix(in srgb, var(--wc2) 35%, transparent);
+    }
+
+    .arcade-bench-mount {
+      min-height: 360px;
+    }
+
+    .arcade-footer {
+      position: relative;
+      margin-top: clamp(32px, 5vw, 64px);
+      border-top: 1px solid var(--line);
+      background: rgba(8, 8, 17, 0.72);
+    }
+
+    .arcade-footer-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: clamp(24px, 5vw, 64px);
+      padding-block: clamp(34px, 4vw, 52px);
+    }
+
+    .arcade-footer-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .arcade-footer-brand p {
+      max-width: 46ch;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .arcade-footer-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+
+    .arcade-footer-links div {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .arcade-footer-links span {
+      color: var(--dim);
+      font: 600 10px/1.2 var(--font-mono);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .arcade-footer-links a {
+      color: var(--ink-2);
+      font-size: 12.5px;
+      transition: color 0.2s ease;
+    }
+
+    .arcade-footer-links a:hover {
+      color: var(--accent-hot);
+    }
+
+    .arcade-footer-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px 24px;
+      padding-block: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      color: var(--dim);
+      font-size: 11.5px;
+    }
+
+    .arcade-footer-bottom .footer-disclaimer {
+      max-width: 78ch;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .arcade-page .noscript-note {
+      margin: 16px auto;
+      max-width: var(--container);
+      padding: 12px 16px;
+      border: 1px solid rgba(var(--accent-rgb), 0.35);
+      border-radius: var(--radius-sm);
+      background: var(--accent-soft);
+      color: var(--ink-2);
+      font-size: 13px;
+    }
+
+    @media (max-width: 1040px) {
+      .arcade-roster {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .arcade-command-hint {
+        display: none;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .arcade-hero {
+        min-height: auto;
+      }
+
+      .arcade-hero-grid,
+      .arcade-footer-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .arcade-hero-stats {
+        max-width: 560px;
+      }
+
+      .arcade-topbar-inner {
+        gap: 10px;
+      }
+
+      .arcade-brand-tag {
+        display: none;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .arcade-roster {
+        grid-template-columns: 1fr;
+      }
+
+      .arcade-hero-copy h1 {
+        max-width: 16ch;
+      }
+
+      .arcade-nav a {
+        padding: 7px 9px;
+        font-size: 12px;
+      }
+
+      .arcade-footer-links {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .arcade-world-card,
+      .arcade-nav a,
+      .arcade-footer-links a {
+        transition: none;
+      }
+
+      .arcade-world-card:hover {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body class="arcade-page">
+  <a class="skip-link" href="#arcade-main">Skip to the Blood XR WASM arcade</a>
+  <div class="page-noise" aria-hidden="true"></div>
+  <div class="page-aurora" aria-hidden="true"></div>
+
+  <!-- ══════════════════════════════ TOP BAR ══════════════════════════════ -->
+  <header class="arcade-topbar" id="arcade-topbar">
+    <div class="arcade-topbar-inner container">
+      <a class="arcade-brand" href="./index.html" aria-label="Blood Aura home">
+        <img src="./assets/icon.svg" width="32" height="32" alt="" />
+        <span class="arcade-brand-word">BLOOD <em>AURA</em></span>
+        <span class="arcade-brand-tag">ARCADE</span>
+      </a>
+      <nav class="arcade-nav" aria-label="Primary navigation">
+        <a href="#live-wasm-stage">Live Stage</a>
+        <a href="#worlds">Worlds</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./remote.html">Remote</a>
+        <a class="arcade-nav-github" href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer" aria-label="Blood Aura on GitHub — opens in a new tab">GitHub ↗</a>
+      </nav>
+      <span class="arcade-command-hint" aria-hidden="true"><kbd>⌘</kbd><kbd>K</kbd> Command</span>
+    </div>
+  </header>
+
+  <main id="arcade-main" tabindex="-1">
+    <!-- ══════════════════════════════ HERO ══════════════════════════════ -->
+    <section class="arcade-hero" id="top" aria-labelledby="arcade-title">
+      <div class="container arcade-hero-grid">
+        <div class="arcade-hero-copy">
+          <p class="kicker"><i aria-hidden="true"></i> BLOOD 0.0.22 · WASM XR ARCADE · BXR.ABI V1</p>
+          <h1 id="arcade-title">Nine compiled worlds.<br /><span class="grad-text">One playable WASM arcade.</span></h1>
+          <p class="lede">Play the <strong>9 Compiled Blood 0.0.22 WASM XR Worlds</strong> directly in your browser — the same additive-optics stages built for XREAL Aura, delivered as portable <code>bxr.abi</code> v1 WebAssembly. <strong>649.7 KB</strong> gzipped total, tuned for <strong>120 Hz / 90 Hz</strong> spatial glass with <strong>+0</strong> WASM memory page growth in steady state.</p>
+          <div class="arcade-hero-ctas">
+            <a class="btn btn-primary btn-lg" href="#live-wasm-stage">Play Live Stage <span class="btn-arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn-glass btn-lg" href="#worlds">Browse 9 Worlds</a>
+            <a class="btn btn-text btn-lg" href="#benchmarks">WASM Benchmarks <span aria-hidden="true">↓</span></a>
+          </div>
+          <p class="arcade-world-param-note"><span class="arcade-live-dot" aria-hidden="true"></span> Deep links supported: <code>./arcade.html?world=aura-pulse</code></p>
+        </div>
+
+        <aside class="arcade-hero-stats" aria-label="Blood XR 9-world WASM telemetry">
+          <div class="arcade-stat">
+            <b>9</b>
+            <span>Compiled Blood 0.0.22 WASM XR Worlds</span>
+            <em>One shared bxr.abi v1 runtime</em>
+          </div>
+          <div class="arcade-stat">
+            <b>649.7 KB</b>
+            <span>Gzipped total</span>
+            <em>All 9 worlds combined</em>
+          </div>
+          <div class="arcade-stat">
+            <b>120 Hz / 90 Hz</b>
+            <span>Target refresh rates</span>
+            <em>Spatial-glass tuned</em>
+          </div>
+          <div class="arcade-stat">
+            <b>+0</b>
+            <span>WASM memory page growth</span>
+            <em>Zero-alloc steady state</em>
+          </div>
+          <div class="arcade-stat">
+            <b>bxr.abi</b>
+            <span>ABI contract · v1</span>
+            <em>Portable XR boundary</em>
+          </div>
+        </aside>
+      </div>
+      <div class="container arcade-proof-strip" aria-label="Arcade highlights">
+        <span>9 × compiled .wasm</span>
+        <span>649.7 KB gzipped total</span>
+        <span>120 Hz / 90 Hz</span>
+        <span>+0 memory page growth</span>
+        <span>bxr.abi v1</span>
+        <span>Blood 0.0.22</span>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════ LIVE WASM RUNNER ══════════════════════════════ -->
+    <section class="arcade-section" id="live-stage" aria-labelledby="live-stage-title">
+      <div class="container">
+        <header class="section-head">
+          <span class="kicker"><i aria-hidden="true"></i> 01 · Live WASM Runner</span>
+          <h2 id="live-stage-title">Drop into a <span class="grad-text">live world.</span></h2>
+          <p class="lede">This stage mounts <code>./js/live-wasm-runner.js</code> and streams the selected compiled <code>site/xr/*.wasm</code> module straight into the browser. Add <code>?world=&lt;id&gt;</code> to the URL to boot a specific world on load.</p>
+        </header>
+        <div id="live-wasm-stage" class="arcade-mount arcade-live-mount" role="region" aria-label="Live Blood XR WASM world runner" data-world-param="world" data-default-world="blood-aura">
+          <div class="arcade-fallback">
+            <p><strong>Live WASM stage loading…</strong></p>
+            <p>JavaScript is required to mount the Blood XR WebAssembly runner. Every world is still listed in the compiled roster below with a direct <code>?world=</code> deep link.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════ ARCADE CATALOG ══════════════════════════════ -->
+    <section class="arcade-section" id="worlds" aria-labelledby="worlds-title">
+      <div class="container">
+        <header class="section-head">
+          <span class="kicker"><i aria-hidden="true"></i> 02 · Nine Compiled Worlds</span>
+          <h2 id="worlds-title">Every world, <span class="grad-text">one click away.</span></h2>
+          <p class="lede">The interactive catalog mounts <code>./js/bloodxr-arcade.js</code> with live preview frames, category filters, WASM header probes and bare-hand gesture hints for all nine Blood 0.0.22 worlds.</p>
+        </header>
+
+        <div id="arcade-catalog-mount" class="arcade-mount arcade-catalog-mount" role="region" aria-label="Blood XR arcade world catalog">
+          <p class="arcade-mount-placeholder">Loading the 9-world Blood XR arcade catalog…</p>
+        </div>
+
+        <div class="arcade-roster-wrap" id="roster">
+          <h3 class="arcade-subhead">Compiled WASM roster</h3>
+          <ul class="arcade-roster" aria-label="All nine Blood 0.0.22 WASM worlds">
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=blood-aura" data-world-link="blood-aura" data-wasm="./xr/blood-aura.wasm" style="--wc:#ff2e58;--wc2:#38bdf8" aria-label="Play Blood Aura Stage in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">BA</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Blood Aura Stage</b><em>OS Stage</em></span>
+                  <span class="arcade-world-desc">The orbital stage where every Blood XR world launches.</span>
+                  <span class="arcade-world-meta"><span>120 Hz</span><span>dim 2</span><span>blood-aura.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-pulse" data-world-link="aura-pulse" data-wasm="./xr/aura-pulse.wasm" style="--wc:#2dffb3;--wc2:#ff2d9c" aria-label="Play Aura Pulse in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AP</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Pulse</b><em>Arcade</em></span>
+                  <span class="arcade-world-desc">Neon orb rhythm arcade at a locked 120 Hz.</span>
+                  <span class="arcade-world-meta"><span>120 Hz</span><span>dim 4</span><span>aura-pulse.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-cinema" data-world-link="aura-cinema" data-wasm="./xr/aura-cinema.wasm" style="--wc:#ffb347;--wc2:#ff2e58" aria-label="Play Aura Cinema in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AC</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Cinema</b><em>Cinema</em></span>
+                  <span class="arcade-world-desc">A 42° curved IMAX canvas dimmed to blackout.</span>
+                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 5</span><span>aura-cinema.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-zen" data-world-link="aura-zen" data-wasm="./xr/aura-zen.wasm" style="--wc:#7dd3fc;--wc2:#fbcfe8" aria-label="Play Aura Zen in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AZ</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Zen</b><em>Meditation</em></span>
+                  <span class="arcade-world-desc">Bare-hand box breathing over a koi pond in passthrough.</span>
+                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 1</span><span>aura-zen.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-solar" data-world-link="aura-solar" data-wasm="./xr/aura-solar.wasm" style="--wc:#f5c451;--wc2:#38bdf8" aria-label="Play Aura Solar in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AS</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Solar</b><em>Education</em></span>
+                  <span class="arcade-world-desc">An eight-planet orrery you can grab and tilt.</span>
+                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 2</span><span>aura-solar.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-beats" data-world-link="aura-beats" data-wasm="./xr/aura-beats.wasm" style="--wc:#b06bff;--wc2:#ff2d9c" aria-label="Play Aura Beats in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AB</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Beats</b><em>Music</em></span>
+                  <span class="arcade-world-desc">A 32-pad spatial beat deck at 120 Hz.</span>
+                  <span class="arcade-world-meta"><span>120 Hz</span><span>dim 3</span><span>aura-beats.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-whiteboard" data-world-link="aura-whiteboard" data-wasm="./xr/aura-whiteboard.wasm" style="--wc:#38bdf8;--wc2:#b06bff" aria-label="Play Aura Whiteboard in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AW</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Whiteboard</b><em>Creative</em></span>
+                  <span class="arcade-world-desc">Infinite mid-air canvas with prism-ink ribbons.</span>
+                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 2</span><span>aura-whiteboard.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-tabletop" data-world-link="aura-tabletop" data-wasm="./xr/aura-tabletop.wasm" style="--wc:#ff8aa3;--wc2:#f5c451" aria-label="Play Aura Tabletop in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">AT</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Tabletop</b><em>Tabletop</em></span>
+                  <span class="arcade-world-desc">A full 8×8 tabletop world with bare-hand dice.</span>
+                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 2</span><span>aura-tabletop.wasm</span></span>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="arcade-world-card" href="./arcade.html?world=aura-cyberdeck" data-world-link="aura-cyberdeck" data-wasm="./xr/aura-cyberdeck.wasm" style="--wc:#22d3ee;--wc2:#2dffb3" aria-label="Play Aura Cyber Deck in the live WASM runner">
+                <span class="arcade-world-glyph" aria-hidden="true">CD</span>
+                <span class="arcade-world-body">
+                  <span class="arcade-world-top"><b>Aura Cyber Deck</b><em>Telemetry</em></span>
+                  <span class="arcade-world-desc">An operations deck of live telemetry pillars at 120 Hz.</span>
+                  <span class="arcade-world-meta"><span>120 Hz</span><span>dim 4</span><span>aura-cyberdeck.wasm</span></span>
+                </span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════ WASM BENCHMARKS ══════════════════════════════ -->
+    <section class="arcade-section" id="benchmarks" aria-labelledby="benchmarks-title">
+      <div class="container">
+        <header class="section-head">
+          <span class="kicker"><i aria-hidden="true"></i> 03 · WASM Benchmarks</span>
+          <h2 id="benchmarks-title">649.7 KB gzipped. <span class="grad-text">+0 pages grown.</span></h2>
+          <p class="lede">The benchmark mount renders <code>./js/wasm-bench-charts.js</code> with per-world module sizes, frame-budget headroom and memory page stability. Every world stays inside the <strong>120 Hz / 90 Hz</strong> budget across the shared <code>bxr.abi</code> v1 boundary.</p>
+        </header>
+        <div id="bench-charts-mount" class="arcade-mount arcade-bench-mount" role="region" aria-label="Blood XR WASM benchmark charts">
+          <p class="arcade-mount-placeholder">Loading Blood XR WASM benchmark charts…</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ══════════════════════════════ FOOTER ══════════════════════════════ -->
+  <footer class="arcade-footer">
+    <div class="container arcade-footer-grid">
+      <div class="arcade-footer-brand">
+        <a class="arcade-brand" href="./index.html" aria-label="Blood Aura home">
+          <img src="./assets/icon.svg" width="32" height="32" alt="" />
+          <span class="arcade-brand-word">BLOOD <em>AURA</em></span>
+          <span class="arcade-brand-tag">ARCADE</span>
+        </a>
+        <p>Nine compiled Blood 0.0.22 WASM XR worlds, playable in the browser at 120 Hz / 90 Hz with 649.7 KB gzipped total and +0 memory page growth. Open source, powered by Blood XR.</p>
+        <span class="arcade-brand-tag">100% OPEN SOURCE · MIT</span>
+      </div>
+      <nav class="arcade-footer-links" aria-label="Footer navigation">
+        <div>
+          <span>Arcade</span>
+          <a href="#live-wasm-stage">Live WASM Stage</a>
+          <a href="#worlds">9-World Catalog</a>
+          <a href="#benchmarks">WASM Benchmarks</a>
+          <a href="./index.html">Blood Aura Home</a>
+        </div>
+        <div>
+          <span>Build</span>
+          <a href="./docs.html">Documentation &amp; Docs</a>
+          <a href="./remote.html">Remote Control</a>
+          <a href="https://github.com/nearbycoder/blood-aura" target="_blank" rel="noopener noreferrer">GitHub Repository ↗</a>
+          <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">bloodxr.com ↗</a>
+        </div>
+      </nav>
+    </div>
+    <div class="container arcade-footer-bottom">
+      <p>© 2026 Blood Aura contributors · MIT License.</p>
+      <p class="footer-disclaimer">Independent open-source project. Not affiliated with or endorsed by XREAL, Inc. XREAL Aura, Snapdragon, Sony, Bose, OpenAI and NeuTTS are trademarks of their respective owners.</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript-note">The live WASM runner, arcade catalog and benchmark charts need JavaScript. All nine Blood 0.0.22 worlds remain listed above with direct <code>?world=&lt;id&gt;</code> deep links.</div>
+  </noscript>
+
+  <script type="module">
+    import { mountLiveWasmRunner } from './js/live-wasm-runner.js';
+    import { mountBloodXrArcade } from './js/bloodxr-arcade.js';
+    import { mountWasmBenchCharts } from './js/wasm-bench-charts.js';
+
+    const WORLD_IDS = Object.freeze([
+      'blood-aura',
+      'aura-pulse',
+      'aura-cinema',
+      'aura-zen',
+      'aura-solar',
+      'aura-beats',
+      'aura-whiteboard',
+      'aura-tabletop',
+      'aura-cyberdeck',
+    ]);
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedWorld = (params.get('world') || '').trim().toLowerCase();
+    const initialWorld = WORLD_IDS.includes(requestedWorld) ? requestedWorld : 'blood-aura';
+
+    document.documentElement.dataset.world = initialWorld;
+
+    for (const link of document.querySelectorAll('[data-world-link]')) {
+      const isActive = link.getAttribute('data-world-link') === initialWorld;
+      link.classList.toggle('is-active', isActive);
+      if (isActive) {
+        link.setAttribute('aria-current', 'page');
+        link.setAttribute('aria-pressed', 'true');
+      } else {
+        link.removeAttribute('aria-current');
+        link.removeAttribute('aria-pressed');
+      }
+    }
+
+    const stageEl = document.getElementById('live-wasm-stage');
+    const catalogEl = document.getElementById('arcade-catalog-mount');
+    const benchEl = document.getElementById('bench-charts-mount');
+
+    const liveRunner = stageEl
+      ? mountLiveWasmRunner(stageEl, {
+          world: initialWorld,
+          worldId: initialWorld,
+          worlds: WORLD_IDS,
+          urlParam: 'world',
+        })
+      : null;
+
+    const catalog = catalogEl
+      ? mountBloodXrArcade(catalogEl, { world: initialWorld })
+      : null;
+
+    const charts = benchEl
+      ? mountWasmBenchCharts(benchEl, {
+          worlds: WORLD_IDS,
+          world: initialWorld,
+          liveRunner,
+          catalog,
+        })
+      : null;
+
+    // Optional Cmd+K / Ctrl+K command palette (progressive enhancement).
+    import('./js/command-palette.js')
+      .then((mod) => {
+        const mount = mod.mountCommandPalette || mod.initCommandPalette || mod.default;
+        if (typeof mount === 'function') {
+          mount({ page: 'arcade', worlds: WORLD_IDS, world: initialWorld });
+        }
+      })
+      .catch(() => {
+        /* command palette is optional */
+      });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        try {
+          navigator.serviceWorker?.register('./sw.js').catch(() => {});
+        } catch {
+          /* service workers require a secure context */
+        }
+      });
+    }
+  </script>
+</body>
+</html>

@@ -969,7 +969,7 @@ class VoiceAppActionBridge(
     private fun actionResult(
         action: VoiceActionType,
         success: Boolean,
-        feedback: String,
+        spokenFeedback: String,
         resolvedNode: SpatialUiNode? = null,
         targetNumber: Int? = null,
         readAloudText: String? = null,
@@ -978,7 +978,7 @@ class VoiceAppActionBridge(
     ): VoiceUiActionResult = VoiceUiActionResult(
         action = action,
         success = success,
-        spokenFeedback = feedback,
+        spokenFeedback = spokenFeedback,
         resolvedNode = resolvedNode,
         targetNumber = targetNumber,
         readAloudText = readAloudText,

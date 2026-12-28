@@ -137,12 +137,13 @@ function createMockCaches(initial = {}) {
   };
 }
 
-function createSw({ caches, fetchImpl } = {}) {
+function createSw({ caches, fetchImpl, scope = BASE } = {}) {
   const listeners = new Map();
   const skipped = [];
   let claimCount = 0;
   const self = {
-    location: new URL(BASE),
+    location: new URL('sw.js', scope),
+    registration: { scope },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
@@ -551,4 +552,101 @@ test('SW evaluates cleanly without browser globals and registers handlers only w
   // No addEventListener -> no throw, api still exposed for inspection.
   assert.ok(sandbox.__BLOOD_AURA_SW__);
   assert.equal(sandbox.__BLOOD_AURA_SW__.PRECACHE_URLS.length > 9, true);
+});
+
+test('a cold install below the GitHub Pages project path serves the real pages, imports and all worlds offline', async () => {
+  const scope = `${ORIGIN}/blood-aura/`;
+  let offline = false;
+  const sw = createSw({ scope, fetchImpl: async (url) => {
+    if (offline) throw new Error('offline');
+    if (!url.startsWith(scope)) return new MockResponse('outside deployment', { status: 404 });
+    const file = join(SITE, url.slice(scope.length) || 'index.html');
+    return new MockResponse(readFileSync(file));
+  } });
+  const summary = await sw.api.install({});
+  assert.equal(summary.failed.length, 0, summary.failed.join(', '));
+  assert.ok(sw.fetchCalls.every(({ url }) => url.startsWith(scope)));
+  assert.equal(new Set(sw.fetchCalls.map(c => c.url)).size, sw.api.PRECACHE_URLS.length);
+  offline = true;
+  const visited = new Set();
+  async function check(url, navigate = false) {
+    if (visited.has(url)) return;
+    visited.add(url);
+    const request = { url, method: 'GET', mode: navigate ? 'navigate' : 'same-origin' };
+    const dispatched = dispatch(sw, 'fetch', { request });
+    const response = await dispatched.responded;
+    assert.equal(response?.status, 200, url);
+    await Promise.all(dispatched.waits);
+    const relative = new URL(url).pathname.slice('/blood-aura/'.length) || 'index.html';
+    const bytes = readFileSync(join(SITE, relative));
+    assert.ok(bytes.equals(response.body), `wrong body for ${url}`);
+    if (relative.endsWith('.wasm')) {
+      assert.ok(WebAssembly.validate(response.body), url);
+      return;
+    }
+    if (!/\.(?:html|js)$/.test(relative)) return;
+    const text = bytes.toString();
+    // Follow local stylesheet and module entrypoints, then all static imports.
+    for (const match of text.matchAll(/(?:\b(?:src|href)=|\bfrom\s+|\bimport\s+)['"](\.{1,2}\/[^'"\s]+\.(?:js|css))['"]/g)) {
+      await check(new URL(match[1], url).href);
+    }
+  }
+  for (const page of ['', 'index.html', 'arcade.html?world=aura-earth', 'docs.html', 'remote.html']) {
+    await check(new URL(page, scope).href, true);
+  }
+  for (const rel of WASM_FILES) await check(new URL(rel, scope).href);
+  const fallback = await dispatch(sw, 'fetch', { request: { url: `${scope}missing`, mode: 'navigate' } }).responded;
+  assert.ok(readFileSync(join(SITE, 'index.html')).equals(fallback.body));
+  for (const path of ['/other/index.html', '/blood-aura-next/app.js', '/xr/aura-beats.wasm']) {
+    const request = { url: ORIGIN + path, mode: 'navigate', method: 'GET' };
+    assert.equal(dispatch(sw, 'fetch', { request }).responded, null, path);
+  }
+});
+
+test('precache bounds concurrent downloads, reuses open caches and preserves the declared error order', async () => {
+  let active = 0, peak = 0;
+  const sw = createSw({ fetchImpl: async (url) => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, url.endsWith('arcade.html') ? 8 : 1));
+    active--;
+    return new MockResponse('ok', { status: /(?:arcade|docs)\.html$/.test(url) ? 404 : 200 });
+  } });
+  const result = await sw.api.precache();
+  assert.ok(peak > 1 && peak <= 4, `observed ${peak} simultaneous downloads`);
+  assert.deepEqual(Array.from(result.failed), ['./arcade.html', './docs.html']);
+  assert.equal(sw.mockCaches.opened.length, 2);
+  const results = await sw.api.precacheAllWasms();
+  assert.deepEqual(Array.from(results, item => item.url), Array.from(sw.api.WASM_URLS));
+  assert.equal(sw.mockCaches.opened.length, 3);
+});
+
+test('a full or unavailable cache cannot hide a good network response', async () => {
+  for (const unavailable of [true, false]) {
+    const caches = createMockCaches();
+    caches.open = async () => {
+      if (unavailable) throw new Error('cache disabled');
+      return { match: async () => undefined, put: async () => { throw new Error('out of storage'); } };
+    };
+    const sw = createSw({ caches });
+    for (const rel of ['./xr/blood-aura.wasm', './js/home.js', './index.html']) {
+      const request = { url: abs(rel), method: 'GET', mode: rel.endsWith('.html') ? 'navigate' : 'same-origin' };
+      const event = dispatch(sw, 'fetch', { request });
+      assert.equal(await (await event.responded).text(), `fresh:${request.url}`);
+      await Promise.all(event.waits);
+    }
+  }
+});
+
+test('two project paths on the same host keep separate offline caches across activation', async () => {
+  const caches = createMockCaches();
+  const first = createSw({ scope: BASE, caches });
+  const second = createSw({ scope: BASE + 'blood-aura/', caches });
+  await first.api.install({});
+  await second.api.install({});
+  assert.notEqual(first.api.SHELL_CACHE, second.api.SHELL_CACHE);
+  assert.notEqual(first.api.WASM_CACHE, second.api.WASM_CACHE);
+  await first.api.activate({});
+  await second.api.activate({});
+  assert.equal(caches.stores.size, 4);
+  assert.equal(caches.stores.get(second.api.WASM_CACHE).size, 12);
 });

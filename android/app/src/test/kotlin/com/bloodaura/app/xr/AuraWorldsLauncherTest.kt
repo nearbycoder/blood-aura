@@ -26,6 +26,9 @@ class AuraWorldsLauncherTest {
         "aura_whiteboard",
         "aura_tabletop",
         "aura_cyberdeck",
+        "aura_earth",
+        "aura_synth",
+        "aura_studio3d",
     )
 
     private val expectedHz = mapOf(
@@ -38,14 +41,17 @@ class AuraWorldsLauncherTest {
         "aura_whiteboard" to 120,
         "aura_tabletop" to 90,
         "aura_cyberdeck" to 120,
+        "aura_earth" to 90,
+        "aura_synth" to 120,
+        "aura_studio3d" to 120,
     )
 
     @Test
-    fun listBuiltInWorlds_exposesNineCanonicalWorlds() {
+    fun listBuiltInWorlds_exposesTwelveCanonicalWorlds() {
         val launcher = AuraWorldsLauncher()
         val worlds = launcher.listBuiltInWorlds()
         assertEquals(BloodXrWorldCatalog.BUILT_IN_WORLD_COUNT, worlds.size)
-        assertEquals(9, worlds.size)
+        assertEquals(12, worlds.size)
         assertEquals(expectedIds, worlds.map { it.id })
         assertTrue(worlds.all { it.isBuiltIn })
         assertTrue(worlds.all { it.abiVersion == BloodXrWorldCatalog.ABI_VERSION })

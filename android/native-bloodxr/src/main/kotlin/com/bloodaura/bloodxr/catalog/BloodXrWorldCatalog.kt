@@ -1,12 +1,13 @@
 package com.bloodaura.bloodxr.catalog
 
+import com.bloodaura.bloodxr.BloodXrWorldManifestV2
 import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Unified 9-world Blood XR catalog, WebAssembly manifest verifier and integrity registry.
+ * Unified Blood XR catalog, WebAssembly manifest verifier and integrity registry.
  *
  * The bundled worlds are compiled from Blood 0.0.25 (`wasm32-unknown-unknown`) and target the
  * XREAL Aura refresh tiers (90 Hz / 120 Hz). Third-party community worlds can be registered at
@@ -350,15 +351,13 @@ data class BloodXrManifestImportResult(
 /**
  * Catalog/registry of built-in and community Blood XR WASM worlds.
  *
- * Instances start with the nine protected built-in worlds and own a mutable list of verified
+ * Instances start with the protected built-in worlds and own a mutable list of verified
  * community worlds. All public operations are synchronized on the catalog instance.
  */
 class BloodXrWorldCatalog(
     initialCommunityRecords: List<BloodXrCommunityWorldRecord> = emptyList(),
 ) {
     private val builtIns: List<BloodXrWorldEntry> = builtInWorlds
-    private val builtInIds: Set<String> = builtIns.map { it.id }.toSet()
-    private val builtInWasmNames: Set<String> = builtIns.map { it.wasmFileName.lowercase(Locale.ROOT) }.toSet()
     private val community = mutableListOf<BloodXrCommunityWorldRecord>()
     private val inspector = WasmBinaryInspector()
 
@@ -378,7 +377,7 @@ class BloodXrWorldCatalog(
         }
     }
 
-    /** All worlds: the nine built-ins first, then installed community worlds in install order. */
+    /** All worlds: the built-ins first, then installed community worlds in install order. */
     @Synchronized
     fun all(): List<BloodXrWorldEntry> = builtIns + community.map { it.entry }
 
@@ -386,7 +385,7 @@ class BloodXrWorldCatalog(
     @Synchronized
     fun worlds(): List<BloodXrWorldEntry> = all()
 
-    /** The nine bundled worlds only. */
+    /** The bundled worlds only. */
     fun builtIns(): List<BloodXrWorldEntry> = builtIns
 
     /** Installed third-party worlds only. */
@@ -402,9 +401,7 @@ class BloodXrWorldCatalog(
     fun byId(id: String): BloodXrWorldEntry? {
         val key = id.trim().lowercase(Locale.ROOT)
         if (key.isEmpty()) return null
-        return builtIns.firstOrNull {
-            it.id.lowercase(Locale.ROOT) == key || it.wasmFileName.lowercase(Locale.ROOT) == key
-        } ?: community.firstOrNull {
+        return builtInLookup[key] ?: community.firstOrNull {
             it.entry.id.lowercase(Locale.ROOT) == key ||
                 it.entry.wasmFileName.lowercase(Locale.ROOT) == key
         }?.entry
@@ -415,14 +412,14 @@ class BloodXrWorldCatalog(
     fun byWasmFileName(fileName: String): BloodXrWorldEntry? {
         val key = fileName.trim().lowercase(Locale.ROOT)
         if (key.isEmpty()) return null
-        return all().firstOrNull { it.wasmFileName.lowercase(Locale.ROOT) == key }
+        return builtInFiles[key] ?: community.firstOrNull { it.entry.wasmFileName.equals(key, ignoreCase = true) }?.entry
     }
 
     /** Manifest record for a world id, including SHA-256 for verified community worlds. */
     @Synchronized
     fun recordFor(id: String): BloodXrCommunityWorldRecord? {
         val key = id.trim().lowercase(Locale.ROOT)
-        val builtIn = builtIns.firstOrNull { it.id.lowercase(Locale.ROOT) == key }
+        val builtIn = builtInLookup[key]?.takeIf { key in builtInIds }
         if (builtIn != null) return BloodXrCommunityWorldRecord(builtIn)
         return community.firstOrNull { it.entry.id.lowercase(Locale.ROOT) == key }
     }
@@ -461,23 +458,36 @@ class BloodXrWorldCatalog(
      * Returns null for blank or unmatchable queries.
      */
     @Synchronized
-    fun resolveWorld(query: String): BloodXrWorldEntry? = search(query).firstOrNull()
+    fun resolveWorld(query: String): BloodXrWorldEntry? {
+        val normalized = normalizeQuery(query)
+        if (normalized.isEmpty()) return null
+        // Exact built-in names always win ties. Community names are looked up live after installs.
+        return exactBuiltIns[normalized] ?: ranked(normalized).firstOrNull()
+    }
 
     /** Returns all worlds ranked by fuzzy-match score for [query]. */
     @Synchronized
     fun search(query: String): List<BloodXrWorldEntry> {
-        val normalizedQuery = normalizeQuery(query)
-        if (normalizedQuery.isEmpty()) return emptyList()
-        val compactQuery = normalizedQuery.replace(" ", "")
-        if (compactQuery.isEmpty()) return emptyList()
+        val normalized = normalizeQuery(query)
+        return if (normalized.isEmpty()) emptyList() else ranked(normalized)
+    }
 
-        val scored = all().mapNotNull { entry ->
-            val score = scoreWorld(entry, normalizedQuery, compactQuery)
-            if (score >= MIN_MATCH_SCORE) entry to score else null
+    private fun ranked(normalized: String): List<BloodXrWorldEntry> {
+        val query = Phrase(normalized)
+        val distances = Distances()
+        val scored = mutableListOf<Pair<BloodXrWorldEntry, Int>>()
+        fun score(entry: BloodXrWorldEntry, phrases: List<Phrase>) {
+            var best = 0
+            for (candidate in phrases) {
+                best = max(best, scoreCandidate(query, candidate, distances))
+                if (best == EXACT_MATCH_SCORE) break
+            }
+            if (best >= MIN_MATCH_SCORE) scored += entry to best
         }
-        return scored
-            .sortedWith(compareByDescending<Pair<BloodXrWorldEntry, Int>> { it.second }.thenBy { orderOf(it.first) })
-            .map { it.first }
+        for ((entry, phrases) in indexedBuiltIns) score(entry, phrases)
+        for (record in community) score(record.entry, phrasesFor(record.entry))
+        // Stable sort preserves catalog and install order for ties.
+        return scored.sortedByDescending { it.second }.map { it.first }
     }
 
     /** Alias for [search]. */
@@ -844,46 +854,20 @@ class BloodXrWorldCatalog(
         )
     }
 
-    private fun orderOf(entry: BloodXrWorldEntry): Int {
-        val builtInIndex = builtIns.indexOfFirst { it.id == entry.id }
-        if (builtInIndex >= 0) return builtInIndex
-        val communityIndex = community.indexOfFirst { it.entry.id == entry.id }
-        return builtIns.size + max(communityIndex, 0)
+    private class Phrase(val text: String) {
+        val compact = text.replace(" ", "")
+        val tokens = text.split(' ')
     }
 
-    private fun scoreWorld(
-        entry: BloodXrWorldEntry,
-        query: String,
-        compactQuery: String,
-    ): Int {
-        val candidates = ArrayList<String>(entry.voiceAliases.size + 7)
-        candidates += entry.id
-        candidates += entry.title
-        candidates += entry.tagline
-        candidates += entry.wasmStem
-        candidates += entry.category.id
-        candidates += entry.category.displayName
-        candidates += entry.id.replace('_', ' ').replace('-', ' ')
-        candidates += entry.voiceAliases
-
-        var best = 0
-        for (rawCandidate in candidates) {
-            val candidate = normalizeQuery(rawCandidate)
-            if (candidate.isEmpty()) continue
-            val score = scoreCandidate(query, compactQuery, candidate)
-            if (score > best) best = score
-        }
-        return best
-    }
-
-    private fun scoreCandidate(query: String, compactQuery: String, candidate: String): Int {
+    private fun scoreCandidate(input: Phrase, name: Phrase, distances: Distances): Int {
+        val query = input.text
+        val candidate = name.text
         if (query == candidate) return EXACT_MATCH_SCORE
-        val compactCandidate = candidate.replace(" ", "")
-        if (compactQuery == compactCandidate) return EXACT_MATCH_SCORE - 5
+        if (input.compact == name.compact) return EXACT_MATCH_SCORE - 5
 
         var best = 0
-        val queryTokens = query.split(' ')
-        val candidateTokens = candidate.split(' ')
+        val queryTokens = input.tokens
+        val candidateTokens = name.tokens
 
         if (candidate.startsWith(query) || candidate.endsWith(query)) {
             best = max(best, PREFIX_MATCH_SCORE + (query.length * 4).coerceAtMost(80))
@@ -903,13 +887,16 @@ class BloodXrWorldCatalog(
             best = max(best, (PARTIAL_TOKEN_MATCH_SCORE * ratio).toInt())
         }
 
+        // Neither fuzzy score can improve a strong literal match.
+        if (best >= FUZZY_COMPACT_MATCH_SCORE) return best
+
         // Token-level typo tolerance.
         if (queryTokens.isNotEmpty()) {
             var tokenSimilaritySum = 0f
             for (token in queryTokens) {
                 var tokenBest = 0f
                 for (candidateToken in candidateTokens) {
-                    val sim = similarity(token, candidateToken)
+                    val sim = distances.similarity(token, candidateToken)
                     if (sim > tokenBest) tokenBest = sim
                 }
                 tokenSimilaritySum += tokenBest
@@ -921,7 +908,7 @@ class BloodXrWorldCatalog(
         }
 
         // Compact whole-string typo tolerance (handles "cybrdeck", "cinem", etc.).
-        val compactSimilarity = similarity(compactQuery, compactCandidate)
+        val compactSimilarity = distances.similarity(input.compact, name.compact)
         if (compactSimilarity >= 0.66f) {
             best = max(best, (FUZZY_COMPACT_MATCH_SCORE * compactSimilarity).toInt())
         }
@@ -933,7 +920,7 @@ class BloodXrWorldCatalog(
         const val MANIFEST_SCHEMA_VERSION: Int = 1
         const val CATALOG_NAME: String = "blood-aura-xr"
         const val MAX_WASM_BYTES: Int = WasmBinaryInspector.MAX_WASM_BYTES
-        const val BUILT_IN_WORLD_COUNT: Int = 9
+        const val BUILT_IN_WORLD_COUNT: Int = BloodXrWorldManifestV2.WORLD_COUNT
 
         private const val EXACT_MATCH_SCORE = 1000
         private const val PREFIX_MATCH_SCORE = 700
@@ -944,245 +931,56 @@ class BloodXrWorldCatalog(
         private const val FUZZY_COMPACT_MATCH_SCORE = 620
         private const val MIN_MATCH_SCORE = 350
 
-        /** The nine compiled Blood 0.0.25 WASM worlds bundled with Blood Aura. */
-        val builtInWorlds: List<BloodXrWorldEntry> = listOf(
-            BloodXrWorldEntry(
-                id = "blood_aura_stage",
-                title = "Blood Aura Stage",
-                tagline = "120 Hz Spatial OS Stage with additive holograms and live voice orb.",
-                wasmFileName = "blood-aura.wasm",
-                category = BloodXrWorldCategory.SPATIAL_OS,
-                targetHz = 120,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = true,
-                recommendedDimming = 0.10f,
-                estimatedMemoryPages = 128,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "stage",
-                    "aura stage",
-                    "blood aura",
-                    "blood aura stage",
-                    "spatial os",
-                    "stage home",
-                    "hub",
-                    "home",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_pulse",
-                title = "Aura Pulse",
-                tagline = "120 Hz arcade action rail shooter with rhythmic neon targets.",
-                wasmFileName = "aura-pulse.wasm",
-                category = BloodXrWorldCategory.ARCADE_ACTION,
-                targetHz = 120,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = false,
-                recommendedDimming = 0.25f,
-                estimatedMemoryPages = 96,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "pulse",
-                    "aura pulse",
-                    "arcade",
-                    "arcade action",
-                    "shooter",
-                    "rail shooter",
-                    "action",
-                    "vein shot",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_cinema",
-                title = "Aura Cinema",
-                tagline = "90 Hz IMAX Cinema Dome with deep lens dimming for movie nights.",
-                wasmFileName = "aura-cinema.wasm",
-                category = BloodXrWorldCategory.CINEMA,
-                targetHz = 90,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = false,
-                recommendedDimming = 0.85f,
-                estimatedMemoryPages = 160,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "cinema",
-                    "aura cinema",
-                    "imax",
-                    "imax cinema",
-                    "cinema dome",
-                    "movie",
-                    "movies",
-                    "theater",
-                    "theatre",
-                    "film",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_zen",
-                title = "Aura Zen",
-                tagline = "90 Hz meditation and relaxation garden with breathing-guided visuals.",
-                wasmFileName = "aura-zen.wasm",
-                category = BloodXrWorldCategory.MEDITATION,
-                targetHz = 90,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = true,
-                recommendedDimming = 0.55f,
-                estimatedMemoryPages = 64,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "zen",
-                    "aura zen",
-                    "zen garden",
-                    "meditation",
-                    "meditate",
-                    "relax",
-                    "relaxation",
-                    "calm",
-                    "mindfulness",
-                    "breathing",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_solar",
-                title = "Aura Solar",
-                tagline = "120 Hz interactive orrery and space education system with orbiting planets.",
-                wasmFileName = "aura-solar.wasm",
-                category = BloodXrWorldCategory.EDUCATION,
-                targetHz = 120,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = true,
-                recommendedDimming = 0.40f,
-                estimatedMemoryPages = 128,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "solar",
-                    "aura solar",
-                    "solar system",
-                    "orrery",
-                    "planets",
-                    "space",
-                    "astronomy",
-                    "education",
-                    "science",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_beats",
-                title = "Aura Beats",
-                tagline = "120 Hz spatial music instrument with a floating beat grid and synth pads.",
-                wasmFileName = "aura-beats.wasm",
-                category = BloodXrWorldCategory.MUSIC,
-                targetHz = 120,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = true,
-                recommendedDimming = 0.30f,
-                estimatedMemoryPages = 96,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "beats",
-                    "aura beats",
-                    "beat grid",
-                    "beat",
-                    "music",
-                    "instrument",
-                    "synth",
-                    "sequencer",
-                    "drum",
-                    "pads",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_whiteboard",
-                title = "Aura Whiteboard",
-                tagline = "120 Hz 3D air sculpting and productivity canvas for bare-hand sketching.",
-                wasmFileName = "aura-whiteboard.wasm",
-                category = BloodXrWorldCategory.PRODUCTIVITY,
-                targetHz = 120,
-                supportsArAdditive = true,
-                supportsVr = false,
-                supportsBareHands = true,
-                recommendedDimming = 0.05f,
-                estimatedMemoryPages = 192,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "whiteboard",
-                    "aura whiteboard",
-                    "white board",
-                    "sculpt",
-                    "air sculpting",
-                    "3d sculpt",
-                    "draw",
-                    "sketch",
-                    "productivity",
-                    "canvas",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_tabletop",
-                title = "Aura Tabletop",
-                tagline = "90 Hz tabletop strategy and board games arena with holographic chess.",
-                wasmFileName = "aura-tabletop.wasm",
-                category = BloodXrWorldCategory.TABLETOP,
-                targetHz = 90,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = true,
-                recommendedDimming = 0.20f,
-                estimatedMemoryPages = 80,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "tabletop",
-                    "aura tabletop",
-                    "table top",
-                    "chess",
-                    "holographic chess",
-                    "board game",
-                    "board games",
-                    "strategy",
-                    "checkers",
-                ),
-                isBuiltIn = true,
-            ),
-            BloodXrWorldEntry(
-                id = "aura_cyberdeck",
-                title = "Aura Cyberdeck",
-                tagline = "120 Hz holographic telemetry deck with live diagnostics panels in space.",
-                wasmFileName = "aura-cyberdeck.wasm",
-                category = BloodXrWorldCategory.TELEMETRY,
-                targetHz = 120,
-                supportsArAdditive = true,
-                supportsVr = true,
-                supportsBareHands = false,
-                recommendedDimming = 0.50f,
-                estimatedMemoryPages = 144,
-                abiVersion = ABI_VERSION,
-                voiceAliases = listOf(
-                    "cyberdeck",
-                    "aura cyberdeck",
-                    "cyber deck",
-                    "deck",
-                    "telemetry",
-                    "holographic telemetry",
-                    "hud",
-                    "diagnostics",
-                    "console",
-                ),
-                isBuiltIn = true,
-            ),
+        // The original launcher uses fractional dimming and underscore ids. Only its extra
+        // presentation and budget fields live here. The shared manifest owns the roster and names.
+        private data class Profile(val dimming: Float, val pages: Int, val tagline: String)
+        private val profiles = mapOf(
+            "blood-aura" to Profile(0.10f, 128, "120 Hz Spatial OS Stage with additive holograms and live voice orb."),
+            "aura-pulse" to Profile(0.25f, 96, "120 Hz arcade action rail shooter with rhythmic neon targets."),
+            "aura-cinema" to Profile(0.85f, 160, "90 Hz IMAX Cinema Dome with deep lens dimming for movie nights."),
+            "aura-zen" to Profile(0.55f, 64, "90 Hz meditation and relaxation garden with breathing-guided visuals."),
+            "aura-solar" to Profile(0.40f, 128, "120 Hz interactive orrery and space education system with orbiting planets."),
+            "aura-beats" to Profile(0.30f, 96, "120 Hz spatial music instrument with a floating beat grid and synth pads."),
+            "aura-whiteboard" to Profile(0.05f, 192, "120 Hz 3D air sculpting and productivity canvas for bare-hand sketching."),
+            "aura-tabletop" to Profile(0.20f, 80, "90 Hz tabletop strategy and board games arena with holographic chess."),
+            "aura-cyberdeck" to Profile(0.50f, 144, "120 Hz holographic telemetry deck with live diagnostics panels in space."),
+            "aura-earth" to Profile(0.40f, 128, "Turn a globe, explore cities and follow satellites."),
+            "aura-synth" to Profile(0.40f, 96, "Patch oscillators and play the spatial synthesizer."),
+            "aura-studio3d" to Profile(0f, 192, "Build and turn a voxel sculpture in three dimensions."),
         )
+
+        val builtInWorlds: List<BloodXrWorldEntry> = BloodXrWorldManifestV2.all().map { world ->
+            val profile = profiles.getValue(world.id)
+            BloodXrWorldEntry(
+                id = if (world.id == "blood-aura") "blood_aura_stage" else world.id.replace('-', '_'),
+                title = world.displayName,
+                tagline = profile.tagline,
+                wasmFileName = world.wasmFileName,
+                category = requireNotNull(BloodXrWorldCategory.fromWire(world.category)),
+                targetHz = world.targetHz,
+                supportsArAdditive = true,
+                supportsVr = true,
+                supportsBareHands = true,
+                recommendedDimming = profile.dimming,
+                estimatedMemoryPages = profile.pages,
+                voiceAliases = if (world.id == "aura-whiteboard") world.voiceAliases + "sculpt" else world.voiceAliases,
+                isBuiltIn = true,
+            )
+        }
+
+        private val builtInFiles = builtInWorlds.associateBy { it.wasmFileName }
+        private val builtInWasmNames = builtInFiles.keys
+        private val builtInLookup = builtInWorlds.associateBy { it.id } + builtInWorlds.associateBy { it.wasmStem } + builtInFiles
+        private val builtInIds = builtInLookup.keys - builtInWasmNames
+
+        private fun phrasesFor(entry: BloodXrWorldEntry): List<Phrase> =
+            (listOf(entry.id, entry.title, entry.tagline, entry.wasmStem, entry.category.id, entry.category.displayName) +
+                entry.voiceAliases).map(::normalizeQuery).filter { it.isNotEmpty() }.distinct().map(::Phrase)
+
+        private val indexedBuiltIns = builtInWorlds.map { it to phrasesFor(it) }
+        private val exactBuiltIns = buildMap {
+            for ((world, phrases) in indexedBuiltIns) for (phrase in phrases) putIfAbsent(phrase.text, world)
+        }
 
         /** Alias exposing the bundled worlds as an immutable list. */
         fun builtInCatalog(): List<BloodXrWorldEntry> = builtInWorlds
@@ -1191,14 +989,14 @@ class BloodXrWorldCatalog(
         fun findBuiltIn(id: String): BloodXrWorldEntry? {
             val key = id.trim().lowercase(Locale.ROOT)
             if (key.isEmpty()) return null
-            return builtInWorlds.firstOrNull {
-                it.id.lowercase(Locale.ROOT) == key || it.wasmFileName.lowercase(Locale.ROOT) == key
-            }
+            return builtInLookup[key]
         }
 
-        /** Resolves a query against the nine bundled worlds only. */
+        /** Resolves a query against the bundled worlds only. */
         fun resolveBuiltIn(query: String): BloodXrWorldEntry? =
-            BloodXrWorldCatalog().resolveWorld(query)
+            builtInSearch.resolveWorld(query)
+
+        private val builtInSearch by lazy { BloodXrWorldCatalog() }
 
         private fun normalizeQuery(raw: String): String {
             val lower = raw.lowercase(Locale.ROOT)
@@ -1216,35 +1014,30 @@ class BloodXrWorldCatalog(
             return out.toString().trim()
         }
 
-        private fun similarity(a: String, b: String): Float {
-            if (a == b) return 1f
-            if (a.isEmpty() || b.isEmpty()) return 0f
-            val distance = levenshtein(a, b)
-            val longest = max(a.length, b.length)
-            if (longest == 0) return 1f
-            return 1f - (distance.toFloat() / longest.toFloat())
-        }
+    }
 
-        private fun levenshtein(a: String, b: String): Int {
-            val m = a.length
-            val n = b.length
-            if (m == 0) return n
-            if (n == 0) return m
-            val previous = IntArray(n + 1) { it }
-            val current = IntArray(n + 1)
-            for (i in 1..m) {
-                current[0] = i
-                val ca = a[i - 1]
-                for (j in 1..n) {
-                    val cost = if (ca == b[j - 1]) 0 else 1
-                    current[j] = min(
-                        min(current[j - 1] + 1, previous[j] + 1),
-                        previous[j - 1] + cost,
-                    )
+    /** A single edit-distance row shared by all comparisons in one query. */
+    private class Distances {
+        private var row = IntArray(32)
+
+        fun similarity(a: String, b: String): Float {
+            if (a == b) return 1f
+            val longer = max(a.length, b.length)
+            // Edit distance is at least the length difference. Both scoring thresholds are >= 0.62.
+            if (min(a.length, b.length) < 0.62f * longer) return 0f
+            if (row.size <= b.length) row = IntArray(b.length + 1)
+            for (j in 0..b.length) row[j] = j
+            for (i in 1..a.length) {
+                var diagonal = row[0]
+                row[0] = i
+                for (j in 1..b.length) {
+                    val above = row[j]
+                    val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                    row[j] = min(min(row[j - 1], above) + 1, diagonal + cost)
+                    diagonal = above
                 }
-                System.arraycopy(current, 0, previous, 0, n + 1)
             }
-            return previous[n]
+            return 1f - row[b.length].toFloat() / longer
         }
     }
 }

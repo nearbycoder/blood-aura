@@ -211,7 +211,7 @@ class AuraSubsystemRegistry(
             module = ":native-bloodxr",
             category = "bloodxr",
             ready = readiness { worldCatalog.builtIns().isNotEmpty() },
-            summary = "Registry of the nine built-in Blood XR worlds plus verified community worlds.",
+            summary = "Registry of the twelve built-in Blood XR worlds plus verified community worlds.",
         ),
         AuraSubsystemDescriptor(
             id = "neutts_pronunciation_lexicon",

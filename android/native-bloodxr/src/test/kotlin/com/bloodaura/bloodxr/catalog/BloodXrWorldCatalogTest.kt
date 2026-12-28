@@ -1,5 +1,6 @@
 package com.bloodaura.bloodxr.catalog
 
+import com.bloodaura.bloodxr.BloodXrWorldManifestV2
 import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -99,14 +100,28 @@ class BloodXrWorldCatalogTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Built-in 9-world catalog
+    // Built-in 12-world catalog
     // ---------------------------------------------------------------------------------------
 
     @Test
-    fun builtInCatalog_containsExactlyNineWorlds() {
-        assertEquals(9, BloodXrWorldCatalog.BUILT_IN_WORLD_COUNT)
-        assertEquals(9, BloodXrWorldCatalog.builtInWorlds.size)
-        assertEquals(9, BloodXrWorldCatalog().builtIns().size)
+    fun builtInCatalog_containsExactlyTwelveWorlds() {
+        assertEquals(12, BloodXrWorldCatalog.BUILT_IN_WORLD_COUNT)
+        assertEquals(12, BloodXrWorldCatalog.builtInWorlds.size)
+        assertEquals(12, BloodXrWorldCatalog().builtIns().size)
+    }
+
+    @Test
+    fun everyBundledWorldHasTheSameFileRateAndVoiceNameInBothCatalogs() {
+        val catalog = BloodXrWorldCatalog()
+        val worlds = BloodXrWorldManifestV2.all()
+        assertEquals(worlds.map { it.wasmFileName }, catalog.builtIns().map { it.wasmFileName })
+        for (world in worlds) {
+            val entry = catalog.byId(world.id)
+            assertEquals(world.displayName, entry?.title)
+            assertEquals(world.targetHz, entry?.targetHz)
+            assertEquals(world.wasmFileName, catalog.resolveWorld(world.displayName)?.wasmFileName)
+            assertEquals(world.wasmFileName, catalog.resolveWorld(world.id)?.wasmFileName)
+        }
     }
 
     @Test
@@ -121,6 +136,9 @@ class BloodXrWorldCatalogTest {
             "aura_whiteboard" to "aura-whiteboard.wasm",
             "aura_tabletop" to "aura-tabletop.wasm",
             "aura_cyberdeck" to "aura-cyberdeck.wasm",
+            "aura_earth" to "aura-earth.wasm",
+            "aura_synth" to "aura-synth.wasm",
+            "aura_studio3d" to "aura-studio3d.wasm",
         )
         assertEquals(expected.keys.toList(), BloodXrWorldCatalog.builtInWorlds.map { it.id })
         for ((id, wasm) in expected) {
@@ -143,6 +161,9 @@ class BloodXrWorldCatalogTest {
             "aura_whiteboard" to 120,
             "aura_tabletop" to 90,
             "aura_cyberdeck" to 120,
+            "aura_earth" to 90,
+            "aura_synth" to 120,
+            "aura_studio3d" to 120,
         )
         for ((id, hz) in expectedHz) {
             assertEquals("Wrong Hz for $id", hz, BloodXrWorldCatalog.findBuiltIn(id)!!.targetHz)
@@ -150,7 +171,7 @@ class BloodXrWorldCatalogTest {
     }
 
     @Test
-    fun builtInCatalog_categoriesAreDistinctAndMatchSpecification() {
+    fun builtInCatalog_categoriesMatchSpecification() {
         val expected = mapOf(
             "blood_aura_stage" to BloodXrWorldCategory.SPATIAL_OS,
             "aura_pulse" to BloodXrWorldCategory.ARCADE_ACTION,
@@ -161,6 +182,9 @@ class BloodXrWorldCatalogTest {
             "aura_whiteboard" to BloodXrWorldCategory.PRODUCTIVITY,
             "aura_tabletop" to BloodXrWorldCategory.TABLETOP,
             "aura_cyberdeck" to BloodXrWorldCategory.TELEMETRY,
+            "aura_earth" to BloodXrWorldCategory.EDUCATION,
+            "aura_synth" to BloodXrWorldCategory.MUSIC,
+            "aura_studio3d" to BloodXrWorldCategory.PRODUCTIVITY,
         )
         for ((id, category) in expected) {
             assertEquals(category, BloodXrWorldCatalog.findBuiltIn(id)!!.category)
@@ -304,7 +328,9 @@ class BloodXrWorldCatalogTest {
         assertEquals("aura_cyberdeck", catalog.resolveWorld("telemetry")?.id)
         assertEquals("aura_whiteboard", catalog.resolveWorld("air sculpting")?.id)
         assertEquals("aura_tabletop", catalog.resolveWorld("board games")?.id)
-        assertEquals("aura_beats", catalog.resolveWorld("synth")?.id)
+        assertEquals("aura_synth", catalog.resolveWorld("synth")?.id)
+        assertEquals("aura_studio3d", catalog.resolveWorld("studio 3d")?.id)
+        assertEquals("aura_earth", catalog.resolveWorld("globe")?.id)
         assertEquals("aura_pulse", catalog.resolveWorld("arcade")?.id)
         assertEquals("aura_cinema", catalog.resolveWorld("movie")?.id)
     }
@@ -347,7 +373,7 @@ class BloodXrWorldCatalogTest {
         val cinema = catalog.byCategory(BloodXrWorldCategory.CINEMA)
         assertEquals(listOf("aura_cinema"), cinema.map { it.id })
         assertEquals(listOf("aura_pulse"), catalog.filterByCategory("arcade_action").map { it.id })
-        assertEquals(listOf("aura_beats"), catalog.filterByCategory("Spatial Music Instrument").map { it.id })
+        assertEquals(listOf("aura_beats", "aura_synth"), catalog.filterByCategory("Spatial Music Instrument").map { it.id })
         assertEquals(listOf("blood_aura_stage"), catalog.filterByCategory("spatial_os").map { it.id })
         assertTrue(catalog.filterByCategory("bogus").isEmpty())
     }
@@ -356,8 +382,8 @@ class BloodXrWorldCatalogTest {
     fun catalogExposesNewListInstancesWithoutLettingCallersMutateState() {
         val catalog = BloodXrWorldCatalog()
         val all = catalog.all()
-        assertEquals(9, all.size)
-        assertEquals(9, catalog.worlds().size)
+        assertEquals(12, all.size)
+        assertEquals(12, catalog.worlds().size)
         assertTrue(catalog.communityWorlds().isEmpty())
         assertEquals(BloodXrWorldCatalog.builtInWorlds, BloodXrWorldCatalog.builtInCatalog())
     }
@@ -538,7 +564,7 @@ class BloodXrWorldCatalogTest {
         assertFalse(installed.entry.isBuiltIn)
         assertEquals(inspector.sha256Hex(bytes), installed.sha256Hex)
         assertEquals(bytes.size.toLong(), installed.byteSize)
-        assertEquals(10, catalog.all().size)
+        assertEquals(13, catalog.all().size)
         assertEquals(listOf("community_orb"), catalog.communityWorlds().map { it.id })
         assertTrue(catalog.isCommunityInstalled("community_orb"))
         assertNotNull(catalog.byId("community_orb"))
@@ -628,7 +654,7 @@ class BloodXrWorldCatalogTest {
             BloodXrInstallFailure.BUILT_IN_PROTECTED,
             (wasmCollision as BloodXrInstallResult.Rejected).failure,
         )
-        assertEquals(9, catalog.all().size)
+        assertEquals(12, catalog.all().size)
         assertEquals("Aura Zen", catalog.byId("aura_zen")!!.title)
     }
 
@@ -668,7 +694,7 @@ class BloodXrWorldCatalogTest {
             BloodXrInstallFailure.DUPLICATE_WASM_FILE,
             (duplicateWasm as BloodXrInstallResult.Rejected).failure,
         )
-        assertEquals(10, catalog.all().size)
+        assertEquals(13, catalog.all().size)
     }
 
     @Test
@@ -691,13 +717,13 @@ class BloodXrWorldCatalogTest {
         assertFalse(catalog.uninstall("aura_cinema"))
         assertFalse(catalog.uninstallWorld("missing_world"))
         assertFalse(catalog.uninstall("   "))
-        assertEquals(10, catalog.all().size)
+        assertEquals(13, catalog.all().size)
 
         assertTrue(catalog.uninstallCommunityWorld("community_orb"))
         assertFalse(catalog.isCommunityInstalled("community_orb"))
         assertNull(catalog.byId("community_orb"))
         assertNull(catalog.recordFor("community_orb"))
-        assertEquals(9, catalog.all().size)
+        assertEquals(12, catalog.all().size)
 
         assertTrue(catalog.installCommunityWorld(communityEntry(), wasmBytes()) is BloodXrInstallResult.Installed)
         assertTrue(catalog.uninstallCommunityWorld("COMMUNITY_ORB"))
@@ -715,7 +741,7 @@ class BloodXrWorldCatalogTest {
         )
         val removed = catalog.clearCommunityWorlds()
         assertEquals(listOf("community_orb", "community_ring"), removed)
-        assertEquals(9, catalog.all().size)
+        assertEquals(12, catalog.all().size)
         assertTrue(catalog.communityWorlds().isEmpty())
     }
 
@@ -747,7 +773,7 @@ class BloodXrWorldCatalogTest {
                 BloodXrCommunityWorldRecord(builtInFlag),
             ),
         )
-        assertEquals(10, catalog.all().size)
+        assertEquals(13, catalog.all().size)
         assertEquals(listOf("community_orb"), catalog.communityWorlds().map { it.id })
         assertEquals("Aura Zen", catalog.byId("aura_zen")!!.title)
     }
@@ -781,7 +807,7 @@ class BloodXrWorldCatalogTest {
     // ---------------------------------------------------------------------------------------
 
     @Test
-    fun exportManifestJson_containsSchemaAndAllNineBuiltIns() {
+    fun exportManifestJson_containsSchemaAndAllTwelveBuiltIns() {
         val json = BloodXrWorldCatalog().exportManifestJson()
         assertTrue(json.trimStart().startsWith("{"))
         assertTrue(json.contains("\"schemaVersion\": 1"))
@@ -817,7 +843,7 @@ class BloodXrWorldCatalogTest {
         val record = target.recordFor("community_orb")!!
         assertEquals(installed.sha256Hex, record.sha256Hex)
         assertEquals(bytes.size.toLong(), record.byteSize)
-        assertEquals(10, target.all().size)
+        assertEquals(13, target.all().size)
     }
 
     @Test
@@ -837,7 +863,7 @@ class BloodXrWorldCatalogTest {
         assertEquals("aura_zen", rejection.id)
         assertEquals(BloodXrManifestRejectReason.BUILT_IN_PROTECTED, rejection.reason)
         assertEquals("Aura Zen", target.byId("aura_zen")!!.title)
-        assertEquals(9, target.all().size)
+        assertEquals(12, target.all().size)
     }
 
     @Test
@@ -947,7 +973,7 @@ class BloodXrWorldCatalogTest {
         assertTrue(result.success)
         assertTrue(result.importedIds.isEmpty())
         assertEquals(BloodXrManifestRejectReason.DUPLICATE_ID, result.rejected.single().reason)
-        assertEquals(10, target.all().size)
+        assertEquals(13, target.all().size)
     }
 
     @Test
@@ -1004,7 +1030,7 @@ class BloodXrWorldCatalogTest {
         assertTrue(result.importedIds.isEmpty())
         assertEquals(2, result.rejected.size)
         assertTrue(result.rejected.all { it.reason == BloodXrManifestRejectReason.INVALID_ENTRY })
-        assertEquals(9, catalog.all().size)
+        assertEquals(12, catalog.all().size)
     }
 
     @Test

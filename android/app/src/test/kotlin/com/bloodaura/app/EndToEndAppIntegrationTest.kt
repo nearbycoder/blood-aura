@@ -184,18 +184,18 @@ class EndToEndAppIntegrationTest {
         assertTrue(plan.estimateDurationMs() >= 350L)
     }
 
-    // ── 5. Blood XR catalog: 9 built-in Blood 0.0.25 WASM worlds ────────────
+    // ── 5. Blood XR catalog: 12 built-in Blood 0.0.25 WASM worlds ────────────
 
     @Test
-    fun bloodXrCatalog_listsNineValidBuiltInWasmWorlds() {
-        assertEquals(9, BloodXrWorldCatalog.BUILT_IN_WORLD_COUNT)
-        assertEquals(9, BloodXrWorldCatalog.builtInWorlds.size)
-        assertEquals(9, BloodXrWorldCatalog.builtInCatalog().size)
+    fun bloodXrCatalog_listsTwelveValidBuiltInWasmWorlds() {
+        assertEquals(12, BloodXrWorldCatalog.BUILT_IN_WORLD_COUNT)
+        assertEquals(12, BloodXrWorldCatalog.builtInWorlds.size)
+        assertEquals(12, BloodXrWorldCatalog.builtInCatalog().size)
 
         val catalog = BloodXrWorldCatalog()
         val worlds = catalog.builtIns()
-        assertEquals(9, worlds.size)
-        assertEquals(9, catalog.all().size)
+        assertEquals(12, worlds.size)
+        assertEquals(12, catalog.all().size)
         assertTrue(catalog.communityWorlds().isEmpty())
 
         val expectedIds = listOf(
@@ -208,6 +208,9 @@ class EndToEndAppIntegrationTest {
             "aura_whiteboard",
             "aura_tabletop",
             "aura_cyberdeck",
+            "aura_earth",
+            "aura_synth",
+            "aura_studio3d",
         )
         assertEquals(expectedIds, worlds.map { it.id })
 
@@ -227,16 +230,12 @@ class EndToEndAppIntegrationTest {
             assertEquals(entry, catalog.byWasmFileName(entry.wasmFileName))
         }
 
-        // Ids, WASM file names and categories are unique across the catalog.
-        assertEquals(9, worlds.map { it.id }.toSet().size)
-        assertEquals(9, worlds.map { it.wasmFileName }.toSet().size)
+        // Ids and files are unique. More than one world can share a category.
+        assertEquals(12, worlds.map { it.id }.toSet().size)
+        assertEquals(12, worlds.map { it.wasmFileName }.toSet().size)
         assertEquals(
-            worlds.size,
-            worlds.map { it.category }.toSet().size,
-        )
-        assertEquals(
-            worlds.size,
-            BloodXrWorldCategory.entries.count { it != BloodXrWorldCategory.COMMUNITY },
+            BloodXrWorldCategory.entries.filterNot { it == BloodXrWorldCategory.COMMUNITY }.toSet(),
+            worlds.map { it.category }.toSet(),
         )
 
         val cinema = catalog.resolveWorld("IMAX cinema")

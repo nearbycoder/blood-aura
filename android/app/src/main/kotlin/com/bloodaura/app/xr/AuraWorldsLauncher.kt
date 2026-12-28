@@ -77,7 +77,7 @@ class LocalBloodXrBackend : BloodXrRuntimeBackend {
 }
 
 /**
- * High-level `:app` facade over Blood XR's nine built-in compiled Blood 0.0.25 WASM worlds.
+ * High-level `:app` facade over Blood XR's twelve built-in compiled Blood 0.0.25 WASM worlds.
  *
  * It bridges voice/catalog lookup ([BloodXrWorldCatalog]), multi-world lifecycle and the warm
  * LRU pool ([BloodXrWorldSupervisor]), per-world instruction/memory/frame budgets
@@ -109,7 +109,7 @@ class AuraWorldsLauncher(
     /** Supervisor snapshot including warm-pool ids, swap counts and fault diagnostics. */
     fun supervisorState(): WorldSupervisorState = supervisor.state.value
 
-    /** The nine bundled Blood XR worlds in canonical catalog order. */
+    /** The twelve bundled Blood XR worlds in canonical catalog order. */
     fun listBuiltInWorlds(): List<BloodXrWorldEntry> = catalog.builtIns()
 
     /**

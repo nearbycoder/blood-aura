@@ -39,8 +39,8 @@ class AuraSubsystemRegistryTest {
         val registry = AuraSubsystemRegistry()
         val health = registry.health.value
 
-        assertEquals(9, health.builtInWorldCount)
-        assertEquals(9, registry.worldCatalog.builtIns().size)
+        assertEquals(12, health.builtInWorldCount)
+        assertEquals(12, registry.worldCatalog.builtIns().size)
         assertTrue("Expected at least 90 built-in terms", health.pronunciationTermCount >= 90)
         assertEquals(registry.pronunciationLexicon.builtInCount, health.pronunciationTermCount)
     }

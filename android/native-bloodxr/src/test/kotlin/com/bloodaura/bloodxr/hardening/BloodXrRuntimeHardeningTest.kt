@@ -689,7 +689,7 @@ class BloodXrRuntimeHardeningTest {
             wallClockMillis = { millis },
         )
         val worlds = BloodXrWorldCatalog.builtInWorlds.map { it.id }
-        assertEquals(9, worlds.size)
+        assertEquals(BloodXrWorldCatalog.BUILT_IN_WORLD_COUNT, worlds.size)
         val fallbackId = BloodXrWorldSupervisor.DEFAULT_FALLBACK_WORLD_ID
 
         var previousResident = emptySet<Long>()

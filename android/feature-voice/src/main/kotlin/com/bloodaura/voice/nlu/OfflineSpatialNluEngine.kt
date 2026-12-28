@@ -6,6 +6,7 @@ import com.bloodaura.core.protocol.ArrangeWorkspaceCommand
 import com.bloodaura.core.protocol.AudioControlCommand
 import com.bloodaura.core.protocol.AudioEqPreset
 import com.bloodaura.core.protocol.AuraMode
+import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.protocol.CaptureKind
 import com.bloodaura.core.protocol.CaptureSpatialMomentCommand
 import com.bloodaura.core.protocol.CloseAppCommand
@@ -583,7 +584,9 @@ private fun findAppAlias(text: String): AliasTarget? {
     return null
 }
 
-private val WORLD_ALIASES: List<WorldAlias> = listOf(
+private val WORLD_ALIASES: List<WorldAlias> = (BloodXrCatalog.WORLDS.flatMap { world ->
+    listOf(normalizeClause(world.title) to world.id, normalizeClause(world.id) to world.id)
+} + listOf(
     "aura hub" to "aura-hub",
     "aura-hub" to "aura-hub",
     "blood hunt" to "blood-hunt",
@@ -600,27 +603,20 @@ private val WORLD_ALIASES: List<WorldAlias> = listOf(
     "interior designer" to "interior-designer-vr",
     "stylist vr" to "stylist-vr",
     "stylist" to "stylist-vr",
-    "aura pulse" to "aura-pulse",
     "aurapulse" to "aura-pulse",
     "solar system" to "aura-solar",
     "solar" to "aura-solar",
     "cinema world" to "aura-cinema",
     "cinema" to "aura-cinema",
-    "aura stage" to "blood-aura",
     "aura studio" to "aura-studio3d",
     "zen garden" to "aura-zen",
     "chess" to "aura-tabletop",
-    "aura solar" to "aura-solar",
-    "aura zen" to "aura-zen",
-    "aura beats" to "aura-beats",
-    "aura synth" to "aura-synth",
-    "aura tabletop" to "aura-tabletop",
-    "aura whiteboard" to "aura-whiteboard",
-    "aura studio3d" to "aura-studio3d",
-    "aura earth" to "aura-earth",
-    "aura cinema" to "aura-cinema",
-    "aura cyberdeck" to "aura-cyberdeck",
-).map { WorldAlias(it.first, it.second) }.sortedByDescending { it.phrase.length }
+    "globe" to "aura-earth",
+    "studio 3d" to "aura-studio3d",
+    "studio3d" to "aura-studio3d",
+    "modular synth" to "aura-synth",
+    "synth" to "aura-synth",
+)).distinct().map { WorldAlias(it.first, it.second) }.sortedByDescending { it.phrase.length }
 
 private fun findWorld(text: String): WorldAlias? {
     for (entry in WORLD_ALIASES) {
@@ -628,7 +624,12 @@ private fun findWorld(text: String): WorldAlias? {
         if (entry.phrase == "mechanic" && hasPhrase(text, "mechanic vr")) continue
         if (hasPhrase(text, entry.phrase)) return entry
     }
-    return null
+    // Short titles are only unambiguous when they are the entire target.
+    // In particular, "open Google Earth" should still open the Android app.
+    val verb = LAUNCH_WORLD_VERBS.firstOrNull { text.startsWith("$it ") } ?: return null
+    val name = text.substring(verb.length + 1)
+    val world = BloodXrCatalog.included(BloodXrCatalog.idFor(name)) ?: return null
+    return WorldAlias(name, world.id)
 }
 
 private val VOICE_ALIASES: List<Pair<String, String>> = buildList {
@@ -1387,12 +1388,8 @@ private fun matchLaunchWorld(t: String): ParsedClause? {
         commands = listOf(LaunchBloodXrWorldCommand(worldId = world.worldId, immersive = immersive)),
         intents = listOf("launch_blood_xr_world"),
         confidence = 0.96f,
-        confirmation = "Launching ${worldTitle(world.worldId)}.",
+        confirmation = "Launching ${BloodXrCatalog.titleFor(world.worldId)}.",
     )
-}
-
-private fun worldTitle(worldId: String): String = worldId.split('-', '_').joinToString(" ") { part ->
-    part.replaceFirstChar { it.uppercase(Locale.ROOT) }
 }
 
 // ── 15. gaming_profile ───────────────────────────────────────────────────────

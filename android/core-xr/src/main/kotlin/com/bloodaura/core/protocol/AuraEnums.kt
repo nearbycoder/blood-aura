@@ -424,7 +424,12 @@ object BloodXrCatalog {
     /** An older name of the main stage, which commands and saved workspaces still use. */
     private val HUB = World("aura-hub", "Aura Hub", "Panels around a glowing orb", "stage", "#FF3B5C")
 
-    fun byId(id: String): World? = (WORLDS + ELSEWHERE + HUB).firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
+    private val known = WORLDS + ELSEWHERE + HUB
+    private val byKey = known.associateBy { it.id }
+    private val byTitle = known.associateBy { it.title.lowercase() }
+    private val bundled = WORLDS.associateBy { it.id } + (HUB.id to WORLDS.first())
+
+    fun byId(id: String): World? = byKey[id.trim().lowercase()]
 
     fun isWorld(id: String): Boolean = byId(id) != null
 
@@ -432,14 +437,13 @@ object BloodXrCatalog {
     fun idFor(name: String): String {
         val key = name.trim().lowercase()
         val dashed = key.replace(' ', '-')
-        val known = WORLDS + ELSEWHERE + HUB
-        return known.firstOrNull { it.id == dashed || it.title.lowercase() == key }?.id
-            ?: known.firstOrNull { it.id == "aura-$dashed" }?.id
+        return byKey[dashed]?.id ?: byTitle[key]?.id
+            ?: byKey["aura-$dashed"]?.id ?: byTitle["aura $key"]?.id
             ?: key
     }
 
     /** The world of this app that [id] means, or null when it doesn't have it. */
-    fun included(id: String): World? = byId(id)?.let { if (it === HUB) WORLDS.first() else it }?.takeIf { it in WORLDS }
+    fun included(id: String): World? = bundled[id.trim().lowercase()]
 
     fun titleFor(id: String): String = byId(id)?.title ?: id.split('-', '_').joinToString(" ") { part ->
         part.replaceFirstChar { it.uppercase() }

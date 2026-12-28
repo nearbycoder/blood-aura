@@ -12,6 +12,7 @@ import com.bloodaura.core.protocol.CloseAppCommand
 import com.bloodaura.core.protocol.CustomizeThemeCommand
 import com.bloodaura.core.protocol.FocusWindowCommand
 import com.bloodaura.core.protocol.GamingProfileCommand
+import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
 import com.bloodaura.core.protocol.ListOpenWindowsCommand
 import com.bloodaura.core.protocol.LoadWorkspaceSnapshotCommand
@@ -721,6 +722,21 @@ class OfflineSpatialNluEngineTest {
         val cmd = parseAs<LaunchBloodXrWorldCommand>("enter the cinema world in immersive mode")
         assertEquals("aura-cinema", cmd.worldId)
         assertTrue(cmd.immersive)
+    }
+
+    @Test
+    fun launchEveryWorldFromItsDisplayedNameOrCommonShortName() {
+        for (world in BloodXrCatalog.WORLDS) {
+            val cmd = parseAs<LaunchBloodXrWorldCommand>("step inside ${world.title}")
+            assertEquals(world.title, world.id, cmd.worldId)
+            assertTrue(world.title, cmd.immersive)
+            val short = world.title.removePrefix("Aura ")
+            assertEquals(short, world.id, parseAs<LaunchBloodXrWorldCommand>("open $short").worldId)
+        }
+        parseAs<OpenAppCommand>("open Google Earth")
+        for ((said, id) in mapOf("globe" to "aura-earth", "studio 3d" to "aura-studio3d", "synth" to "aura-synth")) {
+            assertEquals(said, id, parseAs<LaunchBloodXrWorldCommand>("open $said").worldId)
+        }
     }
 
     @Test

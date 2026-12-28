@@ -13,6 +13,9 @@ class BloodXrCatalogTest {
             assertEquals(said, "aura-solar", BloodXrCatalog.idFor(said))
         }
         assertEquals("aura-studio3d", BloodXrCatalog.idFor("Aura Studio 3D"))
+        for (world in BloodXrCatalog.WORLDS) {
+            assertEquals(world.id, BloodXrCatalog.idFor(world.title.removePrefix("Aura ")))
+        }
         assertEquals("blood-aura", BloodXrCatalog.idFor("Aura Stage"))
     }
 

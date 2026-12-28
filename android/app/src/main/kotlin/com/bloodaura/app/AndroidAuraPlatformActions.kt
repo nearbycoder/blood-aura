@@ -3,8 +3,8 @@ package com.bloodaura.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.AuraWorkspaceState
 import com.bloodaura.core.protocol.AuraXrSceneState
@@ -89,7 +89,7 @@ class AndroidAuraPlatformActions(private val appContext: Context) : AuraPlatform
         val lower = trimmed.lowercase()
         if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("www.")) {
             val url = if (lower.startsWith("www.")) "https://$trimmed" else trimmed
-            return Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            return Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
         }
         val pm = appContext.packageManager
         pm.getLaunchIntentForPackage(trimmed)?.let { return it }

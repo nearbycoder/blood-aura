@@ -3,7 +3,6 @@ package com.bloodaura.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -15,9 +14,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -118,16 +119,16 @@ class MainActivity : ComponentActivity() {
             if (microphoneBlocked) {
                 AlertDialog(
                     onDismissRequest = { microphoneBlocked = false },
-                    title = { Text("Microphone is off") },
-                    text = { Text("To speak to Aura or record a voice sample, allow microphone access in app settings. You can keep using the workspace without it.") },
+                    title = { Text(stringResource(R.string.microphone_off_title)) },
+                    text = { Text(stringResource(R.string.microphone_off_body)) },
                     confirmButton = {
                         TextButton(onClick = {
                             microphoneBlocked = false
-                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                        }) { Text("Open settings") }
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+                        }) { Text(stringResource(R.string.open_settings)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { microphoneBlocked = false }) { Text("Keep it off") }
+                        TextButton(onClick = { microphoneBlocked = false }) { Text(stringResource(R.string.keep_microphone_off)) }
                     },
                 )
             }

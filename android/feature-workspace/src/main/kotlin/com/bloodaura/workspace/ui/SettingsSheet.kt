@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bloodaura.core.protocol.ArrangeWorkspaceCommand
@@ -253,9 +254,11 @@ private fun ColumnScope.SpacePage(state: AuraWorkspaceState, send: (AuraCommand)
     }
     AuraSection("Saved spaces", detail = "Keep the open windows, their places and your settings to come back to.") {
         var name by remember { mutableStateOf("") }
+        val focus = LocalFocusManager.current
         val save = {
             if (name.isNotBlank()) {
                 send(SaveWorkspaceSnapshotCommand(name.trim()))
+                focus.clearFocus()
                 name = ""
             }
         }

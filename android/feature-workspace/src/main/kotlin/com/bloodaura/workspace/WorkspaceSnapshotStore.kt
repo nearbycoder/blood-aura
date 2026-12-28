@@ -6,6 +6,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** Persistence backend for the snapshot archive JSON. */
 interface SnapshotStorage {
@@ -24,14 +28,22 @@ class InMemorySnapshotStorage(initialJson: String? = null) : SnapshotStorage {
     }
 }
 
-/** Simple JVM/Android file-backed storage (`filesDir/workspace_snapshots.json`). */
+/** A failed save leaves the last complete file in place. The temporary file shares its filesystem. */
 class FileSnapshotStorage(private val file: File) : SnapshotStorage {
-    override fun read(): String? = if (file.exists()) runCatching { file.readText() }.getOrNull() else null
+    override fun read(): String? = if (file.exists()) file.readText() else null
 
     override fun write(json: String) {
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(json)
+        val parent = file.absoluteFile.parentFile
+        parent?.mkdirs()
+        val temp = File(parent, file.name + ".tmp")
+        try {
+            FileOutputStream(temp).use { stream ->
+                stream.write(json.toByteArray())
+                stream.fd.sync()
+            }
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            if (temp.isFile) temp.delete()
         }
     }
 }
@@ -48,6 +60,11 @@ private data class SnapshotArchive(
     val schemaVersion: Int = 1,
     val snapshots: List<WorkspaceSnapshot> = emptyList(),
 )
+
+/** Names and the selected space come from one archive read, including on slow storage. */
+internal data class SnapshotSelection(val snapshot: WorkspaceSnapshot?, val names: List<String>)
+
+private fun SnapshotArchive.names(): List<String> = snapshots.sortedByDescending { it.savedAtMillis }.map { it.name }
 
 data class SnapshotSummary(
     val name: String,
@@ -70,7 +87,10 @@ class WorkspaceSnapshotStore(
     private val lock = Any()
 
     /** Saves [state] under [name] (overwrites an existing snapshot with the same name). */
-    fun save(name: String, state: AuraWorkspaceState, savedAtMillis: Long = clock()): WorkspaceSnapshot? {
+    fun save(name: String, state: AuraWorkspaceState, savedAtMillis: Long = clock()): WorkspaceSnapshot? =
+        saveAndList(name, state, savedAtMillis)?.snapshot
+
+    internal fun saveAndList(name: String, state: AuraWorkspaceState, savedAtMillis: Long): SnapshotSelection? {
         val clean = name.trim()
         if (clean.isEmpty()) return null
         val snapshot = WorkspaceSnapshot(
@@ -78,12 +98,18 @@ class WorkspaceSnapshotStore(
             savedAtMillis = savedAtMillis,
             state = state.copy(snapshotNames = emptyList()),
         )
-        synchronized(lock) {
+        return synchronized(lock) {
             val archive = readArchive()
-            val updated = archive.snapshots.filterNot { it.name.equals(clean, ignoreCase = true) } + snapshot
-            writeArchive(SnapshotArchive(snapshots = updated))
+            val updated = archive.copy(snapshots = archive.snapshots.filterNot { it.name.equals(clean, ignoreCase = true) } + snapshot)
+            writeArchive(updated)
+            SnapshotSelection(snapshot, updated.names())
         }
-        return snapshot
+    }
+
+    internal fun loadAndList(name: String): SnapshotSelection = synchronized(lock) {
+        val archive = readArchive()
+        val snapshot = archive.snapshots.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+        SnapshotSelection(snapshot, archive.names())
     }
 
     fun load(name: String): WorkspaceSnapshot? = synchronized(lock) {
@@ -92,7 +118,7 @@ class WorkspaceSnapshotStore(
 
     fun exists(name: String): Boolean = load(name) != null
 
-    fun list(): List<String> = listSummaries().map { it.name }
+    fun list(): List<String> = synchronized(lock) { readArchive().names() }
 
     fun listSummaries(): List<SnapshotSummary> = synchronized(lock) {
         readArchive().snapshots
@@ -146,9 +172,14 @@ class WorkspaceSnapshotStore(
 
     private fun readArchive(): SnapshotArchive {
         val raw = storage.read() ?: return SnapshotArchive()
-        return runCatching {
+        // A corrupt or newer archive is not an empty workspace. Never overwrite one on save.
+        val archive = try {
             AuraJson.state.decodeFromString(SnapshotArchive.serializer(), raw)
-        }.getOrDefault(SnapshotArchive())
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Unreadable saved spaces", e)
+        }
+        if (archive.schemaVersion != 1) throw IOException("Unsupported saved spaces version")
+        return archive
     }
 
     private fun writeArchive(archive: SnapshotArchive) {

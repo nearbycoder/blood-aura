@@ -61,6 +61,10 @@ class BloodAuraRuntime private constructor(
 
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    init {
+        runtimeScope.launch { dispatcher.refreshSnapshotNames() }
+    }
+
     private val _lastGestureEvents = MutableStateFlow<List<GestureEvent>>(emptyList())
 
     /** Gesture events emitted by the most recent 26-joint hand tracking frame. */

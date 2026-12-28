@@ -1,0 +1,111 @@
+package com.bloodaura.workspace
+
+import com.bloodaura.core.protocol.AuraWorkspaceState
+import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
+import com.bloodaura.core.protocol.LoadWorkspaceSnapshotCommand
+import com.bloodaura.core.protocol.SaveWorkspaceSnapshotCommand
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class WorkspaceSnapshotStoreTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun dispatcher(file: File) = AuraCommandDispatcher(
+        snapshotStore = WorkspaceSnapshotStore(FileSnapshotStorage(file)),
+    )
+
+    @Test
+    fun restartListsSpacesWithoutOpeningThemAndRestoresTheSelectedWorld() = runTest {
+        val file = File(temp.root, "workspace_snapshots.json")
+        val original = dispatcher(file)
+        assertTrue(original.dispatch(LaunchBloodXrWorldCommand("aura-beats")).success)
+        assertTrue(original.dispatch(SaveWorkspaceSnapshotCommand("My studio")).success)
+        assertFalse(File(temp.root, "workspace_snapshots.json.tmp").exists())
+        val fresh = dispatcher(file)
+        fresh.refreshSnapshotNames()
+        val initial = fresh.state.value
+        assertEquals(listOf("My studio"), initial.snapshotNames)
+        assertTrue(initial.windows.isEmpty())
+        assertTrue(fresh.dispatch(LoadWorkspaceSnapshotCommand("my STUDIO")).success)
+        assertEquals("aura-beats", fresh.state.value.windows.single().worldId)
+        assertEquals("My studio", fresh.state.value.lastLoadedSnapshot)
+    }
+
+    @Test
+    fun failedReplacementPreservesPreviousFileAndPublishedState() = runTest {
+        val file = File(temp.root, "workspace_snapshots.json")
+        val dispatcher = dispatcher(file)
+        assertTrue(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("Original")).success)
+        val saved = file.readText()
+        assertTrue(dispatcher.dispatch(LaunchBloodXrWorldCommand("aura-synth")).success)
+        val before = dispatcher.state.value
+        // A directory in place of the staging file reliably fails even as root.
+        val blocked = temp.newFolder("workspace_snapshots.json.tmp")
+        val failure = dispatcher.dispatch(SaveWorkspaceSnapshotCommand("Original"))
+        assertFalse(failure.success)
+        assertTrue(failure.summary.contains("save"))
+        assertEquals(before, dispatcher.state.value)
+        assertEquals(saved, file.readText())
+        assertTrue(blocked.delete())
+        assertTrue(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("Original")).success)
+        assertEquals("aura-synth", dispatcher(file).snapshotStore.load("Original")?.state?.windows?.single()?.worldId)
+    }
+
+    @Test
+    fun corruptAndFutureArchivesAreNeverSilentlyReplaced() = runTest {
+        val file = File(temp.root, "workspace_snapshots.json")
+        val dispatcher = dispatcher(file)
+        for (data in listOf("{truncated", """{"schemaVersion":99,"snapshots":[]}""")) {
+            file.writeText(data)
+            dispatcher.refreshSnapshotNames()
+            val before = dispatcher.state.value
+            assertFalse(dispatcher.dispatch(LoadWorkspaceSnapshotCommand("Test")).success)
+            assertFalse(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("Test")).success)
+            assertEquals(before, dispatcher.state.value)
+            assertEquals(data, file.readText())
+        }
+    }
+
+    @Test
+    fun listAndSelectedStateUseOneBackgroundReadPerCommand() = runTest {
+        val caller = Thread.currentThread()
+        val backend = object : SnapshotStorage {
+            var data: String? = null
+            var reads = 0
+            var onCaller = false
+            override fun read(): String? {
+                if (Thread.currentThread() === caller) onCaller = true
+                reads++
+                return data
+            }
+            override fun write(json: String) {
+                if (Thread.currentThread() === caller) onCaller = true
+                data = json
+            }
+        }
+        val dispatcher = AuraCommandDispatcher(snapshotStore = WorkspaceSnapshotStore(backend))
+        assertTrue(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("Home")).success)
+        assertEquals(1, backend.reads)
+        assertTrue(dispatcher.dispatch(LoadWorkspaceSnapshotCommand("Home")).success)
+        assertEquals(2, backend.reads)
+        assertFalse(dispatcher.dispatch(LoadWorkspaceSnapshotCommand("Missing")).success)
+        assertEquals(3, backend.reads)
+        assertFalse(backend.onCaller)
+    }
+
+    @Test
+    fun namesRemainNewestFirstAfterCaseInsensitiveReplacement() {
+        val store = WorkspaceSnapshotStore()
+        store.save("Earlier", AuraWorkspaceState(), 1)
+        store.save("Later", AuraWorkspaceState(), 2)
+        store.save(" EARLIER ", AuraWorkspaceState(), 3)
+        assertEquals(listOf("EARLIER", "Later"), store.list())
+        assertEquals(store.listSummaries().map { it.name }, store.list())
+    }
+}

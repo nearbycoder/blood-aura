@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -303,6 +304,7 @@ private fun OverlayHost(overlay: Overlay?, onDismiss: () -> Unit, content: @Comp
 private fun Sheet(content: @Composable () -> Unit) {
     AuraPanel(
         Modifier
+            .imePadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .widthIn(max = 1000.dp)
             .heightIn(max = 680.dp)

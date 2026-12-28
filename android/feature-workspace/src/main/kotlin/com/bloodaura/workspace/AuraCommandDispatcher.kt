@@ -56,6 +56,10 @@ import com.bloodaura.core.voice.AuraVoiceCloning
 import com.bloodaura.core.xr.AuraModuleSlots
 import com.bloodaura.core.xr.AuraPlatformActions
 import com.bloodaura.core.xr.NoOpAuraPlatformActions
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -110,10 +114,24 @@ class AuraCommandDispatcher(
         ),
     )
 
+    /** Populate the list after a cold start without restoring windows or blocking the first frame. */
+    suspend fun refreshSnapshotNames() {
+        mutex.withLock {
+            val names = try {
+                withContext(Dispatchers.IO) { snapshotStore.list() }
+            } catch (_: IOException) {
+                return // Keep the last good list. A save or load reports the storage problem.
+            }
+            _state.value = _state.value.copy(snapshotNames = names)
+        }
+    }
+
     override suspend fun dispatch(command: AuraCommand): AuraCommandResult = mutex.withLock {
         val before = _state.value
         val raw = try {
             handle(command)
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             AuraCommandResult(false, "Failed to ${command.name}: ${t.message ?: t::class.simpleName}")
         }
@@ -688,13 +706,18 @@ class AuraCommandDispatcher(
 
     // ── 18. save_workspace_snapshot ─────────────────────────────────────────
 
-    private fun handleSaveSnapshot(command: SaveWorkspaceSnapshotCommand): AuraCommandResult {
+    private suspend fun handleSaveSnapshot(command: SaveWorkspaceSnapshotCommand): AuraCommandResult {
         val name = command.snapshotName.trim()
         if (name.isEmpty()) return fail("save_workspace_snapshot requires a name")
         val now = clock()
-        val saved = snapshotStore.save(name, _state.value, now)
-            ?: return fail("Unable to save snapshot '$name'")
-        val draft = _state.value.copy(snapshotNames = snapshotStore.list())
+        val current = _state.value
+        val result = try {
+            withContext(Dispatchers.IO) { snapshotStore.saveAndList(name, current, now) }
+        } catch (_: IOException) {
+            return fail("Couldn’t save “$name”. Check storage and try again. Your previous spaces are unchanged.")
+        }
+        val saved = result?.snapshot ?: return fail("Unable to save snapshot '$name'")
+        val draft = _state.value.copy(snapshotNames = result.names)
         return succeed(
             draft,
             "Saved workspace '${saved.name}' (${saved.state.windows.size} window(s), ${saved.state.mode.label}, " +
@@ -704,13 +727,18 @@ class AuraCommandDispatcher(
 
     // ── 19. load_workspace_snapshot ────────────────────────────────────────
 
-    private fun handleLoadSnapshot(command: LoadWorkspaceSnapshotCommand): AuraCommandResult {
+    private suspend fun handleLoadSnapshot(command: LoadWorkspaceSnapshotCommand): AuraCommandResult {
         val name = command.snapshotName.trim()
         if (name.isEmpty()) return fail("load_workspace_snapshot requires a name")
-        val snapshot = snapshotStore.load(name)
+        val result = try {
+            withContext(Dispatchers.IO) { snapshotStore.loadAndList(name) }
+        } catch (_: IOException) {
+            return fail("Couldn’t read saved spaces. Your current space is unchanged.")
+        }
+        val snapshot = result.snapshot
             ?: return fail(
                 "Snapshot '$name' not found. Available: " +
-                    snapshotStore.list().ifEmpty { listOf("none") }.joinToString(", "),
+                    result.names.ifEmpty { listOf("none") }.joinToString(", "),
             )
         val now = clock()
         val saved = snapshot.state
@@ -761,7 +789,7 @@ class AuraCommandDispatcher(
             activeWorldId = windowManager.state.value.activeWorldId,
             hardware = restoredHardware,
             audio = restoredAudio,
-            snapshotNames = snapshotStore.list(),
+            snapshotNames = result.names,
             lastLoadedSnapshot = snapshot.name,
             revision = _state.value.revision,
         ).normalizeFocus()

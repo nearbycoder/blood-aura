@@ -80,7 +80,7 @@ test('index.html declares a complete, crawlable document head', () => {
   assert.match(html, /<meta charset="utf-8"/i);
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1/);
   assert.match(html, /<title>Blood Aura — The Open-Source Spatial OS for XREAL Aura<\/title>/);
-  assert.match(html, /name="description" content="[^"]*XREAL Aura[^"]*NeuTTS Mini 1[^"]*OpenAI Subscription[^"]*Blood XR/);
+  assert.match(html, /name="description" content="[^"]*XREAL Aura[^"]*Blood XR[^"]*optional ChatGPT and NeuTTS Mini 1/);
   assert.match(html, /name="theme-color" content="#05050a"/);
   assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\/assets\/icon\.svg"/);
   assert.match(html, /property="og:title"/);
@@ -278,13 +278,14 @@ test('XREAL Aura hardware section contains every real Aura specification and the
 test('voice architecture section shows the 6-stage pipeline, 22-voice matrix and 5–8s clone workflow', () => {
   const voiceSection = /<section class="band voice-section red" id="voice"[\s\S]*?<\/section>/.exec(html)[0];
   for (const stage of [
-    'Aura 4-Mic Array', 'VAD + On-Device STT', 'OpenAI Subscription', '24 Spatial Tool Calls',
-    'Local NeuTTS Mini 1', 'Bose Audio + Captions',
+    'Voice orb', 'Android recognition', 'Optional ChatGPT', '24 spatial tools',
+    'Local NeuTTS Mini 1', 'Speech and captions',
   ]) {
     assert.ok(voiceSection.includes(stage), `pipeline stage ${stage}`);
   }
   assert.equal((voiceSection.match(/class="pipe"/g) || []).length, 6);
-  for (const detail of ['OAuth PKCE', 'no API keys', '~80 MB', 'Q8_0 GGUF', '22 built-in voices', '9 languages', '5–8 seconds', '47 ms TTFA', 'word-synced spatial captions']) {
+  for (const detail of ['OAuth PKCE', 'offline Android voice', 'may need a network connection', '22 built-in voices',
+    '9 languages', '5–8 seconds', '47 ms TTFA target', 'no recording', 'optional NeuTTS build']) {
     assert.ok(voiceSection.toLowerCase().includes(detail.toLowerCase()), `voice detail present: ${detail}`);
   }
   assert.ok(voiceSection.includes('id="voice-langs"') && voiceSection.includes('id="voice-grid"'));
@@ -316,19 +317,37 @@ test('Blood XR section shows bloodxr.com, engine stats, all twelve WASM worlds a
   assert.ok(xr.includes('WebXR') || html.includes('WebXR'));
 });
 
+test('quick start uses the checked-in worlds and the same Android build and voice settings as the app', () => {
+  const steps = new Map([...html.matchAll(/<pre class="code-block" id="(cmd-[^"]+)"[^>]*><code>([\s\S]*?)<\/code>/g)]
+    .map(([, id, body]) => [id, body.replaceAll('&amp;', '&').trim()]));
+  assert.deepEqual(steps.get('cmd-clone')?.split('\n'), [
+    'git clone https://github.com/nearbycoder/blood-aura.git', 'cd blood-aura', 'npm run serve:site',
+  ]);
+  assert.ok(packageJson.scripts['serve:site']);
+  assert.ok(existsSync(join(SITE, 'xr/blood-aura.wasm')));
+  assert.equal(steps.get('cmd-android'),
+    'gradle -p android :app:assembleDebug &&\nadb install -r android/app/build/outputs/apk/debug/app-debug.apk');
+  const voice = readFileSync(join(ROOT, 'android/feature-voice/src/main/kotlin/com/bloodaura/voice/VoiceSettingsUi.kt'), 'utf8');
+  const settings = readFileSync(join(ROOT, 'android/feature-workspace/src/main/kotlin/com/bloodaura/workspace/ui/SettingsSheet.kt'), 'utf8');
+  for (const [id, label] of [['cmd-shortcut', 'Workspace shortcuts'], ['cmd-sample', 'Play sample'], ['cmd-openai', 'Sign in with ChatGPT']]) {
+    const step = steps.get(id);
+    assert.ok(step?.startsWith('Settings → Voice and account → '), id);
+    assert.ok(settings.includes('"Voice and account"') && voice.includes('"' + label + '"') && step.includes(label), label);
+  }
+  assert.match(steps.get('cmd-shortcut'), /Open Solar → Run/);
+  assert.doesNotMatch(html + readSite('js/showcase-extras.js'), /\.\/gradlew|neutts-mini-1-gguf|com\.bloodaura\/files|Settings → Voice →/);
+});
+
 test('open source section lists full quick start, architecture layers, MIT license and repo/issues links', () => {
   const oss = /<section class="band oss-section" id="open-source"[\s\S]*?<\/section>\s*<\/main>/.exec(html)[0];
   assert.equal((oss.match(/class="qs-step"/g) || []).length, 5, '5 quick-start steps');
   for (const fragment of [
-    'git clone https://github.com/nearbycoder/blood-aura.git', 'npm run build:xr', 'npm run build:site', 'npm run serve:site',
-    './gradlew :app:assembleDebug', 'adb install',
-    'huggingface-cli download', 'neutts-mini-1-Q8_0.gguf', '~80 MB Q8_0 GGUF',
-    'Sign in with OpenAI', 'OAuth PKCE', 'Android Keystore',
-    'Clone Voice', '5–8 s',
+    'Node.js 22', 'JDK 21', 'Gradle 8.11.1', 'Android SDK 36', 'NDK 28.0.13004108', 'CMake 3.22.1',
+    'offline Android voice', 'neutts.aar', 'docs/VOICE_AND_OPENAI.md', 'Use an API key instead',
   ]) {
     assert.ok(oss.includes(fragment), `quick start fragment: ${fragment}`);
   }
-  for (const id of ['cmd-clone', 'cmd-android', 'cmd-neutts', 'cmd-openai', 'cmd-clone-voice']) {
+  for (const id of ['cmd-clone', 'cmd-android', 'cmd-shortcut', 'cmd-sample', 'cmd-openai']) {
     assert.ok(oss.includes(`id="${id}"`), `code block ${id}`);
     assert.ok(oss.includes(`data-copy-target="#${id}"`), `copy button for ${id}`);
   }

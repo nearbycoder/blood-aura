@@ -228,42 +228,42 @@ export const FAQ_ITEMS = [
   {
     question: 'Does Blood Aura run on XREAL Aura — and other Android XR headsets?',
     answer:
-      'Blood Aura is engineered around XREAL Aura: Android XR with Jetpack XR, the X1S spatial co-processor, dual Sony Micro-OLED panels, 5-level electrochromic dimming, 26-joint hand tracking and the Snapdragon Reality Elite Compute Puck. The core is standard Android XR + OpenXR, so other headsets can build and run it with reduced hardware features (dimming, DP-In, hand-tracking fidelity) degrading gracefully.',
+      'Blood Aura targets XREAL Aura and uses Android XR and OpenXR when available. You can try the workspace and the 12 bundled worlds on a phone or emulator with touch. Hand tracking requires a compatible XR session and permission. Use the hardware guide to plan a headset test.',
   },
   {
     question: 'How does OpenAI Subscription PKCE login differ from an API key?',
     answer:
-      'Sign in with your ChatGPT subscription through RFC 7636 OAuth 2.0 PKCE in an Android Custom Tab. Tokens arrive on the 127.0.0.1:1455 loopback (or bloodaura://auth/callback), the access/refresh tokens are sealed in Android Keystore EncryptedSharedPreferences, and tool calls stream to the subscription Responses endpoint under your plan quota. No API key or per-token billing is needed. A bring-your-own API key fallback (sk-…) is one tap away if your plan lacks Codex/Responses access.',
+      'Choose Sign in with ChatGPT in Settings → Voice and account. The browser uses OAuth with PKCE. The app also accepts an API key. Access depends on the account and provider. You can type Open Solar, Focus mode or Recenter in Workspace shortcuts without signing in.',
   },
   {
     question: 'What is NeuTTS Mini 1\u2019s license — and does voice run offline?',
     answer:
-      'NeuTTS Mini 1 (neuphonic/neutts-mini-1) is published under the NeuTTS Open License 1.1 and is gated on Hugging Face. You accept the license, paste a Hugging Face read token once to download the ~80 MB Q8_0 GGUF weights, and the token is never persisted or sent anywhere else. After download, synthesis, the 22 stock voices across 9 languages and 5–8 s voice cloning run 100% on-device at ~47 ms time-to-first-audio. Only the OpenAI tool-calling turn touches the network.',
+      'The standard APK speaks with an installed offline Android voice and can show captions. Speech recognition may use a network connection. The optional NeuTTS Mini 1 integration needs the native library, model files and access under the model license. See the voice setup guide before building it.',
   },
   {
     question: 'How do I sideload the Blood Aura APK on my XREAL Aura?',
     answer:
-      'Enable Developer options and USB debugging on the Compute Puck, connect it over USB-C, then run adb install -r app-debug.apk. To build from source: git clone https://github.com/nearbycoder/blood-aura.git, cd android, ./gradlew :app:assembleDebug, then adb install the APK from app/build/outputs. Grant RECORD_AUDIO when prompted and ensure an Android SpeechRecognizer service is available for voice input.',
+      'Enable USB debugging and connect the device. From the repository root, run gradle -p android :app:assembleDebug with Gradle 8.11.1, then adb install -r android/app/build/outputs/apk/debug/app-debug.apk. Open Blood Aura and try Apps → Worlds → Aura Solar. Microphone permission is optional.',
   },
   {
     question: 'What are Blood XR custom worlds — and can I build my own?',
     answer:
-      'Blood XR (bloodxr.com, Blood 0.0.25) powers native 3D worlds such as Blood Hunt, Veinshot, Mechanic VR, Bloodmart, Hold My Beer, Interior Designer VR and Velour Hair Studio. It compiles from one codebase to a <100 KB gzipped WebAssembly stage and an ARM64 OpenXR JNI library. Worlds are scripted scenes you can add to the catalog, launch with open_app, and arrange like any other floating panel through the 24-command spatial protocol.',
+      'The 12 bundled worlds share Blood 0.0.25 sources across the WebAssembly arcade and Android native renderer. Start with Aura Solar, then follow the Blood XR plugin guide to build a world and add it to the catalog. The command for a bundled world is launch_blood_xr_world.',
   },
   {
     question: 'Which XREAL Aura hardware features does Blood Aura actually exploit?',
     answer:
-      'Blood Aura targets the 70° additive-optics field of view, 1920×1200-per-eye Micro-OLED at 72/90/120 Hz, 1050 nits brightness, 5-level auto electrochromic dimming, X1S ~3 ms reprojection, Snapdragon Reality Elite 48 TOPS NPU with 12/16 GB RAM, the 4,455 mAh (34.84 Wh) Puck and USB-C DP Alt Mode video in. Inputs cover 26-joint bare hands, the Puck capacitive touchpad, 4-mic beamforming voice, Bose spatial speakers and Bluetooth gamepads.',
+      'The app can use an OpenXR runtime for stereo rendering and Android XR for tracking. Touch also works. Lens dimming, video input and display refresh depend on device support. The web labs simulate these controls. Use a physical headset to check optics, motion tracking, frame rates and heat.',
   },
   {
     question: 'Is Blood Aura really zero-telemetry — and how are the camera and mic treated?',
     answer:
-      'The MIT source ships no analytics, crash upload, ad IDs or third-party tracking SDKs. Camera frames stay on-device for SLAM and hand tracking, and the hardware privacy LED is respected. The 4-mic array opens only while you hold a voice turn, use push-to-talk or record a 5–8 s clone; there is no always-listening upload. OpenAI requests are sent only when you start a turn, and OAuth tokens stay inside Android Keystore.',
+      'The standard build requests microphone access when you use the voice orb. The Android recognizer handles your speech and may send audio to its provider. Connected conversations send requests to OpenAI. Typed workspace shortcuts run locally. For telemetry and storage details, review the open-source code and Android permissions.',
   },
   {
     question: 'How do I contribute, report a bug, or fork Blood Aura?',
     answer:
-      'The repo is github.com/nearbycoder/blood-aura under MIT — fork it, audit it and ship your own build. Run npm test for protocol, XR engine and site suites, plus cd android && ./gradlew test for Android modules. Open issues or PRs for bugs and features; high-impact areas include Blood XR world manifests, new voice tools, additive-optics accessibility, translations and battery tuning.',
+      'The MIT repository is at github.com/nearbycoder/blood-aura. Run npm run test:ci for the Node suites and gradle -p android testDebugUnitTest testReleaseUnitTest for Android. Contributions to world rendering, voice controls, accessibility and battery use are welcome.',
   },
 ];
 

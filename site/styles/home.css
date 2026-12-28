@@ -331,7 +331,7 @@ html:has(.home) { scroll-padding-top: 76px; background: #0d080a; }
 .qs-step h3 { margin: 0; font-size: 21px; font-weight: 680; line-height: 1.25; }
 .qs-step > p { margin: 6px 0 16px; color: var(--soft); font-size: 16px; }
 .home .code-wrap { position: relative; border: 0; border-radius: 10px; background: #000; overflow: hidden; }
-.home .code-block { margin: 0; padding: 18px 84px 18px 18px; border: 0; background: none; overflow-x: auto; font-size: 14px; line-height: 1.65; }
+.home .code-block { margin: 0; padding: 18px 84px 18px 18px; border: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
 .home .copy-btn { min-height: 36px; border-radius: 8px; font: 600 14px/1 var(--font-ui); letter-spacing: 0; text-transform: none; }
 .oss aside { align-self: start; position: sticky; top: 100px; }
 .oss aside > h3 { margin: 0 0 18px; font-size: 21px; font-weight: 680; }

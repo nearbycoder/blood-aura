@@ -1,12 +1,21 @@
 package com.bloodaura.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.view.WindowCompat
@@ -19,6 +28,7 @@ import com.bloodaura.app.xr.BloodAuraXrShell
 import com.bloodaura.app.xr.XrSessionController
 import com.bloodaura.app.xr.missingAuraPermissions
 import com.bloodaura.core.protocol.SetVoicePersonaCommand
+import com.bloodaura.core.voice.AuraVoiceCloning
 import com.bloodaura.voice.VoiceSettingsPanel
 import com.bloodaura.voice.VoiceToVoiceOrchestrator
 import com.bloodaura.workspace.ui.AuraSpatialRoot
@@ -47,6 +57,27 @@ class MainActivity : ComponentActivity() {
     private lateinit var xrController: XrSessionController
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) xrController.start(runtime::onHandFrame)
+    }
+
+    private var pendingRecording: (() -> Unit)? = null
+    private var microphoneBlocked by mutableStateOf(false)
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val record = pendingRecording ?: return@registerForActivityResult
+        pendingRecording = null
+        if (!granted) {
+            microphoneBlocked = true
+        } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            record()
+        }
+    }
+
+    private fun withMicrophone(record: () -> Unit) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            record()
+        } else if (pendingRecording == null) {
+            pendingRecording = record
+            microphone.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,9 +110,26 @@ class MainActivity : ComponentActivity() {
                         palmMenu = runtime.palmMenu,
                         controllerName = rememberGameControllerName(),
                         voicePanel = voicePanel,
+                        withMicrophone = ::withMicrophone,
                         onExit = { finish() },
                     )
                 }
+            }
+            if (microphoneBlocked) {
+                AlertDialog(
+                    onDismissRequest = { microphoneBlocked = false },
+                    title = { Text("Microphone is off") },
+                    text = { Text("To speak to Aura or record a voice sample, allow microphone access in app settings. You can keep using the workspace without it.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            microphoneBlocked = false
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        }) { Text("Open settings") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { microphoneBlocked = false }) { Text("Keep it off") }
+                    },
+                )
             }
         }
     }
@@ -92,7 +140,7 @@ class MainActivity : ComponentActivity() {
         val select: (String, String) -> Unit = { voiceId, language ->
             scope.launch { runtime.commandBus.dispatch(SetVoicePersonaCommand(voiceId = voiceId, language = language)) }
         }
-        return { howItTalks -> VoiceSettingsPanel(orchestrator, select, howItTalks) }
+        return { howItTalks -> VoiceSettingsPanel(orchestrator, select, howItTalks, withMicrophone = ::withMicrophone) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -110,6 +158,12 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         xrController.stop()
         super.onPause()
+    }
+
+    override fun onStop() {
+        runtime.voiceBridge.stopListening()
+        (runtime.voiceBridge as? AuraVoiceCloning)?.cancelVoiceClone()
+        super.onStop()
     }
 
     override fun onDestroy() {

@@ -186,6 +186,7 @@ class VoiceToVoiceOrchestrator(
         }
         if (st == VoiceState.LISTENING && (capture?.isCapturing == true || systemListening)) return
         wantListening = true
+        _lastError.value = null
         listeningGeneration++
         resetUtterance()
         transcribing = false
@@ -193,6 +194,7 @@ class VoiceToVoiceOrchestrator(
             it.copy(
                 state = VoiceState.LISTENING,
                 partialTranscript = "",
+                assistantCaption = "",
                 activeWordIndex = -1,
                 waveformRms = 0f,
             )
@@ -205,7 +207,7 @@ class VoiceToVoiceOrchestrator(
         listeningGeneration++
         resetUtterance()
         transcribing = false
-        stopListeningSources(keepLocalCapture = false)
+        stopListeningSources(releaseRecognizer = true)
         val st = _telemetry.value.state
         if (st == VoiceState.LISTENING || st == VoiceState.ERROR) {
             updateTelemetry {
@@ -337,9 +339,10 @@ class VoiceToVoiceOrchestrator(
     fun startVoiceClone(voiceName: String, language: String, transcript: String) {
         if (_telemetry.value.state == VoiceState.CLONING) return
         val cap = capture
-        if (cap == null) {
-            _lastError.value = "Microphone capture unavailable"
-            updateTelemetry { it.copy(state = VoiceState.ERROR, assistantCaption = "Microphone capture unavailable.") }
+        if (cap == null || !cap.hasPermission()) {
+            val message = if (cap == null) "Microphone capture unavailable" else "Microphone permission is required"
+            _lastError.value = message
+            updateTelemetry { it.copy(state = VoiceState.ERROR, assistantCaption = message) }
             return
         }
         val name = voiceName.trim().ifEmpty { "My Voice" }
@@ -428,7 +431,7 @@ class VoiceToVoiceOrchestrator(
     }
 
     override fun cancelVoiceClone() {
-        if (_telemetry.value.state == VoiceState.CLONING) {
+        if (_isCloning.value) {
             cloneJob?.cancel()
             cloneJob = null
             _isCloning.value = false
@@ -494,7 +497,18 @@ class VoiceToVoiceOrchestrator(
 
     // ------------------------------ listening ------------------------------
 
+    private fun failListening(message: String) {
+        stopListening()
+        _lastError.value = message
+        updateTelemetry { it.copy(state = VoiceState.ERROR, assistantCaption = message) }
+    }
+
     private fun startListeningSources() {
+        if (!wantListening) return
+        if (capture?.hasPermission() == false) {
+            failListening("Microphone permission is required")
+            return
+        }
         val useLocal = localSttBridge?.isAvailable == true
         if (useLocal) {
             systemListening = false
@@ -508,9 +522,9 @@ class VoiceToVoiceOrchestrator(
         }
     }
 
-    private fun stopListeningSources(keepLocalCapture: Boolean = false) {
+    private fun stopListeningSources(keepLocalCapture: Boolean = false, releaseRecognizer: Boolean = false) {
         systemListening = false
-        systemStt?.cancel()
+        if (releaseRecognizer) systemStt?.close() else systemStt?.cancel()
         capture?.stopBargeInMonitor()
         val useLocal = localSttBridge?.isAvailable == true
         if (!(keepLocalCapture && useLocal)) {
@@ -526,15 +540,7 @@ class VoiceToVoiceOrchestrator(
             onFrame = ::onLocalFrame,
             onError = { error -> _lastError.value = error.message },
         )
-        if (!started) {
-            _lastError.value = "Microphone permission required for voice capture"
-            updateTelemetry {
-                it.copy(
-                    state = VoiceState.ERROR,
-                    assistantCaption = "Microphone permission required for voice capture.",
-                )
-            }
-        }
+        if (!started) failListening("Could not start the microphone. Tap the orb to retry.")
     }
 
     private fun onLocalFrame(frame: VoiceFrame) {
@@ -564,7 +570,7 @@ class VoiceToVoiceOrchestrator(
             }
 
             VoiceState.SPEAKING -> {
-                if (frame.bargeIn && config.bargeInEnabled) {
+                if (wantListening && frame.bargeIn && config.bargeInEnabled) {
                     val useLocal = localSttBridge?.isAvailable == true
                     bargeIn()
                     if (useLocal) {
@@ -618,13 +624,7 @@ class VoiceToVoiceOrchestrator(
     private fun startSystemRecognition() {
         val stt = systemStt ?: return
         if (!stt.isAvailable()) {
-            _lastError.value = "Android SpeechRecognizer is not available on this device"
-            updateTelemetry {
-                it.copy(
-                    state = VoiceState.ERROR,
-                    assistantCaption = "Speech recognition unavailable. Tap the orb to retry or connect a local STT bridge.",
-                )
-            }
+            failListening("Speech recognition unavailable. Tap the orb to retry or connect a local STT bridge.")
             return
         }
         val gen = listeningGeneration
@@ -662,16 +662,17 @@ class VoiceToVoiceOrchestrator(
                 override fun onError(message: String, recoverable: Boolean) {
                     if (gen != listeningGeneration) return
                     systemListening = false
-                    val state = _telemetry.value.state
-                    if (state == VoiceState.LISTENING && wantListening) {
-                        scope.launch {
-                            delay(if (recoverable) 300L else 900L)
-                            if (gen == listeningGeneration && wantListening && _telemetry.value.state == VoiceState.LISTENING && !systemListening) {
-                                startSystemRecognition()
-                            }
+                    if (_telemetry.value.state != VoiceState.LISTENING || !wantListening) return
+                    if (!recoverable) {
+                        failListening(message)
+                        return
+                    }
+                    // Only silence/no-match should restart the continuous conversation.
+                    scope.launch {
+                        delay(300L)
+                        if (gen == listeningGeneration && wantListening && _telemetry.value.state == VoiceState.LISTENING && !systemListening) {
+                            startListeningSources()
                         }
-                    } else if (!recoverable) {
-                        _lastError.value = message
                     }
                 }
             },
@@ -714,12 +715,12 @@ class VoiceToVoiceOrchestrator(
             it.copy(state = VoiceState.SPEAKING, activeWordIndex = -1, waveformRms = 0f)
         }
         val useLocal = localSttBridge?.isAvailable == true
-        if (!useLocal && config.bargeInEnabled) {
+        if (wantListening && !useLocal && config.bargeInEnabled) {
             systemListening = false
             systemStt?.cancel()
             capture?.startBargeInMonitor(
                 isAssistantSpeaking = { _telemetry.value.state == VoiceState.SPEAKING },
-                onBargeIn = { bargeIn() },
+                onBargeIn = { if (wantListening) bargeIn() },
             )
         }
     }
@@ -965,8 +966,7 @@ class VoiceToVoiceOrchestrator(
         cloneJob = null
         spatialClient.cancelCurrentRequest()
         runCatching { tts.stopAndFlush() }
-        stopListeningSources(keepLocalCapture = false)
-        runCatching { systemStt?.close() }
+        stopListeningSources(releaseRecognizer = true)
         runCatching { capture?.close() }
         runCatching { localSttBridge?.release() }
         runCatching { tts.close() }

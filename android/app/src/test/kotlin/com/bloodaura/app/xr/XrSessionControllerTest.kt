@@ -1,6 +1,5 @@
 package com.bloodaura.app.xr
 
-import android.Manifest
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.xr.arcore.HandJointType as XrJoint
@@ -23,7 +22,7 @@ class XrSessionControllerTest {
     @Test
     fun phoneSkipsSessionCreationAndXrPermissions() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), activity.missingAuraPermissions())
+        assertEquals(emptyList<String>(), activity.missingAuraPermissions())
         shadowOf(activity.application).grantPermissions("android.permission.HAND_TRACKING")
         var attempts = 0
         val controller = XrSessionController(activity, CoroutineScope(Dispatchers.Unconfined)) {
@@ -40,7 +39,6 @@ class XrSessionControllerTest {
     fun permissionEnablesOneStreamAndStoppingCancelsCreation() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         shadowOf(activity.packageManager).setSystemFeature("android.software.xr.api.spatial", true)
-        shadowOf(activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
         assertEquals(listOf("android.permission.HAND_TRACKING"), activity.missingAuraPermissions())
         var started = 0
         var stopped = 0

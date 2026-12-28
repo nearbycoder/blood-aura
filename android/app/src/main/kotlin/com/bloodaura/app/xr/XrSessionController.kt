@@ -1,6 +1,5 @@
 package com.bloodaura.app.xr
 
-import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -42,7 +41,6 @@ private fun ComponentActivity.granted(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 internal fun ComponentActivity.missingAuraPermissions(): List<String> = buildList {
-    if (!granted(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
     if (supportsXr() && !granted(HAND_TRACKING)) add(HAND_TRACKING)
 }
 

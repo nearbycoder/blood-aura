@@ -41,15 +41,12 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
     @Volatile
     private var callbacks: Callbacks? = null
 
-    @Volatile
-    private var activeLanguage: String = "en"
-
     fun isAvailable(): Boolean = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
 
     fun start(language: String, callbacks: Callbacks) {
         this.callbacks = callbacks
-        this.activeLanguage = language
         mainHandler.post {
+            if (this.callbacks !== callbacks) return@post // Cancelled before the main looper ran.
             if (recognizer == null) {
                 recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
             }
@@ -58,7 +55,6 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
                 callbacks.onError("Speech recognition is not available on this device", false)
                 return@post
             }
-            rec.setRecognitionListener(listener)
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag(language))
@@ -71,7 +67,7 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             }
             runCatching {
-                rec.cancel()
+                rec.setRecognitionListener(listener(callbacks))
                 rec.startListening(intent)
             }.onFailure { error ->
                 callbacks.onError(error.message ?: "Could not start speech recognition", false)
@@ -90,37 +86,42 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
 
     override fun close() {
         callbacks = null
-        mainHandler.post {
+        val destroy = Runnable {
             runCatching { recognizer?.cancel() }
             runCatching { recognizer?.destroy() }
             recognizer = null
         }
+        if (Looper.myLooper() === mainHandler.looper) destroy.run() else mainHandler.post(destroy)
     }
 
-    private val listener = object : RecognitionListener {
+    private fun listener(owner: Callbacks) = object : RecognitionListener {
+        private val active: Callbacks? get() = callbacks?.takeIf { it === owner }
+
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) {
-            callbacks?.onRms(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+            active?.onRms(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
         }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
-            val cb = callbacks ?: return
+            val cb = active ?: return
+            callbacks = null
             val recoverable = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             cb.onError(errorMessage(error), recoverable)
         }
 
         override fun onResults(results: Bundle?) {
-            val cb = callbacks ?: return
+            val cb = active ?: return
+            callbacks = null
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (text.isNotBlank()) cb.onFinal(text.trim()) else cb.onError("No speech recognised", true)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            val cb = callbacks ?: return
+            val cb = active ?: return
             val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (text.isNotBlank()) cb.onPartial(text.trim())
         }

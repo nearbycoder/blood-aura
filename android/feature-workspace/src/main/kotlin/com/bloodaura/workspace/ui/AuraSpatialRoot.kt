@@ -114,6 +114,7 @@ fun AuraSpatialRoot(
     palmMenu: Flow<Boolean> = emptyFlow(),
     controllerName: String? = null,
     voicePanel: VoicePanel? = null,
+    withMicrophone: (() -> Unit) -> Unit = { it() },
     onExit: () -> Unit = {},
 ) {
     val state by bus.state.collectAsState()
@@ -158,9 +159,9 @@ fun AuraSpatialRoot(
     val onVoiceTap: () -> Unit = {
         when (telemetry.state) {
             VoiceState.LISTENING -> voiceBridge?.stopListening()
-            VoiceState.SPEAKING, VoiceState.THINKING -> voiceBridge?.bargeIn()
+            VoiceState.SPEAKING, VoiceState.THINKING -> withMicrophone { voiceBridge?.bargeIn() }
             VoiceState.CLONING -> (voiceBridge as? AuraVoiceCloning)?.cancelVoiceClone()
-            VoiceState.IDLE, VoiceState.ERROR -> voiceBridge?.startListening()
+            VoiceState.IDLE, VoiceState.ERROR -> withMicrophone { voiceBridge?.startListening() }
         }
     }
 

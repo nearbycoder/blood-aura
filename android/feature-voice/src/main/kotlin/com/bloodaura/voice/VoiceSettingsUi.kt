@@ -88,6 +88,7 @@ fun VoiceSettingsPanel(
     orchestrator: VoiceToVoiceOrchestrator,
     onSelectVoice: (voiceId: String, language: String) -> Unit,
     howItTalks: @Composable () -> Unit = {},
+    withMicrophone: (() -> Unit) -> Unit = { it() },
 ) {
     val telemetry by orchestrator.telemetry.collectAsStateWithLifecycle()
     val auth by orchestrator.auth.authState.collectAsStateWithLifecycle()
@@ -97,7 +98,7 @@ fun VoiceSettingsPanel(
     val scope = rememberCoroutineScope()
     var askedToClone by remember { mutableStateOf(false) }
 
-    val actions = remember(orchestrator, onSelectVoice) {
+    val actions = remember(orchestrator, onSelectVoice, withMicrophone) {
         object : VoiceSettingsActions {
             override fun signIn() = orchestrator.launchOpenAiLogin()
             override fun cancelSignIn() = orchestrator.auth.cancelLogin()
@@ -113,7 +114,7 @@ fun VoiceSettingsPanel(
             override fun downloadModel(token: String) {
                 scope.launch { orchestrator.downloadNeuTtsModel(token) }
             }
-            override fun startClone(name: String, language: String) {
+            override fun startClone(name: String, language: String) = withMicrophone {
                 askedToClone = true
                 orchestrator.startVoiceClone(name, language)
             }

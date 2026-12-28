@@ -495,7 +495,7 @@ All eight Android modules ship an R8/ProGuard rule file: the app rule file (`and
 - `android/app/build.gradle.kts` release build type declares `proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")`.
 - All seven library modules declare `consumerProguardFiles("consumer-rules.pro")` in `android { defaultConfig { ... } }`:
   `core-ui`, `core-xr`, `feature-workspace`, `feature-openai`, `feature-voice`, `native-neutts`, `native-bloodxr`.
-- **Current flag note:** in `android/app/build.gradle.kts`, both `debug` and `release` currently set `isMinifyEnabled = false` (release still wires the optimizer defaults + `proguard-rules.pro`). Flipping release `isMinifyEnabled` to `true` activates the audited R8 rule set without further rule changes; the rule files and wiring are already enforced by the gate below.
+- **Release optimization.** R8 minification and resource shrinking run when building the unsigned ARM64 release. The debug build stays unminified and additionally supports x86_64. The release bundle includes the matching crash mapping.
 
 ### 4.3 Static Verification Gate
 
@@ -737,4 +737,4 @@ cd android && gradle testDebugUnitTest assembleDebug --no-daemon
 - [ ] `node tools/verify-site.mjs` reports 62 checks passed; `node tools/lighthouse-budget.mjs --strict` reports 100/100 across 18 checks (6 performance / 8 accessibility / 4 best practices, budgets within 45 KB HTML, 25 KB CSS, 45 KB JS, 800 KB total WASM / 9 binaries, 0 render-blocking external scripts).
 - [ ] `cd android && gradle testDebugUnitTest assembleDebug --no-daemon` passes all 8 modules (216 test files / 9,707 JUnit 4 cases including 11 hardening/fuzz/stress files / 122 cases) and produces `app/build/outputs/apk/debug/app-debug.apk`.
 - [ ] CI workflows (`.github/workflows/android-ci.yml`, `.github/workflows/pages.yml`) are green with `npm run test:ci && node tools/verify-site.mjs`; Pages deployment publishes `site/` to GitHub Pages.
-- [ ] Release note: R8/ProGuard rule files are audited and wired; release minification activates by setting `isMinifyEnabled = true` in `android/app/build.gradle.kts` when release signing/pipeline is ready.
+- [ ] Build both APKs, run both unit test variants and check native libraries and web files with `node tools/verify-release.mjs`. Keep the R8 mapping with the release.

@@ -15,6 +15,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
+        // A dependency can supply libraries for ABIs that lack the renderer and worlds.
+        ndk { abiFilters += "arm64-v8a" }
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -23,9 +25,11 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            ndk { abiFilters += "x86_64" }
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -100,5 +104,4 @@ dependencies {
     testImplementation(libs.test.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

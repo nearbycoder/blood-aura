@@ -3,6 +3,7 @@ dist/
 build/
 .gradle/
 android/.gradle/
+android/.kotlin/
 android/build/
 android/*/build/
 android/local.properties

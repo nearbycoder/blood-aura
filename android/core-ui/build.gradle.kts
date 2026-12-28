@@ -43,7 +43,7 @@ dependencies {
     api(libs.androidx.compose.foundation)
     api(libs.androidx.compose.material3)
 
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    testImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.test.junit)
     testImplementation(libs.test.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))

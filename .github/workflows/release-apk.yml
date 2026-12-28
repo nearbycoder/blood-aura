@@ -81,9 +81,12 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build Android XR Debug & Release APKs
+      - name: Test and build Android XR debug and release APKs
         working-directory: android
-        run: gradle :app:assembleDebug :app:assembleRelease --no-daemon
+        run: gradle testDebugUnitTest testReleaseUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Verify APK architectures, native libraries and web worlds
+        run: node tools/verify-release.mjs
 
       - name: Package Release Artifact Bundle
         shell: bash
@@ -95,22 +98,10 @@ jobs:
           rm -rf "$BUNDLE"
           mkdir -p "$BUNDLE/site/xr" "$BUNDLE/site/assets" "$BUNDLE/shared/protocol"
 
-          # Android XR APKs (Debug + unsigned Release)
-          shopt -s nullglob
-          apks=(android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk)
-          if [ "${#apks[@]}" -eq 0 ]; then
-            echo "No APKs found in android/app/build/outputs/apk" >&2
-            exit 1
-          fi
-          cp "${apks[@]}" "$BUNDLE/"
-
-          # All 9 compiled Blood 0.0.25 WASMs
-          wasms=(site/xr/*.wasm)
-          if [ "${#wasms[@]}" -ne 9 ]; then
-            echo "Expected 9 XR WASM modules in site/xr, found ${#wasms[@]}" >&2
-            exit 1
-          fi
-          cp "${wasms[@]}" "$BUNDLE/site/xr/"
+          # Package the exact sets checked by verify-release.mjs, plus the R8 crash mapping.
+          cp android/app/build/outputs/apk/{debug,release}/*.apk "$BUNDLE/"
+          cp android/app/build/outputs/mapping/release/mapping.txt "$BUNDLE/"
+          cp site/xr/*.wasm "$BUNDLE/site/xr/"
 
           # Protocol schema and site stats metadata
           cp shared/protocol/aura_commands.json "$BUNDLE/shared/protocol/aura_commands.json"
@@ -122,6 +113,7 @@ jobs:
             find . -type f ! -name 'SHA256SUMS.txt' -print0 \
               | sort -z \
               | xargs -0 sha256sum > SHA256SUMS.txt
+            sha256sum --check SHA256SUMS.txt
           )
 
           echo "Release tag: ${RELEASE_TAG}"

@@ -96,8 +96,9 @@ There are **no npm runtime dependencies**; the site is plain ES modules. `tools/
 ```sh
 cd android
 
-# Full unit tests + debug APK (matches CI)
-gradle testDebugUnitTest assembleDebug --no-daemon
+# Full test and packaging checks used by CI
+gradle testDebugUnitTest testReleaseUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+node ../tools/verify-release.mjs   # requires unzip
 
 # Faster targeted runs while iterating
 gradle :core-ui:testDebugUnitTest
@@ -343,7 +344,7 @@ There are **8** rule files: `android/app/proguard-rules.pro` plus one `consumer-
 
 | Rule area | Requirement |
 | :--- | :--- |
-| File set & syntax | All 7 `.pro` files exist, are non-empty, have balanced braces, and use only valid ProGuard/R8 directives |
+| File set & syntax | All 8 `.pro` files exist, are non-empty, have balanced braces, and use only valid ProGuard/R8 directives |
 | App manifest | Keep `MainActivity`, `BloodAuraApplication`, and `com.bloodaura.app.**` components extending Activity/Service/BroadcastReceiver/ContentProvider/etc. |
 | Serialization | Keep `kotlinx.serialization` annotations, `@Serializable` models, `$$serializer` classes, `Companion`/`KSerializer serializer(...)`, enum `values()`/`valueOf`/`getEntries`, and `@SerialName` annotations/fields |
 | JNI/native | Preserve JNI classes (`NeuTtsJni`, `BloodXrEngineBridge`) and `native <methods>` across `com.bloodaura.**` |
@@ -351,7 +352,7 @@ There are **8** rule files: `android/app/proguard-rules.pro` plus one `consumer-
 | Release hygiene | Keep `SourceFile`/`LineNumberTable` attributes; `-assumenosideeffects` strips `Log.v`/`Log.d` (do **not** add `-dontoptimize`) |
 | Secrets | Never place tokens, keys, or credentials in `.pro` files or Gradle configs |
 
-Run `node --test tests/proguard-rules.test.mjs` and `cd android && gradle testDebugUnitTest assembleDebug --no-daemon` for Android changes; release minification activates by setting `isMinifyEnabled = true` in `android/app/build.gradle.kts` once signing is ready, without further rule changes.
+Release builds use R8 to optimize code and shrink resources. The release APK contains arm64-v8a. Debug also includes x86_64 for the emulator. Keep the matching `mapping.txt` from the release bundle for retracing crashes. Run `node --test tests/proguard-rules.test.mjs` and the full test and packaging checks above before shipping. The release APK remains unsigned.
 
 ### Blood XR style
 

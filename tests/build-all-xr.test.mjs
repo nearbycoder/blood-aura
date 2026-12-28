@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { WORLDS } from '../tools/android-worlds.mjs';
 import {
   discoverWorldBuilders,
   formatBuildSummaryTable,
@@ -91,6 +92,11 @@ function writeFakeBuilder(rootDir, name, wasmFile, { fail = false } = {}) {
 }
 
 // ── Discovery ───────────────────────────────────────────────────────────────
+
+test('the default build runs exactly one builder per bundled world and never the video assembler', () => {
+  const builders = discoverWorldBuilders(root).map(({ name }) => name);
+  assert.deepEqual(builders, WORLDS.map(({ id }) => id === 'blood-aura' ? 'xr' : id.slice('aura-'.length)).sort());
+});
 
 test('discoverWorldBuilders finds the core xr/pulse/cinema builders in the repo', () => {
   const builders = discoverWorldBuilders(root);

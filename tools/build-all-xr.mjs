@@ -32,7 +32,7 @@ function toHexBytes(bytes) {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join(' ');
 }
 
-/** Finds every `tools/build-<world>.mjs` builder under rootDir, excluding build-all-xr.mjs. */
+/** Finds world builders without running the aggregator or the unrelated media build. */
 export function discoverWorldBuilders(rootDir) {
   const base = resolve(rootDir ?? ROOT);
   const toolsDir = join(base, 'tools');
@@ -49,7 +49,7 @@ export function discoverWorldBuilders(rootDir) {
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     const file = entry.name;
-    if (file === 'build-all-xr.mjs' || file.endsWith('.test.mjs')) continue;
+    if (file === 'build-all-xr.mjs' || file === 'build-demo-reel.mjs' || file.endsWith('.test.mjs')) continue;
     const match = /^build-(.+)\.mjs$/.exec(file);
     if (!match) continue;
     const name = match[1];

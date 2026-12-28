@@ -23,6 +23,31 @@ jobs:
           node tools/security-audit-cli.mjs --strict
           node tools/bench-all-xr.mjs
 
+  build-worlds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install the pinned Blood toolchain and headless graphics libraries
+        run: |
+          version=$(sed -n 's/.*toolchain: "\([^"]*\)".*/\1/p' workspace.blood)
+          test -n "$version"
+          curl --retry 3 -fsSL https://raw.githubusercontent.com/anomalyco/blood/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.sh -o "$RUNNER_TEMP/blood-install.sh"
+          echo "274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3  $RUNNER_TEMP/blood-install.sh" | sha256sum --check
+          sh "$RUNNER_TEMP/blood-install.sh" --version "$version"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lld libegl-dev libgles-dev libgl1-mesa-dri
+
+      - name: Build and exercise the web and native worlds
+        run: |
+          blood --version
+          npm run build:xr
+          node --test --test-concurrency=2 tests/xr-engine.test.mjs tests/aura-*.test.mjs tests/*-wasm.test.mjs tests/android-worlds.test.mjs
+
   android-xr-build:
     runs-on: ubuntu-latest
     steps:
@@ -44,9 +69,16 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Run Kotlin Unit Tests & Assemble Debug APK
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test and assemble debug and release variants
         working-directory: android
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: gradle testDebugUnitTest testReleaseUnitTest :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Verify APK architectures, native libraries and web worlds
+        run: node tools/verify-release.mjs
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4

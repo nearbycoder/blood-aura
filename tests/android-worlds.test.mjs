@@ -3,11 +3,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { ABIS, ROOT, WORLDS, check, libraryName, libraryPath } from '../tools/android-worlds.mjs';
 import { HEADER, generate } from '../tools/android-shaders.mjs';
+import { verifyWeb } from '../tools/verify-release.mjs';
 import { PICTURES, buildPreview, pictureName, startPitches } from '../tools/android-world-pictures.mjs';
 
 const read = (name) => readFileSync(path.join(ROOT, name), 'utf8');
@@ -88,4 +89,17 @@ test('worlds draw completely', async (t) => {
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test('the release includes the exact web binary for every Android world', () => {
+  verifyWeb();
+});
+
+test('a renamed web world cannot pass release verification just by keeping the file count', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aura-release-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  cpSync(path.join(ROOT, 'site/assets/site-stats.json'), path.join(dir, 'site/assets/site-stats.json'));
+  for (const id of ids) cpSync(path.join(ROOT, 'site/xr', id + '.wasm'), path.join(dir, 'site/xr', id + '.wasm'));
+  renameSync(path.join(dir, 'site/xr/aura-earth.wasm'), path.join(dir, 'site/xr/other.wasm'));
+  assert.throws(() => verifyWeb(dir), /aura-earth\.wasm.*other\.wasm/);
 });

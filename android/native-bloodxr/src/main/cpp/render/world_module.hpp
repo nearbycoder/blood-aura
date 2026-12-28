@@ -47,6 +47,7 @@ class WorldModule {
   uint32_t draw_count() const;
   const uint32_t *events() const { return events_.data(); }
   uint32_t event_count() const;
+  void clear_events() { out_[OUT_EVENTS] = 0; }
   double time() const { return time_; }
   const std::string &error() const { return error_; }
 

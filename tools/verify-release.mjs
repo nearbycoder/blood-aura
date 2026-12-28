@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { effectName } from './android-sounds.mjs';
+import { SOUNDS } from '../vendor/blood-xr/host/audio/sounds.js';
 import { ABIS, ROOT, WORLDS, check, libraryName, readLock } from './android-worlds.mjs';
 
 function sameFiles(label, actual, expected) {
@@ -30,8 +32,15 @@ export function verifyWeb(root = ROOT) {
   }
 }
 
-export function verifyApk(variant, apk, lock = readLock()) {
+export function verifyApk(variant, apk, lock = readLock(), root = ROOT) {
   const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  // R8 shortens resource paths, so identify the bank by its PCM bytes.
+  const effects = new Set(entries.filter(file => file.endsWith('.wav')).map(file =>
+    digest(execFileSync('unzip', ['-p', apk, file], { maxBuffer: 16 * 1024 * 1024 }))));
+  for (const id of SOUNDS) {
+    const path = join(root, 'android/native-bloodxr/src/main/res/raw', effectName(id));
+    if (!effects.has(digest(readFileSync(path)))) throw new Error(`${variant} missing or stale effect: ${effectName(id)}`);
+  }
   const libs = entries.filter(file => /^lib\/[^/]+\/[^/]+\.so$/.test(file));
   const abis = Object.keys(ABIS).filter(abi => ABIS[abi].sourceSet === 'main' || variant === 'debug');
   sameFiles(`${variant} architectures`, [...new Set(libs.map(file => file.split('/')[1]))], abis);
@@ -62,8 +71,8 @@ export function verifyRelease(root = ROOT) {
     const files = readdirSync(dir).filter(file => file.endsWith('.apk'));
     if (files.length !== 1) throw new Error(`Expected one ${variant} APK, found ${files.length}`);
     const apk = join(dir, files[0]);
-    verifyApk(variant, apk, lock);
-    console.log(`${files[0]}: ${statSync(apk).size} bytes, ${WORLDS.length} worlds verified`);
+    verifyApk(variant, apk, lock, root);
+    console.log(`${files[0]}: ${statSync(apk).size} bytes, ${WORLDS.length} worlds and ${SOUNDS.length} effects verified`);
   }
 }
 

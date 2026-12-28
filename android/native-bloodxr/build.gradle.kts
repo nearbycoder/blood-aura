@@ -67,6 +67,7 @@ android {
 dependencies {
     implementation(project(":core-xr"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.openxr.loader)
     implementation(libs.kotlinx.coroutines.core)
 

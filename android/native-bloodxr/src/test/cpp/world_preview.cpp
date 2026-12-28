@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "render/flat_session.hpp"
+#include "render/world_feedback.hpp"
 
 using namespace aura::render;
 
@@ -67,6 +68,8 @@ int main(int count, char **args) {
   if (!session.start_graphics()) return fail(session.error());
   session.controls().resize(float(width), float(height));
   session.controls().look_from(float(std::atof(args[6])));
+  int sounds = 0;
+  WorldFeedback feedback;
   for (int i = 0; i < frames; i++) {
     if (count > 8) {
       const float x = float(width * std::atof(args[7])), y = float(height * std::atof(args[8]));
@@ -74,13 +77,18 @@ int main(int count, char **args) {
       if (i == frames / 3 + 15) session.controls().finger_up(1, x, y, false);
     }
     if (!session.frame({targets[0], 0, 0, width, height}, i ? 1 / 60.0 : 0)) return fail(session.error());
+    const auto &source = session.world();
+    const int words = feedback.read(source.events(), source.event_count(), source.input(), true);
+    for (int at = 1; at < words; at += 4) {
+      if (feedback.words[at] > 0 && feedback.words[at + 1] > 0) ++sounds;
+    }
   }
   const auto &stats = session.renderer().stats();
   GLint major = 0, minor = 0;
   glGetIntegerv(GL_MAJOR_VERSION, &major);
   glGetIntegerv(GL_MINOR_VERSION, &minor);
-  std::printf("{\"draws\":%u,\"triangles\":%u,\"skipped\":%u,\"glError\":%u,\"gles\":\"%d.%d\"}\n",
-              stats.draws, stats.triangles, stats.skipped, glGetError(), major, minor);
+  std::printf("{\"draws\":%u,\"triangles\":%u,\"skipped\":%u,\"glError\":%u,\"gles\":\"%d.%d\",\"sounds\":%d}\n",
+              stats.draws, stats.triangles, stats.skipped, glGetError(), major, minor, sounds);
 
   glBindFramebuffer(GL_READ_FRAMEBUFFER, targets[0]);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets[1]);

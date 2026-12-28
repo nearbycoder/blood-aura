@@ -12,6 +12,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import com.bloodaura.core.xr.WorldStatus
 import com.bloodaura.core.xr.WorldView
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +35,11 @@ internal class WorldTextureView(
 
     override val view: View get() = this
     override val status: StateFlow<WorldStatus> get() = session.status
+
+    private var hostLifecycle: Lifecycle? = null
+    private val lifecycleObserver = LifecycleEventObserver { _, _ -> updateVisibility() }
+    private val active: Boolean get() = isShown && windowVisibility == VISIBLE &&
+        hostLifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false
 
     private val density = resources.displayMetrics.density
     private val sensors = context.getSystemService(SensorManager::class.java)
@@ -65,9 +73,18 @@ internal class WorldTextureView(
 
     // ── Coming and going ────────────────────────────────────────────────────────────────────────
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Android may keep the window visible throughout the transition to Home. Pause audio, tilt
+        // and drawing when the host pauses, even before the last transition frame is displayed.
+        hostLifecycle = findViewTreeLifecycleOwner()?.lifecycle
+        hostLifecycle?.addObserver(lifecycleObserver)
+        updateVisibility()
+    }
+
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-        session.attach(texture, width, height, density, isShown && windowVisibility == VISIBLE, touchable) { strength ->
-            post { if (surfaceTexture === texture && isShown) buzz(strength) }
+        session.attach(texture, width, height, density, active, touchable) { strength ->
+            post { if (surfaceTexture === texture && active) buzz(strength) }
         }
     }
 
@@ -82,13 +99,20 @@ internal class WorldTextureView(
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        surfaceTexture?.let { session.show(it, isVisible) }
-        listenForTilt()
+        updateVisibility(isVisible)
+    }
+
+    private fun updateVisibility(visible: Boolean = true) {
+        val running = visible && active
+        surfaceTexture?.let { session.show(it, running) }
+        listenForTilt(running)
     }
 
     override fun onDetachedFromWindow() {
+        hostLifecycle?.removeObserver(lifecycleObserver)
         sensors?.unregisterListener(this)
         super.onDetachedFromWindow()
+        hostLifecycle = null
     }
 
     // ── Touch, mouse and trackpad ───────────────────────────────────────────────────────────────
@@ -159,10 +183,10 @@ internal class WorldTextureView(
 
     // ── Turning the device ──────────────────────────────────────────────────────────────────────
 
-    private fun listenForTilt() {
+    private fun listenForTilt(running: Boolean = active) {
         sensors?.unregisterListener(this)
         gaze.forget()
-        if (tilt && isShown && windowVisibility == VISIBLE) turning?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        if (tilt && running) turning?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
 
     override fun onSensorChanged(event: SensorEvent) {

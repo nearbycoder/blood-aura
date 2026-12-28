@@ -124,11 +124,19 @@ adb logcat -s BloodAura BloodXrHost AuraVoice NeuTts
 The app ships prebuilt `libworld_*.so` files in `android/native-bloodxr`. CI builds the desktop and web worlds from source and checks the Android libraries against the lockfile. After changing a world under `xr-engine/` or the engine, rebuild the Android libraries and commit them together with the updated lockfile.
 
 ```sh
-export ANDROID_NDK_HOME="$ANDROID_SDK/ndk/28.0.13004108"   # r27 or newer
+cd ..  # repository root
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"   # r27 or newer
 node tools/android-worlds.mjs                 # every world, for glasses and the emulator
 node tools/android-worlds.mjs --only aura-zen # or just one
-node tools/android-shaders.mjs                # only after changing vendor/blood-xr/host/gl/shaders.js
+node tools/android-shaders.mjs                # after changing vendor/blood-xr/host/gl/shaders.js
+node tools/android-sounds.mjs                 # after changing the engine's built-in sound effects
 node tools/android-worlds.mjs --desktop /tmp/worlds && node tools/android-world-pictures.mjs /tmp/worlds   # launcher pictures
+```
+
+The Android player uses one pre-rendered variation of each built-in Blood XR effect. Focused windows and immersive worlds play through SoundPool with head-relative stereo, distance, pitch, volume and mute. Side previews run silently at up to 30 fps. Parking a world pauses its simulation. On Linux with Mesa, run the same checks as the world build in CI with the following command.
+
+```sh
+AURA_REQUIRE_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 node --test tests/android-worlds.test.mjs tests/android-sounds.test.mjs
 ```
 
 ### Test the Blood packages directly

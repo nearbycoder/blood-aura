@@ -1,12 +1,11 @@
 // What WorldNative.kt calls. Every call with a handle must come from the thread that opened that world.
 #include <jni.h>
 
-#include <algorithm>
-#include <cstring>
 #include <memory>
 #include <string>
 
 #include "flat_session.hpp"
+#include "world_feedback.hpp"
 #include "xr_headset.hpp"
 
 using aura::render::FlatSession;
@@ -60,18 +59,16 @@ WORLD(jboolean, frame)(JNIEnv *, jobject, jlong handle, jint width, jint height,
 
 WORLD(jstring, error)(JNIEnv *env, jobject, jlong handle) { return to_java(env, session(handle).error()); }
 
-/** How strongly the world asked for a buzz in the last frame, from 0 to 1. */
-WORLD(jfloat, haptic)(JNIEnv *, jobject, jlong handle) {
-  const WorldModule &world = session(handle).world();
-  float strongest = 0;
-  for (uint32_t i = 0; i < world.event_count(); i++) {
-    const uint32_t *event = world.events() + i * EVENT_STRIDE;
-    if (event[EV_KIND] != EVENT_HAPTIC) continue;
-    float strength;
-    std::memcpy(&strength, event + 2, sizeof strength);
-    strongest = std::max(strongest, strength);
-  }
-  return strongest;
+WORLD(jint, feedback)(JNIEnv *env, jobject, jlong handle, jfloatArray buffer, jboolean spatial) {
+  WorldModule &world = session(handle).world();
+  const uint32_t count = world.event_count();
+  if (!count) return 0;
+  aura::render::WorldFeedback feedback;
+  const int words = feedback.read(world.events(), count, world.input(), spatial);
+  world.clear_events();
+  if (!words || words > env->GetArrayLength(buffer)) return 0;
+  env->SetFloatArrayRegion(buffer, 0, words, feedback.words);
+  return words;
 }
 
 WORLD(jboolean, command)(JNIEnv *, jobject, jlong handle, jint op, jint a, jint b, jfloat x, jfloat y, jfloat z) {

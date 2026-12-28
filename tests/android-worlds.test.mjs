@@ -87,7 +87,8 @@ test('all bundled worlds draw completely with both instance binding paths', (t) 
       });
       if (ran.status === 77) return unavailable(`no graphics for GLES ${version}`);
       assert.equal(ran.status, 0, ran.stderr);
-      const { draws, skipped, glError, gles } = JSON.parse(ran.stdout);
+      const { draws, skipped, glError, gles, sounds } = JSON.parse(ran.stdout);
+      if (id === 'aura-beats' || id === 'aura-synth') assert.ok(sounds > 0, `${id} produced no audible events`);
       if (required) assert.equal(gles, version, 'Mesa must exercise both GLES paths');
       assert.ok(draws >= 4, `${id} drew ${draws}`);
       assert.deepEqual({ skipped, glError }, { skipped: 0, glError: 0 }, id);

@@ -411,6 +411,8 @@ void XrHeadset::see_who_holds_what() {
 }
 
 XrHeadset::Step XrHeadset::step(WorldModule &world, WorldRenderer &renderer) {
+  // A compositor frame need not advance the world. Never replay events on such a frame.
+  world.clear_events();
   if (!hear()) return error_.empty() ? Step::kLeft : Step::kFailed;
   if (left_ && !running_) return Step::kLeft;
   if (!running_) return Step::kWaiting;

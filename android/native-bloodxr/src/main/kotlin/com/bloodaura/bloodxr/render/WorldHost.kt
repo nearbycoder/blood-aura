@@ -2,6 +2,7 @@ package com.bloodaura.bloodxr.render
 
 import android.content.Context
 import com.bloodaura.bloodxr.BloodXrEngineBridge
+import com.bloodaura.core.hardware.AudioRoutingState
 import com.bloodaura.core.protocol.AuraXrSceneState
 import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.xr.BloodXrHost
@@ -40,7 +41,11 @@ object BundledWorlds {
  * Keeps one running world for every world window. Stepping into one on glasses puts the same world around
  * the person ([ImmersiveWorldActivity]); elsewhere the app shows it on the whole screen.
  */
-class WorldHost(private val context: Context? = null) : BloodXrHost, WorldViews {
+class WorldHost(
+    private val context: Context? = null,
+    private val routing: StateFlow<AudioRoutingState> = MutableStateFlow(AudioRoutingState()),
+) : BloodXrHost, WorldViews {
+    private val sounds = context?.let { AndroidWorldSounds(it.applicationContext) }
     private val sessions = HashMap<String, WorldSession>()
     private val mounted = MutableStateFlow<String?>(null)
     private val around = MutableStateFlow<String?>(null)
@@ -69,7 +74,7 @@ class WorldHost(private val context: Context? = null) : BloodXrHost, WorldViews 
     private fun session(worldId: String, windowId: String): WorldSession {
         val id = BloodXrCatalog.included(worldId)?.id ?: worldId
         sessions[windowId]?.let { if (it.worldId == id) return it else it.release() }
-        return WorldSession(id, BundledWorlds.libraryFor(id), BundledWorlds.lookUpFor(id)) { world ->
+        return WorldSession(id, BundledWorlds.libraryFor(id), BundledWorlds.lookUpFor(id), WorldSounds(sounds, routing)) { world ->
             scene?.let { apply(it, world) }
         }.also { sessions[windowId] = it }
     }
@@ -133,6 +138,7 @@ class WorldHost(private val context: Context? = null) : BloodXrHost, WorldViews 
     override fun release() {
         sessions.values.forEach { it.release() }
         sessions.clear()
+        sounds?.release()
         mounted.value = null
     }
 

@@ -187,7 +187,7 @@ class BloodAuraRuntime private constructor(
 
             // Workstream C: runs and draws the Blood XR worlds.
             val host: BloodXrHost = AuraModuleSlots.bloodXrHostFactory?.invoke(app)
-                ?: runCatching { WorldHost(app) }.getOrNull()?.also { created ->
+                ?: runCatching { WorldHost(app, dispatcher.audioRouter.state) }.getOrNull()?.also { created ->
                     // Someone who comes out by the glasses' own means finds the world in its window again.
                     created.onLeft = { worldId ->
                         CoroutineScope(Dispatchers.Default).launch { dispatcher.dispatch(LaunchBloodXrWorldCommand(worldId, immersive = false)) }

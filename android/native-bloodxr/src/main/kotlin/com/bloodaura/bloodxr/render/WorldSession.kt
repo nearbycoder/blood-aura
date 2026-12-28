@@ -28,6 +28,7 @@ internal class WorldSession(
     val worldId: String,
     private val library: String,
     private val lookUp: Float,
+    private val sounds: WorldSounds,
     /** Runs on the world's thread each time the world has just been opened. */
     private val prepare: (Long) -> Unit = {},
 ) {
@@ -141,6 +142,7 @@ internal class WorldSession(
         val asked = post {
             if (headset != 0L) return@post ended("Already there.")
             if (!openWorld()) return@post ended(problem)
+            sounds.prepare()
             headset = WorldNative.enterHeadset(world, activity)
             if (headset == 0L) {
                 val why = WorldNative.openError()
@@ -148,6 +150,7 @@ internal class WorldSession(
                 return@post ended(why)
             }
             stopFrames()
+            sounds.silence()
             onHeadsetEnd = ended
             handler.post(headsetTick)
         }
@@ -203,12 +206,14 @@ internal class WorldSession(
         if (!openWorld()) return
         if (surface == EGL14.EGL_NO_SURFACE && !openSurface()) return
         if (ticking) return
+        if (interactive) sounds.prepare()
         ticking = true
         clock.reset()
         Choreographer.getInstance().postFrameCallback(tick)
     }
 
     private fun stopFrames() {
+        if (headset == 0L) sounds.silence()
         if (ticking) Choreographer.getInstance().removeFrameCallback(tick)
         ticking = false
     }
@@ -238,22 +243,33 @@ internal class WorldSession(
     private fun headsetFrame() {
         if (headset == 0L) return
         when (WorldNative.headsetStep(world, headset)) {
-            WorldNative.STEP_FRAME -> handler.post(headsetTick)
+            WorldNative.STEP_FRAME -> {
+                feedback()
+                handler.post(headsetTick)
+            }
             WorldNative.STEP_WAITING -> handler.postDelayed(headsetTick, HEADSET_WAIT_MS)
             WorldNative.STEP_LEFT -> headsetEnded(null)
             else -> headsetEnded(WorldNative.headsetError(headset))
         }
     }
 
-    private fun headsetEnded(why: String?) {
+    private fun headsetEnded(why: String?, resume: Boolean = true) {
         if (headset == 0L) return
         if (why != null) Log.w(TAG, "$worldId left the headset: $why")
+        sounds.silence()
         handler.removeCallbacks(headsetTick)
         WorldNative.headsetStop(world, headset)
         headset = 0L
         onHeadsetEnd?.invoke(why)
         onHeadsetEnd = null
-        begin()
+        if (resume) begin()
+    }
+
+    private fun feedback() {
+        val words = WorldNative.feedback(world, sounds.buffer, sounds.spatial)
+        sounds.play(words)
+        // OpenXR already delivers haptic events directly to the controllers.
+        if (headset == 0L && words > 0 && sounds.buffer[0] > 0f) onHaptic?.invoke(sounds.buffer[0])
     }
 
     private fun frame(now: Long) {
@@ -261,10 +277,7 @@ internal class WorldSession(
         if (headset != 0L || !visible || surface == EGL14.EGL_NO_SURFACE || world == 0L) return
         if (clock.advance(now, interactive)) {
             if (!WorldNative.frame(world, width, height, clock.deltaSeconds)) return fail(WorldNative.error(world))
-            if (interactive) {
-                val buzz = WorldNative.haptic(world)
-                if (buzz > 0) onHaptic?.invoke(buzz)
-            }
+            if (interactive) feedback()
             if (!EGL14.eglSwapBuffers(display, surface)) return recover(EGL14.eglGetError())
             mutableStatus.value = WorldStatus.RUNNING
         }
@@ -291,7 +304,7 @@ internal class WorldSession(
     }
 
     private fun closeAll() {
-        headsetEnded(null)
+        headsetEnded(null, resume = false)
         dropSurface()
         if (world != 0L) WorldNative.close(world)
         world = 0L

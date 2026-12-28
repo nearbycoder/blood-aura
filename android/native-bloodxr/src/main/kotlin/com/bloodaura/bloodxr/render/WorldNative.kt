@@ -12,7 +12,7 @@ internal object WorldNative {
     external fun startGraphics(handle: Long): Boolean
     external fun frame(handle: Long, width: Int, height: Int, dt: Double): Boolean
     external fun error(handle: Long): String
-    external fun haptic(handle: Long): Float
+    external fun feedback(handle: Long, buffer: FloatArray, spatial: Boolean): Int
     external fun command(handle: Long, op: Int, a: Int, b: Int, x: Float, y: Float, z: Float): Boolean
 
     external fun resize(handle: Long, width: Float, height: Float)

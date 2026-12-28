@@ -1,8 +1,14 @@
-# Blood Aura — Security Architecture, Privacy Controls & Continuous Verification
+# Security and verification
 
-> **Scope:** Wave 9 / Wave 10 / Wave 11 security, privacy, native/WASM hardening, R8/ProGuard rules, and continuous verification gates for Blood Aura on XREAL Aura.
->
-> Every class name, constant, filename, workflow job, and command below was verified against the repository at authoring time. Companion documents: [SECURITY.md](../SECURITY.md), [ECOSYSTEM_TRAVEL_AND_PRIVACY.md](ECOSYSTEM_TRAVEL_AND_PRIVACY.md), [VOICE_AI_AGENTIC_ENGINE.md](VOICE_AI_AGENTIC_ENGINE.md), [BLOOD_XR_WORLDS_AND_ENGINE.md](BLOOD_XR_WORLDS_AND_ENGINE.md), [WEB_SHOWCASE_AND_PWA.md](WEB_SHOWCASE_AND_PWA.md).
+## Current Android checks
+
+The [manifest](../android/app/src/main/AndroidManifest.xml) limits package visibility to launchable activities and relevant speech services. The app requests microphone access on demand and stops recognition and audio when the app stops. [Backup rules](../android/app/src/main/res/xml/backup_rules.xml) and [transfer rules](../android/app/src/main/res/xml/data_extraction_rules.xml) exclude OpenAI preferences, captures, local voice files and saved workspace data.
+
+The [account transition tests](../android/feature-openai/src/test/kotlin/com/bloodaura/openai/AccountTransitionTest.kt) cover cancellation, account changes and concurrent refreshes using fixtures. See [Voice control](VOICE_AND_OPENAI.md) for local command boundaries. Run [the build and packaging checks](../README.md#quick-start) for both variants. The release APK needs a distribution signature.
+
+## Historical verification notes
+
+The sections below describe earlier implementation waves. Current workflows and package requirements are in [Android CI](../.github/workflows/android-ci.yml) and [release packaging](../.github/workflows/release-apk.yml). Static checks cover the rules they inspect. They cannot establish complete security or certify a headset deployment.
 
 ---
 

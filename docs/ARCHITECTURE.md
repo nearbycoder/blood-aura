@@ -1,50 +1,51 @@
-# Blood Aura Architecture
+# Blood Aura architecture
 
-Blood Aura unites **Android XR's native spatial multitasking**, **Blood XR's zero-allocation 3D engine (`bloodxr.com`)**, **on-device NeuTTS Mini 1 (`neuphonic/neutts-mini-1`)**, and **OpenAI ChatGPT Subscription OAuth 2.0 PKCE** into one cohesive spatial operating layer engineered specifically for the **XREAL Aura**.
+The Android app manages a spatial workspace for XREAL Aura. A single command bus connects touch, available hand input, local voice shortcuts and OpenAI tools to the same window manager. Android controls external activity surfaces. Blood XR worlds render directly inside the app.
 
-```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                     XREAL AURA (Android XR · 70° FOV · 120Hz)                │
-│  Dual Sony Micro-OLED 1920×1200/eye · Additive Optics · 5-Level Dimming      │
-│  X1S Spatial Co-Processor (3ms) · 26-Joint Hand Tracking · Bose 4-Mic Audio  │
-└──────────────────────────────────┬───────────────────────────────────────────┘
-                                   │
-           ┌───────────────────────┴───────────────────────┐
-           ▼                                               ▼
-┌──────────────────────────────┐            ┌──────────────────────────────────┐
-│  Android XR Spatial OS Shell │            │    Voice-to-Voice AI Engine      │
-│  (:app, :core-ui, :core-xr,  │            │    (:feature-voice,              │
-│   :feature-workspace)        │            │     :feature-openai,             │
-│                              │  24 Tools  │     :native-neutts)              │
-│ • Unlimited Spatial Panels   │◄──────────►│                                  │
-│   (Android Apps, Web, DP-In) │ AuraBus    │ • 4-Mic Beamforming + VAD + STT  │
-│ • 5 Modes (Cinema, Gaming,   │            │ • OpenAI Subscription PKCE OAuth │
-│   Command, Focus, Sandbox)   │            │   (auth.openai.com → Codex API)  │
-│ • 5-Level Electrochromic UI  │            │ • Streaming Sentence Chunker     │
-│ • 26-Joint Hand & Puck UX    │            │ • Local NeuTTS Mini 1 (JNI/GGML) │
-│ • Off-FOV Smart Hibernation  │            │   ~80MB · ~47ms TTFA · 24kHz PCM │
-└──────────────┬───────────────┘            │ • Word-Synced Spatial Captions   │
-               │                            └──────────────────────────────────┘
-               ▼
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                    Blood XR Engine (bloodxr.com · Blood 0.0.25)              │
-│  Single Source `xr-engine/*.blood` → `bxr.abi` v1 (Zero-Alloc Warm Frames)   │
-│                                                                              │
-│  ├── android/native-bloodxr (`--target android-arm64`) → OpenXR/Vulkan Host  │
-│  └── site/xr/blood-aura.wasm (`--target wasm32`)       → Live GitHub Pages   │
-└──────────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+  Controls["Compose controls and hand input"] -->|dispatchLocal| Bus
+  Speech["Android recognizer or LocalSttBridge"] --> Voice
+  Keyboard["Keyboard shortcut"] --> Local
+  Voice["VoiceToVoiceOrchestrator"] -->|signed out| Local["Local shortcuts"]
+  Local -->|dispatchLocal| Bus
+  Voice -->|connected| Client["OpenAiSpatialClient"]
+  Client -->|tool call| Bus["AuraCommandDispatcher"]
+  Bus -->|state and result| Client
+  Bus -->|StateFlow| Controls
+  Bus -->|platform actions| Activity["Android activities"]
+  Bus --> World["WorldHost"]
+  World --> Native["OpenGL ES 3 and OpenXR"]
+  Bus -->|moved and removed windows| Audio["SpatialAudioRouter"]
+  Client -->|response text| Reply["Captions and speech"]
+  Local -->|spoken requests| Reply
+  Reply --> Neu["Native NeuTTS when bundled"]
+  Reply --> Device["Installed Android voice in standard builds"]
 ```
 
-## Module Map
+## Module map
 
 | Module | Path | Responsibility |
-| :--- | :--- | :--- |
-| **Shared Protocol** | `shared/protocol/aura_commands.json` | Canonical JSON schema for all 5 workspace modes and 24 AI/voice/hand spatial commands. |
-| **Core XR** | `android/core-xr` | XREAL Aura hardware profile, 5-level electrochromic controller, 26-joint hand & puck gesture engine, Bose spatial audio router, USB-C DP-In manager, shared protocol bus. |
-| **Design System** | `android/core-ui` | The theme, type, icons, controls, voice button and captions every screen is built from. |
-| **Workspace OS** | `android/feature-workspace` | Unlimited multi-app spatial window manager, 6 ergonomic 3D layout solvers, off-FOV thermal hibernation, snapshot persistence, Jetpack Compose for XR additive-optics UI. |
-| **NeuTTS Native** | `android/native-neutts` | C++/JNI bridge to `neuphonic/neutts` (`neutts.h`), 24 kHz low-latency `AudioTrack` streaming, live word timestamps, 22 stock voices / 9 languages, 5–8s on-device voice cloning. |
-| **OpenAI Sub Auth** | `android/feature-openai` | RFC 7636 OAuth 2.0 PKCE login via Custom Tabs + localhost callback, Android Keystore encrypted token vault, streaming SSE Responses client with all 24 spatial tool definitions. |
-| **Voice Orchestrator** | `android/feature-voice` | Full-duplex voice loop with instant barge-in, sentence-boundary streaming into NeuTTS Mini 1, luminous additive-optics voice orb & synced word captions UI. |
-| **Blood XR Engine** | `xr-engine` + `android/native-bloodxr` | Twelve worlds written in Blood 0.0.25, compiled to WASM for the site and to native libraries for the app. The app runs each on its own thread and draws it with an OpenGL ES 3 port of the engine's renderer: live in a window, full screen, or in stereo through OpenXR. |
-| **Marketing & Live Sim** | `site/` | GitHub Pages launch site with a full interactive spatial playground, electrochromic dimming demo, hand gesture tester, live voice command console, and Blood XR WebXR integration. |
+| --- | --- | --- |
+| Shared protocol | [shared/protocol/aura_commands.json](../shared/protocol/aura_commands.json) | Defines 5 workspace modes and 24 AI/voice/hand spatial commands. |
+| App | [android/app](../android/app) | Owns the runtime, lifecycle, Android XR session, launcher catalog, permissions and platform actions. |
+| Core XR | [android/core-xr](../android/core-xr) | Defines the data model and command interface. Tracks device capabilities, gestures, input and spatial audio anchors. |
+| Design system | [android/core-ui](../android/core-ui) | Provides reusable Compose controls, themes and captions. |
+| Workspace | [android/feature-workspace](../android/feature-workspace) | Applies commands and manages windows, six layouts, saved spaces and the stage UI. |
+| OpenAI | [android/feature-openai](../android/feature-openai) | Handles PKCE login, session refresh, streaming responses and tools. |
+| Voice | [android/feature-voice](../android/feature-voice) | Handles recognition, local parsing, interruption, speech playback and captions. |
+| NeuTTS | [android/native-neutts](../android/native-neutts) | Provides the optional JNI engine, model management and 24 kHz PCM playback. |
+| Blood XR | [android/native-bloodxr](../android/native-bloodxr) | Loads the 12 [worlds](../xr-engine) and handles native drawing, controls, immersive views and sound effects. |
+| Web | [site](../site) | Runs the WASM arcade, interactive showcase, documentation and remote demo on GitHub Pages. |
+
+## State and rendering
+
+`dispatch` returns the full serialized workspace with each command result for protocol clients. `dispatchLocal` returns status and a summary for local callers that already observe `state`. Both enter the same serialized command handler. A failed command preserves the published workspace revision.
+
+The window manager normalizes focus and assigns rendering priority. It reuses unchanged window records when adjusting focus or visibility. The dispatcher compares the old and new sets by ID and sends a single batch of moved and removed anchors to the audio router. Parked and background worlds suspend rendering and playback. Visible unfocused worlds render at up to 30 fps.
+
+Saved spaces use app-private storage. Startup loads their names without restoring windows. File reads and atomic replacements run off the UI thread. Backup rules exclude the layout archive, voice assets, captures and OpenAI preferences.
+
+## Build and validation
+
+The [Blood workspace](../workspace.blood) pins the compiler. [Android world checks](../tools/android-worlds.mjs) compare the checked-in native libraries to their source manifest. [APK checks](../tools/verify-release.mjs) verify the two packages, including ARM64 release and x86-64 emulator support in debug. For the exact commands see [Quick Start](../README.md#quick-start), [Voice control](VOICE_AND_OPENAI.md) and the [world catalog](WORLDS_12_SHOWCASE.md).

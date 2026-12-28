@@ -1,10 +1,14 @@
-# Blood Aura — 9-World Blood 0.0.25 XR Ecosystem & 120 Hz Vulkan/OpenXR Engine
+# Blood XR worlds and rendering
 
-> **Wave 7 Technical Reference & Developer Guide (Agents 081–100)**
->
-> Blood Aura ships **nine compiled Blood 0.0.25 WebAssembly XR worlds** and the **C++20 120 Hz Vulkan/OpenXR rendering engine** that composites them additively onto the **XREAL Aura** Android XR glasses. Every world speaks the same **`bxr.abi` v1** contract, boots through the same native host, passes the same zero-warm-allocation gate, can be hot-swapped out of a 3-world warm LRU cache in under 5 ms, and can be rebuilt and pushed over a LAN-only HTTP/SSE developer bridge.
+## Current build
 
-**Companion documents:** [BLOOD_XR_PLUGIN_GUIDE.md](BLOOD_XR_PLUGIN_GUIDE.md) · [SPECS_XREAL_AURA.md](SPECS_XREAL_AURA.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [CINEMA_AND_GAMING.md](CINEMA_AND_GAMING.md) · [GESTURES_AND_UX.md](GESTURES_AND_UX.md)
+The [12-world catalog](WORLDS_12_SHOWCASE.md) lists the Blood 0.0.25 worlds and their target frame rates. The browser loads WASM. Android loads native libraries and uses the [OpenGL ES renderer](../android/native-bloodxr/src/main/cpp/render/world_renderer.cpp), with [OpenXR stereo views](../android/native-bloodxr/src/main/cpp/render/xr_headset.cpp) on compatible hardware. The [source manifest](../android/native-bloodxr/worlds.lock.json) covers both Android architectures.
+
+Run `node tools/android-worlds.mjs --check` to check the native files. See [Quick Start](../README.md#quick-start) for the complete build and test commands.
+
+## Historical engine design
+
+The sections below describe the earlier nine-world design, including proposed Vulkan work and device budgets. Use the current links above for the shipped renderer and complete catalog.
 
 ---
 

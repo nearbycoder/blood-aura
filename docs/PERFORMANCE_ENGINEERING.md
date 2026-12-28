@@ -1,9 +1,14 @@
-# Blood Aura — 120 Hz / 3 ms Motion-to-Photon Performance Engineering
+# Performance engineering
 
-> **Scope.** This is the authoritative performance engineering guide for Blood Aura's 120 Hz spatial stack on **XREAL Aura** (Android XR): hardware frame budgets, the C++20 OpenXR/Vulkan hot path, the Kotlin 2.1 zero-GC subsystems, the Blood 0.0.25 WebAssembly `+0` page-growth contract, the WebXR performance layer, and the benchmark commands and SLAs that gate every release.
->
-> **Normative sources of truth:**
-> `docs/SPECS_XREAL_AURA.md` · `docs/BLOOD_XR_WORLDS_AND_ENGINE.md` · `android/native-bloodxr/src/main/cpp/abi.h` · `android/native-bloodxr/src/main/cpp/vulkan/xr_frame_pacing.hpp` · `android/native-bloodxr/src/main/kotlin/com/bloodaura/bloodxr/runtime/WasmExecutionGuard.kt` · `tools/bench-all-xr.mjs` · `tools/bench-xr.mjs` · `tools/lighthouse-budget.mjs`.
+## Current measurements and checks
+
+The [published world manifest](../site/assets/site-stats.json) records the 12 WASM artifacts. Run `npm run bench:xr` and `npm run perf:gate` on an otherwise idle machine to measure warm update cost and memory growth. The [Android build instructions](../README.md#android) describe the two packages. The release build enables R8 and resource shrinking and includes ARM64 native code. Debug also includes x86-64.
+
+Local interactions read workspace state directly. Layout changes apply positional sound updates in a single batch. The Android renderer caps visible, unfocused worlds at 30 fps and suspends background or parked worlds. Measure display latency, sustained frame delivery and temperature on the target hardware.
+
+## Hardware targets and earlier benchmarks
+
+The following engineering notes record design targets and earlier benchmarks. In particular, a WASM update benchmark does not measure motion-to-photon latency. For the shipped Android renderer see the [current engine summary](BLOOD_XR_WORLDS_AND_ENGINE.md#current-build).
 
 ---
 

@@ -5,8 +5,8 @@
 <h1 align="center">Blood Aura <sup>v1.1.0</sup></h1>
 
 <p align="center">
-  <strong>The Open-Source Android XR Spatial OS for XREAL Aura</strong><br>
-  Unlimited floating apps · Hands-first UX · IMAX Cinema &amp; 120 Hz Gaming · Local NeuTTS Mini 1 + OpenAI Subscription Voice-to-Voice · Powered by <a href="https://bloodxr.com/">Blood XR</a>
+  <strong>An open-source Android XR workspace for XREAL Aura</strong><br>
+  Floating panels · Hand and touch input · 12 interactive worlds · Local voice shortcuts · Optional ChatGPT and NeuTTS integration · Powered by <a href="https://bloodxr.com/">Blood XR</a>
 </p>
 
 <p align="center">
@@ -39,23 +39,28 @@
 
 ---
 
-## Why Blood Aura?
+## Try a workspace
 
-**Blood Aura** transforms the **XREAL Aura** optical see-through spatial glasses into a limitless, hands-first, voice-controlled spatial computing workstation, personal IMAX theater, and 120 Hz gaming rig — completely open source under the MIT license.
+Launch **Aura Solar** from **Apps → Worlds**, then open **Beats** beside it. Bring either window forward, park it on the shelf, or use **Step inside** for a full-screen view. In **Settings → Your space**, give the layout a name and save it. After a restart, choose the name to reopen it. The app keeps your saved spaces on the device.
 
-- **Unlimited Floating Apps in View:** Open as many Android apps, web panels, USB-C DisplayPort-In streams, media players, and Blood XR 3D worlds as you want. Smart off-FOV thermal LOD hibernation keeps 12+ concurrent windows silky smooth on the Compute Puck's Snapdragon Reality Elite.
-- **5 Instant Spatial Modes:**
-  - **Command Center** — Curved multi-monitor panoramic arc (90 Hz, Dim Level 2)
-  - **IMAX Cinema** — Ultra-wide curved theater screen, Level 5 electrochromic blackout dimming, reactive ambient glow, Bose cinema bass EQ
-  - **Hyper Gaming** — 120 Hz Micro-OLED lock, USB-C DP-In console/Steam Deck/PC passthrough, Bluetooth gamepad support, floating Discord/FPS HUD, and native Blood XR games
-  - **Focus Pod** — Minimalist center-pinned distraction-free space
-  - **Spatial Sandbox** — Mixed-reality passthrough blending live Blood XR 3D worlds with floating apps
-- **Native Hands-First & Puck UX:** Built for XREAL Aura's 26-joint bare-hand tracking (pinch-drag, two-hand scale & curve bend, left palm-up 8-sector radial command wheel, quick wrist-flick park/close, gaze+pinch) plus Compute Puck capacitive touchpad cursor/laser control.
-- **Direct Voice-to-Voice Control (OpenAI Subscription + Local NeuTTS Mini 1):**
-  - Sign in directly with your **OpenAI ChatGPT Subscription** via RFC 7636 OAuth 2.0 PKCE (`auth.openai.com`, Android Keystore-encrypted token vault) — or optional BYO API key.
-  - Speaks back locally on-device using **[Neuphonic NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1)** (`~80 MB` Q8_0 GGUF, `~47 ms` median TTFA on ARM64 CPU, 24 kHz mono PCM streaming, **22 stock voices across 9 languages**, **5–8 s on-device voice cloning**, and **word-synced spatial HUD captions**).
-  - Full-duplex streaming + `<10 ms` voice barge-in wired to **24 spatial tool commands** ([aura_commands.json](shared/protocol/aura_commands.json)) that control every aspect of the OS, with a **100% offline 24-command spatial NLU fallback**, on-device **Whisper / Sherpa-ONNX STT**, and **Bose open-ear NLMS echo cancellation**.
-- **Powered by [Blood XR](https://bloodxr.com/):** Real **Blood 0.0.25** 3D spatial engine (`xr-engine/`) compiling from a single codebase to both 12 portable `bxr.abi` v1 WebAssembly worlds (running live in our GitHub Pages arcade!) and native libraries the Android app runs and draws itself, in a window, full screen or in stereo through OpenXR (`android/native-bloodxr`).
+The workspace has no fixed limit on the number of window records. The stage shows a working set, with other windows available on the shelf. The renderer caps unfocused worlds at 30 frames per second and suspends parked or background worlds. Android and the device determine how many external activities can run at once.
+
+### 5 Instant Spatial Modes
+
+| Mode | What it changes |
+| --- | --- |
+| **Command Center** | Arranges work across a panoramic arc. |
+| **IMAX Cinema** | Makes a wide viewing surface the focus and requests darker surroundings. |
+| **Hyper Gaming** | Requests 120 Hz and a low-latency gaming layout. |
+| **Focus Pod** | Keeps one panel in front with the rest within reach. |
+| **Spatial Sandbox** | Places windows around the room for mixed activities. |
+
+### Use your voice or keyboard
+
+- **Without an account**, tap the voice orb and try “Open Solar”, “Switch to Focus Pod” or “Recenter”. Single commands for the 12 bundled worlds, five modes and recentering run locally. For a microphone-free alternative, type one under **Settings → Voice and account → Workspace shortcuts** and choose **Run**. Typed shortcuts stay local even when signed in.
+- **With an account**, choose **Sign in with ChatGPT** or connect an API key. The app includes a PKCE sign-in flow, a streaming conversation client and [24 spatial tool commands](shared/protocol/aura_commands.json). Access depends on account and provider support. The **Run** field only accepts local shortcuts. Connected conversations use the voice orb.
+- **Speech input** uses Android speech recognition by default. Its network behavior depends on the installed recognizer. The app asks for microphone access when you start listening. Stopping the app stops recognition and playback. Signing out clears the in-memory conversation.
+- **Speech output** uses an installed Android voice when the optional native library is absent. Tap **Play sample** to check the selected language. A missing offline voice leaves the reply available as text. Native [NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1) builds support 24 kHz synthesis and custom voices with the corresponding model files. See [Voice setup](docs/VOICE_AND_OPENAI.md).
 
 ---
 
@@ -71,87 +76,66 @@
 
 ---
 
-## Engineered for XREAL Aura Hardware
+## What runs on Android
 
-| Subsystem | XREAL Aura Hardware Target | How Blood Aura Uses It |
-| :--- | :--- | :--- |
-| **Optics & Display** | Dual **Sony Micro-OLED** `1920×1200`/eye, **70°** diagonal FOV, **32 PPD**, **72 / 90 / 120 Hz**, up to **1050 nits** | Pure-black (`#000000`) additive-optics UI with luminous crimson/cyan prism edges; 54°×34° comfort-cone layouts; 120 Hz lock for gaming. |
-| **Optical Blend Mode** | **`#000000` additive optics** (pure black renders transparent) | Luminous rim-lit panels, shadow-free typography, and true floating glass ergonomics over the real world. |
-| **Electrochromic Lenses** | **5-level electrochromic dimming** (0 = clear, 5 = blackout) + Auto | Automatic mode dimming (`IMAX Cinema → 5`, `Hyper Gaming → 4`, `Command Center → 2`) plus instant voice/gesture dimming. |
-| **Glasses Co-Processor** | **XREAL X1S** Spatial Co-Processor · **3 ms** motion-to-photon | Rock-solid 3DoF/6DoF stabilization and ultra-low-latency anchor reprojection on the additive displays. |
-| **Split Compute Puck** | **Snapdragon Reality Elite** · **48 TOPS** NPU, 12/16 GB RAM, 256/512 GB UFS 4.0 | Runs unlimited floating apps + local NeuTTS Mini 1 + on-device Whisper STT + 12 Blood XR 3D worlds simultaneously. |
-| **Battery & Power** | **4,455 mAh / 34.84 Wh**, **57W USB-C PD** | Active-cooled puck sustains long spatial sessions, wired DP-In gaming, and local TTS/STT inference. |
-| **Audio** | **Bose open-ear audio** spatial speakers + 4-mic beamforming array | Spatialized per-window audio, cinema bass EQ, beamforming capture, and 128-tap NLMS full-duplex echo cancellation. |
-| **Hand Tracking** | **26-joint** bare-hand tracking (2 SLAM/hand cameras) | Pinch-drag, two-hand scale & curve bend, palm-up 8-sector radial wheel, wrist-flick park/close, gaze+pinch. |
-| **Camera & Privacy** | High-res **RGB AI camera + privacy LED** | Scene-aware spatial anchors, AI vision workflows, and a hardware-visible privacy LED with software LED shield. |
-| **Input & Video I/O** | Puck capacitive touchpad, 4-mic voice, BT 5.3, USB-C **DP Alt Mode** | Precision puck cursor/laser, gamepad/keyboard input, wired console/Steam Deck/PC passthrough as a curved 120 Hz panel. |
+| Surface | Behavior |
+| --- | --- |
+| Blood XR worlds | The app loads native libraries built from the same Blood sources as the web arcade. The renderer uses OpenGL ES 3. OpenXR provides stereo views on a compatible runtime. |
+| Apps and sites | The launcher lists Android launchable activities. An external app or web link opens through Android. Workspace entries can bring them to the foreground. Android owns the other apps’ surfaces and lifecycle. |
+| Controls | Use touch on a phone or emulator. Hand input requires an Android XR session, tracking support and permission. Brightness, refresh rate, lens tint and video input depend on available platform controls. |
+| Sound | The app routes world effects through Android and updates their positions when windows move. Muting and parking silence the corresponding playback. |
+| Verification | JVM tests, Android emulation, hosted browser tests and simulated OpenXR can exercise different parts of the stack. Physical Aura tracking, optics, external video, sustained frame rates and thermal behavior need hardware checks. |
 
-Read the complete hardware breakdown in [docs/SPECS_XREAL_AURA.md](docs/SPECS_XREAL_AURA.md).
+The [hardware guide](docs/SPECS_XREAL_AURA.md) describes design targets. For the current Android configuration, see the [manifest](android/app/src/main/AndroidManifest.xml) and [app build](android/app/build.gradle.kts).
 
----
+### Android modules
 
-## Flagship Capabilities
-
-### Eight-Module Android XR Architecture
-
-| Android Module | Responsibility |
-| :--- | :--- |
-| **`:core-xr`** | Shared 24-command protocol bus, XREAL Aura hardware profile, 5-level electrochromic controller, 26-joint hand & puck gesture engine, Bose spatial audio router, Bose NLMS echo canceller, USB-C DP-In manager. |
-| **`:core-ui`** | The design system: theme, type, icons, buttons, sliders, panels and the voice orb and captions that every screen is built from. |
-| **`:feature-workspace`** | Unlimited spatial window manager, 6 ergonomic 3D layout solvers, off-FOV thermal LOD hibernation, workspace snapshot persistence, Jetpack Compose additive-optics UI. |
-| **`:feature-openai`** | OpenAI ChatGPT Subscription **OAuth 2.0 PKCE** login (RFC 7636 S256, Custom Tabs + loopback callback, Android Keystore token vault) and streaming Responses API client with all 24 spatial tool definitions. |
-| **`:feature-voice`** | Full-duplex voice-to-voice orchestrator, sentence-streaming barge-in, Voice Orb & word-synced spatial HUD captions, on-device Whisper / Sherpa-ONNX STT, 100% offline 24-command NLU. |
-| **`:native-neutts`** | Real **NeuTTS Mini 1** C++/JNI bridge (`neutts.h`), Q8_0 GGUF model manager, 24 kHz low-latency `AudioTrack` streaming, phrase cache, 22 stock voices / 9 languages, 5–8 s voice cloning. |
-| **`:native-bloodxr`** | Runs and draws the 12 Blood XR worlds in the app: native libraries, an OpenGL ES 3 renderer, touch controls and OpenXR stereo, plus the catalog, hot reload and `bxr.abi` v1 validation. |
-| **`:app`** | Android XR app shell, MainActivity, Jetpack XR Subspace/SpatialPanel wiring, OAuth callback handling, and release R8/ProGuard configuration. |
-
-### Local Voice + Subscription AI Stack
-
-- **NeuTTS Mini 1 on-device TTS:** `~80 MB` Q8_0 GGUF, **`47 ms` median TTFA**, **22 voices across 9 languages** (10 locales), **24 kHz** mono PCM streaming, **5–8 s** on-device voice cloning, and word-synced spatial HUD captions.
-- **OpenAI ChatGPT Subscription OAuth 2.0 PKCE:** Sign in with your ChatGPT subscription via RFC 7636 PKCE S256 against `auth.openai.com`; tokens are stored in an Android Keystore-encrypted vault. Optional BYO API key remains supported.
-- **100% Offline 24-Command NLU:** `OfflineSpatialNluEngine` maps natural speech to all 24 canonical commands ([aura_commands.json](shared/protocol/aura_commands.json)) with zero network calls — covering modes, windows, dimming, audio, media, Blood XR worlds, voice personas, and workspace snapshots.
-- **On-Device Whisper STT:** `OfflineWhisperSttEngine` (Whisper / Sherpa-ONNX) with 16 kHz resampling, streaming partials, energy/ZCR VAD, and 300 ms pre-roll on the 48 TOPS NPU.
-- **Bose NLMS Echo Cancellation:** `BoseNlmsEchoCanceller` — 128-tap NLMS + Geigel double-talk freeze, >15 dB ERLE, `<10 ms` flush, enabling open-ear full-duplex barge-in.
+| Module | Responsibility |
+| --- | --- |
+| `:app` | Activity lifecycle, XR session, installed app catalog, permissions and platform actions. |
+| `:core-xr` | Workspace state, command contracts, hardware models and input processing. |
+| `:core-ui` | Shared Compose controls, themes, voice orb and captions. |
+| `:feature-workspace` | Window layout, saved spaces, launcher, dock and settings. |
+| `:feature-openai` | Account sessions, token storage, streaming responses and tool execution. |
+| `:feature-voice` | Speech recognition, local shortcuts, conversation turns and speech playback. |
+| `:native-neutts` | Optional NeuTTS JNI integration, model management and PCM playback. |
+| `:native-bloodxr` | Native world loading, rendering, input and spatial sound effects. |
 
 ---
 
 ## 12 Compiled Blood 0.0.25 WASM XR Worlds
 
-Every world is a real **Blood 0.0.25** compile targeting the portable `bxr.abi` v1 contract, verified by `tools/bench-all-xr.mjs` and the Node test suite. Wave 14 adds **Aura Earth**, **Aura Synth**, and **Aura Studio 3D** to the original nine worlds — **12 binaries total** (8 × 120 Hz, 4 × 90 Hz), all **`+0` linear-memory page growth**, documented in [docs/WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md).
+The Android and browser builds share world sources and the `bxr.abi` v1 contract. Frame rates in the table are targets. The [benchmark](tools/bench-all-xr.mjs) exercises WASM updates and checks linear-memory growth during warmed frames. Actual rendering, input and display latency depend on the host.
 
 | World (`id`) | Artifact | Target | Scenario | Gzip | Raw | Page Growth |
 | :--- | :--- | :---: | :--- | ---: | ---: | :---: |
-| **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | **120 Hz** | All 5 spatial modes · flagship OS stage | 100.1 KB | 273,836 B | **+0** |
-| **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | **120 Hz** | Playable arcade round | 60.8 KB | 162,312 B | **+0** |
-| **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | **90 Hz** | All 4 cinema environs | 95.8 KB | 263,301 B | **+0** |
-| **Aura Zen** (`aura-zen`) | `aura-zen.wasm` | **90 Hz** | Meditation ripples · steady scene | 69.3 KB | 179,163 B | **+0** |
-| **Aura Solar** (`aura-solar`) | `aura-solar.wasm` | **120 Hz** | Solar system orrery · steady scene | 56.7 KB | 143,776 B | **+0** |
-| **Aura Beats** (`aura-beats`) | `aura-beats.wasm` | **120 Hz** | Music grid / synth sequencer | 58.8 KB | 154,247 B | **+0** |
-| **Aura Whiteboard** (`aura-whiteboard`) | `aura-whiteboard.wasm` | **120 Hz** | Air-sculpting whiteboard | 58.2 KB | 153,629 B | **+0** |
-| **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | **90 Hz** | Holographic chess / tabletop | 60.0 KB | 156,425 B | **+0** |
-| **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | **120 Hz** | Holographic telemetry deck | 67.6 KB | 189,546 B | **+0** |
-| **Aura Earth** (`aura-earth`) | `aura-earth.wasm` | **90 Hz** | Faceted globe · city beacons & satellites | 65.9 KB | 178,166 B | **+0** |
-| **Aura Synth** (`aura-synth`) | `aura-synth.wasm` | **120 Hz** | 5-bay modular synth · patch cables | 60.8 KB | 159,029 B | **+0** |
-| **Aura Studio 3D** (`aura-studio3d`) | `aura-studio3d.wasm` | **120 Hz** | Voxel sculpt · CAD turntable | 64.3 KB | 167,810 B | **+0** |
-| **Fleet Total** | **12 binaries** | **120 / 90 Hz** | 12/12 PASS · p99 ≤ 50% frame budget | **818.3 KB** | **2,181,240 B** | **+0** |
+| **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | **120 Hz** | All 5 spatial modes · flagship OS stage | 100.7 KB | 273,836 B | **+0** |
+| **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | **120 Hz** | Playable arcade round | 61.3 KB | 162,312 B | **+0** |
+| **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | **90 Hz** | All 4 cinema environs | 96.3 KB | 263,301 B | **+0** |
+| **Aura Zen** (`aura-zen`) | `aura-zen.wasm` | **90 Hz** | Meditation ripples · steady scene | 69.6 KB | 179,163 B | **+0** |
+| **Aura Solar** (`aura-solar`) | `aura-solar.wasm` | **120 Hz** | Solar system orrery · steady scene | 57.1 KB | 143,776 B | **+0** |
+| **Aura Beats** (`aura-beats`) | `aura-beats.wasm` | **120 Hz** | Music grid / synth sequencer | 59.2 KB | 154,247 B | **+0** |
+| **Aura Whiteboard** (`aura-whiteboard`) | `aura-whiteboard.wasm` | **120 Hz** | Air-sculpting whiteboard | 58.6 KB | 153,629 B | **+0** |
+| **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | **90 Hz** | Holographic chess / tabletop | 60.5 KB | 156,425 B | **+0** |
+| **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | **120 Hz** | Holographic telemetry deck | 68.1 KB | 189,546 B | **+0** |
+| **Aura Earth** (`aura-earth`) | `aura-earth.wasm` | **90 Hz** | Faceted globe · city beacons & satellites | 66.4 KB | 178,166 B | **+0** |
+| **Aura Synth** (`aura-synth`) | `aura-synth.wasm` | **120 Hz** | 5-bay modular synth · patch cables | 61.3 KB | 159,029 B | **+0** |
+| **Aura Studio 3D** (`aura-studio3d`) | `aura-studio3d.wasm` | **120 Hz** | Voxel sculpt · CAD turntable | 64.7 KB | 167,810 B | **+0** |
+| **Total** | **12 binaries** | **8 × 120 Hz, 4 × 90 Hz** | Warm WASM benchmark | **824.0 KB** | **2,181,240 B** | **+0** |
 
-> Gzip sizes shown use the KiB (`bytes / 1024`) build-manifest convention (exact fleet total `837,944` bytes); `site/assets/site-stats.json` records zlib level-9 sizes and SHA-256 checksums for every binary. Deep link any world from the arcade at `arcade.html?world=<id>`.
+The [published manifest](site/assets/site-stats.json) records SHA-256 hashes and gzip level 9 sizes in bytes. This table uses decimal KB. The [engineering guide](docs/WORLDS_12_SHOWCASE.md) separately reports the default gzip level used by the build tool in KiB.
 
 ---
 
-## Verification & Quality Posture
+## Verification
 
-| Gate | Result | Details |
-| :--- | :--- | :--- |
-| **Lighthouse Budget Gate** | **100/100** | `node tools/lighthouse-budget.mjs --strict` — 18/18 checks (Performance 6/6, Accessibility 8/8, Best Practices 4/4). |
-| **Security Audit CLI** | **100/100 · Grade A+** | `node tools/security-audit-cli.mjs` — 16/16 posture checks, secret/dynamic-exec scans, 12 WASM header + SHA-256 verification, zero external npm runtime deps. |
-| **Android Unit Tests & Build** | **9,700+ JUnit 4 tests** | 8 modules · 216 Kotlin test files including 11 hardening/fuzz/stress files (122 cases) plus Wave 13 zero-GC perf mirrors; `:app` debug APK builds. |
-| **Node Test Suite** | **2,240+ Node tests** | 80 test files via `node --test tests/*.test.mjs` covering protocol, conformance, site, WASM worlds, PWA, 24 labs, security, and benchmarks. |
-| **Performance Regression Gate** | **PASS** | `node tools/perf-regression-gate.mjs` — aggregates all-12 WASM p99/mean frame budgets, `+0` page growth, gzip budgets, Lighthouse static budget, and Web renderer telemetry against the checked-in baseline. |
-| **C++20 Header Audit** | **10-header audit** | Six foundation headers plus the four Wave 13 perf headers compile with `-std=c++20 -Wall -Wextra -Werror -Wpedantic -O2`; the original `ALL_6_CPP20_HEADERS_PASS` gate remains green. |
-| **Bundle Size Analyzer** | **PASS** | `node tools/bundle-size-analyzer.mjs --strict` — reports JS/CSS/media/WASM budgets, including the 12-world fleet at 818.3 KB gzip. |
-| **R8/ProGuard Rules** | **8/8 modules** | `android/app/proguard-rules.pro` plus one `consumer-rules.pro` in each of the seven library modules. |
-| **Runtime Dependencies** | **0 external npm deps** | Zero-build static GitHub Pages site and zero-dependency Node tooling. |
+| Check | What it covers |
+| --- | --- |
+| Android debug and release tests | Protocol behavior, saved layouts, window focus, installed app changes, account transitions, microphone access and playback. |
+| [APK verification](tools/verify-release.mjs) | Version, supported ABIs, native library alignment, world binaries and sound effects in both packages. |
+| [Browser smoke test](tools/test-world-player.mjs) | Chrome, real WASM, scoped service-worker caches, deep links and offline playback. |
+| [Static site checks](tools/verify-site.mjs) | Asset and link integrity. Separate budget and security scripts inspect source and bundle characteristics. |
+| [World tests](tests/android-worlds.test.mjs) | Desktop builds of the native worlds and a headless graphics check when EGL and GLES are available. |
 
 ---
 
@@ -163,10 +147,10 @@ blood-aura/
 │   ├── app/                  # Android XR app shell, MainActivity, Jetpack XR Subspace/SpatialPanel
 │   ├── core-xr/              # Shared 24-command protocol, XREAL Aura hardware profile, hand/puck/dimming/audio/DP-In
 │   ├── core-ui/              # Compose design system: theme, type, icons, controls, voice orb
-│   ├── feature-workspace/    # Unlimited spatial window manager, 6 layout solvers, Compose additive-optics UI
+│   ├── feature-workspace/    # Spatial window manager, six layout solvers and saved spaces
 │   ├── feature-openai/       # OpenAI ChatGPT Subscription OAuth 2.0 PKCE + 24-tool streaming Responses client
-│   ├── feature-voice/        # Full-duplex voice-to-voice orchestrator, barge-in, Whisper STT, offline NLU, Voice Orb
-│   ├── native-neutts/        # Real NeuTTS Mini 1 C++/JNI bridge (neutts.h), 24 kHz AudioTrack, 5–8 s voice cloning
+│   ├── feature-voice/        # Voice turns, shortcuts, Android speech and barge-in
+│   ├── native-neutts/        # Optional NeuTTS Mini 1 bridge, AudioTrack and voice cloning
 │   └── native-bloodxr/       # Runs and draws the 12 Blood XR worlds (OpenGL ES 3, OpenXR)
 ├── xr-engine/                # Real Blood 0.0.25 3D spatial OS worlds (compiles to WASM + android-arm64)
 ├── vendor/blood-xr/          # Vendored Blood XR engine (https://bloodxr.com)
@@ -175,45 +159,52 @@ blood-aura/
 ├── docs/                     # Hardware, architecture, perf, security, 12-world & subsystem guides (18 docs)
 ├── tools/                    # build-*-xr, bench-all-xr, perf-regression-gate, bundle-size-analyzer, build-demo-reel
 ├── scripts/                  # doctor, setup-neutts, sideload-aura, dev-bloodxr, release-preflight
-└── tests/                    # 80 Node test suites (protocol, conformance, site, WASM/ABI, security, benchmarks)
+└── tests/                    # Node test suites (protocol, conformance, site, WASM/ABI, security, benchmarks)
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Try the Live Showcase Locally
+### Browser
+
+The checked-in WASM files work with a static HTTP server. With Node.js 22 or newer, run the following commands from the repository root.
 
 ```bash
-npm test                  # Run all 80 Node suites (2,240+ tests)
-npm run build:xr          # Compile all 12 Blood XR WASM worlds via Blood 0.0.25
-npm run serve:site        # Serve the live showcase on http://localhost:4173
+npm run test:ci
+npm run serve:site
 ```
 
-Useful developer and verification commands:
+Open [the showcase](http://127.0.0.1:4173/) or [launch Solar](http://127.0.0.1:4173/arcade.html?world=aura-solar). On a separate terminal, run `npm run test:browser` with Chrome or Chromium installed. Set `CHROME_BIN` to the browser executable if needed. This check runs the actual player and service worker, including offline launches.
 
-```bash
-node tools/build-all-xr.mjs              # Compile all 12 Blood 0.0.25 WASM worlds
-node tools/bench-all-xr.mjs              # Benchmark all 12 worlds (+0 page growth gate)
-node tools/perf-regression-gate.mjs      # Aggregate WASM + web performance regression gate
-node tools/bundle-size-analyzer.mjs --strict # JS/CSS/media/WASM bundle budgets
-node tools/build-demo-reel.mjs           # Rebuild the 16-chapter HD demo reel
-node tools/verify-site.mjs               # Verify static site assets and links
-node tools/lighthouse-budget.mjs --strict # 100/100 static Lighthouse budget gate
-node tools/security-audit-cli.mjs        # 100/100 Grade A+ security audit
-node --test tests/conformance.test.mjs   # Cross-stack single-source-of-truth conformance
-```
+### Android
 
-### 2. Build the Android XR App for XREAL Aura
-
-Requires JDK 21, Android SDK 36, Android NDK r28+, and CMake 3.22.1:
+Use JDK 21, Gradle 8.11.1, Android SDK 36, Build Tools 36.0.0, NDK 28.0.13004108 and CMake 3.22.1. Set `ANDROID_HOME` to the SDK and have `unzip` on your path. The native world libraries are checked in.
 
 ```bash
 cd android
-gradle testDebugUnitTest assembleDebug
+gradle testDebugUnitTest testReleaseUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug
+cd ..
+node tools/verify-release.mjs
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-> **Note on NeuTTS Mini 1 weights:** Because `neuphonic/neutts-mini-1` is hosted in a gated Hugging Face repository (NeuTTS Open License 1.1), the repository compiles cleanly out of the box with a deterministic PCM fallback synthesizer. To enable full on-device neural speech & 5–8 s voice cloning, accept the license on Hugging Face and follow [docs/VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md).
+The debug APK supports ARM64 devices and x86-64 emulators. The optimized release at `android/app/build/outputs/apk/release/app-release-unsigned.apk` ships ARM64 only. Sign it with your own release key before distribution. The default build uses Android’s installed voices. For native NeuTTS, supply the compatible Prefab AAR at `android/native-neutts/libs/neutts.aar` before building and follow the [model setup guide](docs/VOICE_AND_OPENAI.md).
+
+### Rebuild the worlds and run the full suite
+
+The [workspace](workspace.blood) pins Blood 0.0.25. The [CI workflow](.github/workflows/android-ci.yml) lists Linux compiler and graphics dependencies. Once Blood is on your path, fetch packages and run the checks below.
+
+```bash
+blood pkg fetch
+npm run build:xr
+node tools/android-worlds.mjs --check
+npm run verify:all
+npm run perf:gate
+npm run stats:check
+```
+
+If you edit a world, set `ANDROID_NDK_HOME` to the NDK and run `node tools/android-worlds.mjs` to regenerate both Android architectures. After changing generated content, run `npm run stats:generate` and review the changed files.
 
 ---
 
@@ -231,8 +222,8 @@ gradle testDebugUnitTest assembleDebug
 | [VOICE_AI_AGENTIC_ENGINE.md](docs/VOICE_AI_AGENTIC_ENGINE.md) | On-device Whisper STT, wake word, offline 24-command NLU, agentic OpenAI workflows, and NLMS echo cancellation. |
 | [PRODUCTIVITY_AND_DEVTOOLS.md](docs/PRODUCTIVITY_AND_DEVTOOLS.md) | Multi-monitor remote desktop, GitHub cards, spatial terminals, and the 17 Wave 14 productivity subsystems. |
 | [ECOSYSTEM_TRAVEL_AND_PRIVACY.md](docs/ECOSYSTEM_TRAVEL_AND_PRIVACY.md) | Travel/airplane stabilization, smart home 6DoF, multi-device sync, biometric vault, and privacy shield. |
-| [BLOOD_XR_WORLDS_AND_ENGINE.md](docs/BLOOD_XR_WORLDS_AND_ENGINE.md) | Blood 0.0.25 12-world catalog, `bxr.abi` v1 contract, and 120 Hz Vulkan/OpenXR C++20 engine pipeline. |
-| [WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md) | Complete 12-world showcase: fleet table, source→artifact map, `+0` page-growth contract, and per-world telemetry. |
+| [BLOOD_XR_WORLDS_AND_ENGINE.md](docs/BLOOD_XR_WORLDS_AND_ENGINE.md) | Current renderer and catalog links, plus the historical `bxr.abi` v1 engine design. |
+| [WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md) | 12-world catalog, source and artifact map, memory checks and per-world telemetry. |
 | [BLOOD_XR_PLUGIN_GUIDE.md](docs/BLOOD_XR_PLUGIN_GUIDE.md) | Writing, packaging, and installing sandboxed Blood XR worlds, skills, and plugins. |
 | [WEB_SHOWCASE_AND_PWA.md](docs/WEB_SHOWCASE_AND_PWA.md) | Zero-build GitHub Pages showcase, 24 interactive labs, 12-world WASM arcade, 49 HD video demos, PWA caching, and Puck LAN remote. |
 | [PERFORMANCE_ENGINEERING.md](docs/PERFORMANCE_ENGINEERING.md) | 120 Hz frame budgets, C++20 hot path, 10 zero-GC Kotlin engines, WASM `+0` growth, adaptive web DPR, and perf regression SLA. |

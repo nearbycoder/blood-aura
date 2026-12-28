@@ -1,9 +1,14 @@
-# Blood Aura — GitHub Pages Showcase, Blood XR WASM Arcade, Labs Hub & PWA Companion
+# GitHub Pages showcase and offline arcade
 
-> **Wave 10 · Agent W10-20 · Spec `WEB_SHOWCASE_AND_PWA.md`**
-> Developer guide for the zero-build GitHub Pages showcase, playable 9-world Blood XR WASM arcade, 18-lab interactive showcase hub, offline-first PWA, Compute Puck LAN companion remote, and the static quality/budget gates that guard the published site. Every hardware constant, protocol count, voice/language count, filename, and benchmark value in this document is taken from the repository and the canonical spec in [SPECS_XREAL_AURA.md](SPECS_XREAL_AURA.md).
+## Current build
 
-**Live site:** <https://nearbycoder.github.io/blood-aura/>
+The [showcase](https://nearbycoder.github.io/blood-aura/) loads optional labs on demand. Use [the arcade](https://nearbycoder.github.io/blood-aura/arcade.html?world=aura-solar) to open one of 12 worlds directly. Selecting another world updates the share link. A first visit needs a network connection so [the service worker](../site/sw.js) can install the shell and world files.
+
+Caches belong to the registration scope. On GitHub Pages the current names are `blood-aura@/blood-aura/:v1.1.0-shell` and `blood-aura@/blood-aura/:v1.1.0-wasm`. A local root deployment uses `blood-aura-v1.1.0-shell` and `blood-aura-v1.1.0-wasm`. Activation only cleans older caches for that project. Run `npm run test:browser` to exercise online and offline launches, project paths, deep links and cache isolation in Chromium.
+
+## Earlier showcase design
+
+The following reference records the original nine-world showcase. Its cache keys, lab counts and bundle measurements apply to that earlier build.
 
 ---
 

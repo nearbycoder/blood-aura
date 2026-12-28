@@ -1,18 +1,12 @@
 # Blood Aura — 12-World Blood 0.0.25 XR Showcase & Engineering Guide
 
-> **Wave 14 fleet:** Blood Aura ships **12 compiled Blood 0.0.25 WebAssembly XR worlds** in
-> `site/xr/`: the original **9** platform worlds plus the three new Wave 14 worlds
-> **Aura Earth** (`aura-earth.wasm`), **Aura Synth** (`aura-synth.wasm`) and
-> **Aura Studio 3D** (`aura-studio3d.wasm`). Every world speaks **`bxr.abi` v1**, boots through the
-> same Android XR host and browser host, renders additively in a pure **`#000000`** transparent
-> void, pre-spawns every pooled entity in `setup()`, and holds **`+0` linear-memory page growth**
-> across all warm frames.
+The [Arcade](https://nearbycoder.github.io/blood-aura/arcade.html) runs all 12 WASM modules. Android ships separate native libraries built from the same sources. The [published manifest](../site/assets/site-stats.json) records **2,181,240 bytes raw** and **824,000 bytes compressed** at gzip level 9. The target rates below describe frame budgets. The warm WASM benchmark checks memory growth during simulation, separate from display timing.
 
 **Size convention in this document:** byte counts come from the deterministic
 `node tools/build-all-xr.mjs --manifest-only --json` manifest (`rawBytes`, `gzipBytes` from Node
-`zlib.gzipSync`, default level 6). KB values are **KiB** (`bytes / 1024`, rounded to one decimal).
-The checked-in fleet measures **2,181,240 bytes raw (2,130.1 KB)** and **837,944 bytes gzip
-(818.3 KB)** across **12** valid `\0asm` version-1 modules — **8 worlds at 120 Hz** and
+`zlib.gzipSync`, default level 6). The build table uses **KiB** (`bytes / 1024`, rounded to one decimal).
+The checked-in fleet measures **2,181,240 bytes raw (2,130.1 KiB)** and **837,944 bytes gzip
+(818.3 KiB)** across **12** valid `\0asm` version-1 modules — **8 worlds at 120 Hz** and
 **4 worlds at 90 Hz**.
 
 ---
@@ -22,7 +16,7 @@ The checked-in fleet measures **2,181,240 bytes raw (2,130.1 KB)** and **837,944
 Categories follow the native `BloodXrWorldCatalog` / live browser catalog for the 9 platform
 worlds. The three Wave 14 worlds use the nearest catalog category and are marked with `†`.
 
-| # | World (title) | Exact filename | Category | Target | Raw KB | Gzip KB | Entities · Meshes / Materials | Highlights | Interactive controls | Warm page growth |
+| # | World (title) | Exact filename | Category | Target | Raw KiB | Gzip KiB | Entities · Meshes / Materials | Highlights | Interactive controls | Warm page growth |
 | ---: | :--- | :--- | :--- | :---: | ---: | ---: | :--- | :--- | :--- | :---: |
 | 1 | **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | `SPATIAL_OS` | **120 Hz** | 267.4 | 100.1 | 283 · 12 / 11 | Floating glass workspace, 16 panel slots, reactive voice orb, 5 pedestals, palm launcher, 24 motes, 2 bare-hand rigs | Pinch-drag/pinch-tap panels, grab voice orb to cycle `idle → listening → thinking → speaking`, palm-launcher chips, two-hand curvature, voice/text `aura_command` | **+0** |
 | 2 | **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | `ARCADE_ACTION` | **120 Hz** | 158.5 | 60.8 | 334 · 5 / 4 | Hands-first reflex arcade: 32-orb pool, 192 burst particles, 8 burst rings, score ring, waves and up to 8× combo multiplier | Catch cyan orbs with the **left hand** and crimson orbs with the **right hand** inside the catch disc; desktop/touch click/tap to catch; `pulse_state`, `pulse_reset` | **+0** |
@@ -112,7 +106,7 @@ All 12 worlds obey the same host-enforced memory contract:
 | Builder | `tools/build-earth.mjs` | `tools/build-synth.mjs` | `tools/build-studio3d.mjs` |
 | Target | **90 Hz** | **120 Hz** | **120 Hz** |
 | Category | Education / holographic globe | Music / spatial synthesizer | Creative / voxel & CAD sculpting |
-| Raw · Gzip | 178,166 B (174.0 KB) · 67,494 B (65.9 KB) | 159,029 B (155.3 KB) · 62,257 B (60.8 KB) | 167,810 B (163.9 KB) · 65,840 B (64.3 KB) |
+| Raw · Gzip | 178,166 B (174.0 KiB) · 67,494 B (65.9 KiB) | 159,029 B (155.3 KiB) · 62,257 B (60.8 KiB) | 167,810 B (163.9 KiB) · 65,840 B (64.3 KiB) |
 | Boot caps (instances / draws / events) | 1024 / 64 / 128 | 1024 / 64 / 128 | 1024 / 64 / 128 |
 | `CFG_WANTS` | `WANT_VR \| WANT_AR \| WANT_HANDS` (`0x7`) | `0x7` | `0x7` |
 | Meshes / materials | 7 / 5 | 5 / 5 | 9 / 4 |

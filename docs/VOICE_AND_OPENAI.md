@@ -1,35 +1,33 @@
-# Blood Aura — On-Device NeuTTS Mini 1 + OpenAI Subscription OAuth + Full-Duplex Spatial Voice
+# Voice control, account access and speech playback
 
-This guide covers Workstream B of Blood Aura:
+Open **Settings → Voice and account**. The voice orb in the dock starts listening. The **Workspace shortcuts** field runs a single local command without microphone access, even while you are signed in.
 
-- **`:native-neutts`** — real on-device **NeuTTS Mini 1** (`neuphonic/neutts-mini-1`) JNI + C++ engine, Q8_0 model manager, 24 kHz low-latency player, voice catalog & 5–8 s voice cloning.
-- **`:feature-openai`** — **OpenAI ChatGPT Subscription OAuth 2.0 PKCE** login (Custom Tabs + loopback callback + encrypted Keystore storage) and a streaming **Responses API** spatial tool-calling client for all 24 Blood Aura commands.
-- **`:feature-voice`** — full-duplex **voice → OpenAI → NeuTTS → Bose spatial audio** orchestrator with instant barge-in, sentence streaming, word-timed spatial subtitles, and additive-optics Compose HUD (orb, subtitles, login card, Voice Studio).
+| Try | Expected result |
+| --- | --- |
+| `Open Solar`, `Open Aura Synth` | Opens the bundled world in a window or brings the existing one forward. |
+| `Switch to Command Center`, `Focus mode` | Applies the requested workspace preset. |
+| `Recenter` | Repositions the workspace around the current view. |
+| `Open Solar then take a photo` | The local parser rejects the entire request. Nothing opens or records. |
 
----
+The local path accepts only a named bundled world, a mode change or recentering. It never sends the prompt to OpenAI or retains it in conversation history. Speech recognition is a separate step. Android’s installed speech recognizer may use the network. Use the keyboard if the device has no speech service or microphone permission.
+
+Choose **Sign in with ChatGPT** to start the browser flow, or connect an API key. OpenAI access depends on the account and provider. Use the voice orb for connected conversation and the [24 Blood Aura commands](../shared/protocol/aura_commands.json). Connected requests can include recent conversation and a summary of the current workspace. The local **Run** button always uses the limited command set above.
 
 ## 1. Architecture
 
+```text
+Android SpeechRecognizer or LocalSttBridge
+            ↓
+VoiceToVoiceOrchestrator
+    ├─ Signed out → exact local shortcut → AuraCommandBus.dispatchLocal
+    └─ Connected  → OpenAiSpatialClient → AuraCommandBus (24 commands)
+            ↓
+Reply and captions → SentenceStreamChunker
+    ├─ Native NeuTTS build → NeuTtsEngine → 24 kHz mono PCM → AudioTrack
+    └─ Standard build → AndroidDeviceSpeech → installed offline Android voice
 ```
-Aura 4-mic array / Android SpeechRecognizer  (or LocalSttBridge)
-        │  VAD + RMS + barge-in
-        ▼
-VoiceToVoiceOrchestrator  ── implements AuraVoiceBridge + AuraVoiceCloning
-        │   live AuraWorkspaceState summary
-        ▼
-OpenAiSpatialClient  ── SSE stream from chatgpt.com/backend-api/codex/responses
-        │                 (or api.openai.com/v1/responses with API key)
-        │  response.output_text.delta ──► SentenceStreamChunker ──► NeuTtsEngine
-        │  function_call ──► AuraCommandBusToolExecutor ──► AuraCommandBus (24 commands)
-        │  function_call_output ──► next model round (parallel tool calls)
-        ▼
-NeuTtsEngine (JNI) ──► libneutts.so (real) or fallback synth
-        │  24 kHz mono float PCM chunks + word timings
-        ├──► NeuTtsAudioPlayer ──► AudioTrack LOW_LATENCY / USAGE_ASSISTANT (Bose open-ear)
-        └──► VoiceTelemetry (assistantCaption, activeWordIndex, ttfaMs, waveformRms…)
-        ▼
-Shell UI (Compose): voice button in the dock · word-lit captions · Settings → Voice and account
-```
+
+Interrupting a turn cancels the request and flushes speech. Leaving the app also releases the recognizer and Android speech service. Signing out clears conversational history, captions and word timings. A late login or refresh cannot replace a newer account. Simultaneous requests waiting for the same expiring session can share a refresh.
 
 ### Shared contract names (defined in `:core-xr`)
 
@@ -45,38 +43,11 @@ Shell UI (Compose): voice button in the dock · word-lit captions · Settings �
 
 ---
 
-## 2. Android manifest / runtime permissions
+## 2. Android manifest and runtime permissions
 
-The host app must declare:
+The [app manifest](../android/app/src/main/AndroidManifest.xml) declares `INTERNET` and `RECORD_AUDIO`. The `queries` block includes `android.speech.RecognitionService` and `android.intent.action.TTS_SERVICE` so Android can find compatible speech services. The microphone prompt appears when starting a recording action. Denying access leaves the keyboard, workspace and voice preview available.
 
-```xml
-<uses-permission android:name="android.permission.INTERNET" />
-<uses-permission android:name="android.permission.RECORD_AUDIO" />
-```
-
-Request `RECORD_AUDIO` at runtime before `startListening()`, `startVoiceClone()` or dictation. If a local STT bridge is not supplied, the app should ensure an Android `SpeechRecognizer` service is installed (Google app / Android XR speech service).
-
-Optional custom-scheme OAuth callback deep link (in addition to the built-in loopback server on `127.0.0.1:1455`):
-
-```xml
-<activity android:name=".AuthCallbackActivity" android:exported="true">
-    <intent-filter>
-        <action android:name="android.intent.action.VIEW" />
-        <category android:name="android.intent.category.DEFAULT" />
-        <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="bloodaura" android:host="auth" android:path="/callback" />
-    </intent-filter>
-</activity>
-```
-
-In `AuthCallbackActivity.onCreate`, forward the URI to the shared slot (or directly to the orchestrator):
-
-```kotlin
-AuraModuleSlots.oauthCallbackHandler?.invoke(intent.dataString ?: "")
-// or: orchestrator.onOAuthCallback(intent.dataString ?: "")
-```
-
-`VoiceToVoiceOrchestrator.bindToModuleSlots()` registers the factory, OAuth callback handler and voice-persona notifier automatically.
+The normal callback uses `127.0.0.1:1455`. The manifest also forwards the optional `bloodaura://auth/callback` redirect to `MainActivity`. `BloodAuraRuntime.handleDeepLink` passes it to the running voice bridge.
 
 ### Recommended runtime wiring
 
@@ -120,11 +91,9 @@ find_package(neutts CONFIG QUIET)
   - `neutts_synthesize_stream_words(model, voice, text, language, seed, on_audio, on_word, user, &audio)` — streams PCM chunks and `(index, word, start_s, end_s)` timings; returning `0` from `on_audio` (or `nativeRequestCancel`) stops instantly for barge-in
   - `neutts_voice_create(model, encoder, samples, n_samples, sample_rate, transcript, language, outPath)`
   - `neutts_supports_language`, `neutts_model_compute`, `neutts_version`, `neutts_last_error`
-- **If the AAR is absent**, CMake compiles `fallback_include/neutts.h` + `neutts_fallback.cpp` (`-DNEUTTS_HAS_NATIVE=0`): a deterministic 24 kHz formant fallback synthesizer with identical streaming + word-timing callbacks. This keeps Gradle builds green and lets the whole voice/OpenAI pipeline be developed and tested without gated binaries. It is **not** the neural voice.
+- **If the AAR is absent**, CMake still builds a deterministic 24 kHz PCM implementation for native tests. The production voice orchestrator checks `NeuTtsNativeBridge.isNativeEngineAvailable` and routes replies through `AndroidDeviceSpeech` in that build. Native cloning commands return an unavailable result before any recording starts.
 
-`NeuTtsNativeBridge.isNativeEngineAvailable` reports which path is active; `NeuTtsEngineState.Ready.usingFallback` and the Voice Studio panel surface it.
-
-### 3.2 Option A — Build and drop the real `neutts.aar` (recommended for neural voice)
+### 3.2 Install the native `neutts.aar` library
 
 1. Accept the model license at <https://huggingface.co/neuphonic/neutts-mini-1> and create a Hugging Face **read** token at <https://huggingface.co/settings/tokens>.
 2. Build the Android runtime from source (requires NDK r28+, CMake 3.22+, JDK, `zip`, `unzip`, `python3`, `curl`, `make`, `clang`):
@@ -147,7 +116,7 @@ find_package(neutts CONFIG QUIET)
 
 4. `neutts-data` ships inside `neutts.aar` as an asset. On startup `NeuTtsModelManager.ensureBundledAssets()` copies it from APK assets to `filesDir/neutts/neutts-data` (the native library reads files, not assets).
 
-### 3.3 Option B — Download the gated Q8_0 weights on-device (Voice Studio)
+### 3.3 Install the model weights for a native build
 
 `NeuTtsModelManager.downloadModel(hfToken, options)` downloads into `filesDir/neutts/` with live `StateFlow` progress (`state` + `progress`) and verification. **No Hugging Face token is ever hardcoded, persisted, or sent to any host other than `huggingface.co`.**
 
@@ -215,7 +184,7 @@ filesDir/neutts/
 ### 3.7 Latency, streaming and barge-in
 
 - `NeuTtsEngine.speak(request)` returns a `Flow<NeuTtsEvent>`: `AudioChunk` (24 kHz float PCM, 20 ms chunks), `Word` (`NeuTtsWordTiming`), `Completed` (TTFA, audio duration, RTF) and `Failed`.
-- Audio never waits for a full sentence: `SentenceStreamChunker` emits the first clause at the first comma/clause break (`minFirstClauseChars = 4`) or sentence boundary, enabling ~47 ms time-to-first-audio on Snapdragon Reality Elite once the first clause reaches `neutts_synthesize_stream_words`.
+- To reduce the wait before speech starts, `SentenceStreamChunker` emits the first clause at the first comma/clause break (`minFirstClauseChars = 4`) or sentence boundary, enabling ~47 ms time-to-first-audio on Snapdragon Reality Elite once the first clause reaches `neutts_synthesize_stream_words`.
 - `NeuTtsAudioPlayer` uses `AudioTrack` with `USAGE_ASSISTANT`, `CONTENT_TYPE_SPEECH`, `PERFORMANCE_MODE_LOW_LATENCY`, mono float 24 kHz, and a ~40–50 ms buffer. `stopAndFlush()` pauses + flushes in <10 ms and records `lastFlushLatencyMicros`.
 - `NeuTtsEngine.stopAndFlush()` invalidates the current generation, calls the native cancel flag (so `on_audio` returns `0` on the next chunk) and flushes the player.
 - Barge-in while the assistant speaks:
@@ -265,7 +234,7 @@ originator: codex_cli_rs
 session_id: <per-request uuid>
 Accept: text/event-stream
 Content-Type: application/json
-User-Agent: blood-aura/0.1.0 (Android XR; NeuTTS Mini 1)
+User-Agent: blood-aura/1.1.0 (Android XR)
 ```
 
 Body is stateless (`store: false`, `stream: true`, `parallel_tool_calls: true`, `tool_choice: "auto"`, `instructions`, `input`, `tools`).
@@ -287,24 +256,20 @@ In the login card choose **Use an API key instead**, or call `orchestrator.signI
 
 ## 5. Voice UI
 
-- **Voice button** (`VoiceOrb` in `:core-ui`): sits in the dock. Its label and icon follow `VoiceState`: *Start talking*, *Stop listening*, *Interrupt*. A ring follows the microphone level while it listens.
-- **Captions**: what was heard and what is being said, with the spoken word lit (`highlightCaption` uses the NeuTTS word timings in `activeWordIndex`). Turn them off in **Settings → Voice and account**.
-- **Account** (`AccountSection`): browser sign-in with a cancel, the signed-in plan, sign out, and an API key as the alternative.
-- **Voices** (`VoicePicker`): the 22 built-in voices in 9 languages plus any you cloned.
-- **Natural voice** (`NaturalVoiceSection`): downloads and removes the NeuTTS model and says how much space it takes.
-- **Your own voice** (`CloneSection`): records 5–8 seconds and adds the result to the voices.
-
-All of it lives in `VoiceSettingsUi.kt` and is covered by `VoiceSettingsUiTest`.
-
----
+- **Workspace shortcuts** accepts typed commands. Press **Run** or the keyboard action to submit. A successful command closes the keyboard and shows a short confirmation.
+- **How it talks** controls speed and captions. With speech unavailable, leave captions enabled to see replies.
+- **Device voice** appears in standard builds. Choose the language, then tap **Play sample**. The app uses only matching offline voices with their data already installed. If a sample fails, install an offline voice in Android settings or choose another language. **Stop sample** interrupts playback. The microphone stays off.
+- **Voice**, **Natural voice** and the recording controls appear in native NeuTTS builds. Install the matching weights before using them. Voice cloning requires microphone permission.
 
 ## 6. Tests
 
+`LocalWorkspaceCommandTest` exercises all 12 worlds and five modes while signed out. `AccountTransitionTest` uses a local callback and simulated token endpoint for refresh, cancellation and account changes. `AndroidDeviceSpeechTest` exercises voice selection and playback. `BargeInFlowTest` covers interruption during the first callback. These checks use fixtures and do not require a live subscription or model weights.
+
 ```sh
 cd android
-./gradlew :feature-openai:testDebugUnitTest   # PKCE S256, JWT account ID, SSE parsing, sentence chunker-adjacent parsing, tool schema
-./gradlew :feature-voice:testDebugUnitTest    # SentenceStreamChunker, barge-in, end-to-end voice→tool→NeuTTS pipeline
-./gradlew :native-neutts:testDebugUnitTest
+gradle :feature-openai:testDebugUnitTest   # PKCE S256, JWT account ID, SSE parsing, sentence chunker-adjacent parsing, tool schema
+gradle :feature-voice:testDebugUnitTest    # SentenceStreamChunker, barge-in, end-to-end voice→tool→NeuTTS pipeline
+gradle :native-neutts:testDebugUnitTest
 ```
 
 Covered by unit tests:
@@ -324,7 +289,7 @@ Covered by unit tests:
 
 | Symptom | Fix |
 | :--- | :--- |
-| Voice Studio shows “Fallback synth” | `libs/neutts.aar` is missing. Build it with `runtime/scripts/build_android.sh` and copy to `android/native-neutts/libs/neutts.aar`. |
+| Settings shows **Device voice** | This build uses Android speech. Add the compatible Prefab AAR, rebuild and install the matching weights to use NeuTTS. |
 | Download says 401/403 from Hugging Face | Accept the license at <https://huggingface.co/neuphonic/neutts-mini-1> and use a read token with gated-repo access. |
 | “Voice 'amelia.mtv' is not installed” | Tap **Download 22 voices** (public GitHub, no token) or bundle `.mtv` files in assets. |
 | OpenAI 401 after sign-in | Session expired/revoked; sign in again. `ensureValidSession` retries once after refresh. |

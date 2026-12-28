@@ -24,6 +24,13 @@ const sorted = (values) => [...values].sort();
 // 1. Canonical protocol
 // ═══════════════════════════════════════════════════════════════════════════
 
+test('Android account requests identify the published app version', () => {
+  const { version } = JSON.parse(read('package.json'));
+  const auth = read('android/feature-openai/src/main/kotlin/com/bloodaura/openai/OpenAiAuthConfig.kt');
+  const userAgent = auth.match(/const val USER_AGENT = "([^"]+)"/)?.[1];
+  assert.equal(userAgent?.split(' ')[0], `blood-aura/${version}`);
+});
+
 test('canonical shared protocol defines 24 commands and 5 modes', () => {
   assert.equal(protocol.schemaVersion, '1.0.0');
   assert.equal(protocol.commands.length, 24);

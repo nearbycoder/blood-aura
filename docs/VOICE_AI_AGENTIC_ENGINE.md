@@ -1736,7 +1736,7 @@ class NeuTtsSpatialQueue(
 | Subscription Responses endpoint | `https://chatgpt.com/backend-api/codex/responses` |
 | Standard API-key endpoint | `https://api.openai.com/v1/responses` |
 | Default models | `gpt-5.1-codex` (subscription) · `gpt-4o-mini` (API key) |
-| Subscription headers | `Authorization: Bearer <access_token>`, `chatgpt-account-id: <account_id>`, `OpenAI-Beta: responses=experimental`, `originator: codex_cli_rs`, `session_id: <uuid>`, `Accept: text/event-stream`, `Content-Type: application/json`, `User-Agent: blood-aura/0.1.0 (Android XR; NeuTTS Mini 1)` |
+| Subscription headers | `Authorization: Bearer <access_token>`, `chatgpt-account-id: <account_id>`, `OpenAI-Beta: responses=experimental`, `originator: codex_cli_rs`, `session_id: <uuid>`, `Accept: text/event-stream`, `Content-Type: application/json`, `User-Agent: blood-aura/1.1.0 (Android XR)` |
 | Request body | Stateless: `store: false`, `stream: true`, `parallel_tool_calls: true`, `tool_choice: "auto"`, `instructions`, `input`, `tools` |
 | Token storage | `EncryptedSharedPreferences` backed by Android Keystore; refresh within 60 s of expiry; retry once on HTTP 401 after refresh |
 | Tool definitions | 24 built-in definitions generated verbatim from `shared/protocol/aura_commands.json` (verified by test) |

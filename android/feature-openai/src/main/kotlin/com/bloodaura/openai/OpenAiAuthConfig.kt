@@ -39,7 +39,7 @@ object OpenAiAuthConfig {
 
     const val SUBSCRIPTION_ORIGINATOR = "codex_cli_rs"
     const val OPENAI_BETA_HEADER = "responses=experimental"
-    const val USER_AGENT = "blood-aura/0.1.0 (Android XR; NeuTTS Mini 1)"
+    const val USER_AGENT = "blood-aura/1.1.0 (Android XR)"
 
     /** Refresh access tokens this many ms before nominal expiry. */
     const val REFRESH_SKEW_MS = 60_000L

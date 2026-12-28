@@ -12,6 +12,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.FormBody
@@ -61,13 +63,15 @@ class OpenAiSubscriptionAuth(
     private val _authState = MutableStateFlow<OpenAiAuthState>(initialState())
     val authState: StateFlow<OpenAiAuthState> = _authState.asStateFlow()
 
+    // Never hold the monitor across a network request. A response may commit only to the login
+    // attempt or account that started it, even after a timeout or a sign-out.
     private val lock = Any()
+    private val refreshGate = Mutex()
+    private var accountRevision = 0L
     private var pendingLogin: PendingLogin? = null
     private var pendingDeferred: CompletableDeferred<OpenAiLoginResult>? = null
     private val activeServer = AtomicReference<ServerSocket?>(null)
 
-    @Volatile
-    private var loginCancelled = false
 
     val isSignedIn: Boolean
         get() = tokenStore.load()?.hasCredentials == true
@@ -89,17 +93,17 @@ class OpenAiSubscriptionAuth(
     ): OpenAiLoginResult {
         val pkce = PkceHelper.generate()
         val pending = PendingLogin(pkce, redirectUri, clock())
-        loginCancelled = false
-        synchronized(lock) {
-            pendingLogin = pending
-            pendingDeferred = null
-        }
         val authorizeUrl = OpenAiAuthConfig.authorizeUrl(pkce.codeChallenge, pkce.state, redirectUri)
-        _authState.value = OpenAiAuthState.SigningIn(authorizeUrl)
+        synchronized(lock) {
+            cancelPendingLogin()
+            accountRevision++
+            pendingLogin = pending
+            _authState.value = OpenAiAuthState.SigningIn(authorizeUrl)
+        }
         return if (redirectUri.startsWith("http://${OpenAiAuthConfig.LOOPBACK_HOST}")) {
             loginViaLoopback(pending, authorizeUrl, launchBrowser)
         } else {
-            loginViaCustomScheme(authorizeUrl, launchBrowser)
+            loginViaCustomScheme(pending, authorizeUrl, launchBrowser)
         }
     }
 
@@ -116,15 +120,18 @@ class OpenAiSubscriptionAuth(
             }
         } catch (t: Throwable) {
             return@coroutineScope finishLogin(
+                pending,
                 OpenAiLoginResult.Failure("Could not bind localhost callback port $callbackPort: ${t.message}", t),
             )
         }
-        activeServer.set(server)
         try {
+            synchronized(lock) {
+                if (pendingLogin !== pending) return@coroutineScope OpenAiLoginResult.Cancelled
+                activeServer.set(server)
+            }
             launchBrowser(authorizeUrl)
             val callback = withContext(Dispatchers.IO) { awaitLoopbackCallback(server) }
             val result = when {
-                callback.cancelled -> OpenAiLoginResult.Cancelled
                 !callback.error.isNullOrBlank() -> OpenAiLoginResult.Failure(
                     callback.errorDescription?.takeIf { it.isNotBlank() } ?: "OpenAI authorization failed: ${callback.error}",
                 )
@@ -135,12 +142,12 @@ class OpenAiSubscriptionAuth(
                     else exchangeCode(pending, callback.code)
                 }
             }
-            finishLogin(result)
+            finishLogin(pending, result)
         } catch (c: CancellationException) {
-            finishLogin(OpenAiLoginResult.Cancelled)
+            finishLogin(pending, OpenAiLoginResult.Cancelled)
             throw c
         } catch (t: Throwable) {
-            finishLogin(OpenAiLoginResult.Failure(t.message ?: "OpenAI login failed", t))
+            finishLogin(pending, OpenAiLoginResult.Failure(t.message ?: "OpenAI login failed", t))
         } finally {
             activeServer.compareAndSet(server, null)
             runCatching { server.close() }
@@ -148,16 +155,25 @@ class OpenAiSubscriptionAuth(
     }
 
     private suspend fun loginViaCustomScheme(
+        pending: PendingLogin,
         authorizeUrl: String,
         launchBrowser: (String) -> Unit,
     ): OpenAiLoginResult {
         val deferred = CompletableDeferred<OpenAiLoginResult>()
         synchronized(lock) {
+            if (pendingLogin !== pending) return OpenAiLoginResult.Cancelled
             pendingDeferred = deferred
         }
-        launchBrowser(authorizeUrl)
-        val result = withTimeoutOrNull(loginTimeoutMs) { deferred.await() }
-        return result ?: finishLogin(OpenAiLoginResult.Cancelled)
+        return try {
+            launchBrowser(authorizeUrl)
+            withTimeoutOrNull(loginTimeoutMs) { deferred.await() }
+                ?: finishLogin(pending, OpenAiLoginResult.Cancelled)
+        } catch (c: CancellationException) {
+            finishLogin(pending, OpenAiLoginResult.Cancelled)
+            throw c
+        } catch (e: Exception) {
+            finishLogin(pending, OpenAiLoginResult.Failure(e.message ?: "OpenAI login failed", e))
+        }
     }
 
     /** Handles a `bloodaura://auth/callback?code=...&state=...` deep link. */
@@ -181,13 +197,7 @@ class OpenAiSubscriptionAuth(
         error: String? = null,
         errorDescription: String? = null,
     ): OpenAiLoginResult {
-        var pending: PendingLogin? = null
-        var deferred: CompletableDeferred<OpenAiLoginResult>? = null
-        synchronized(lock) {
-            pending = pendingLogin
-            deferred = pendingDeferred
-        }
-        val activePending = pending
+        val activePending = synchronized(lock) { pendingLogin }
         if (activePending == null) {
             return OpenAiLoginResult.Failure("No OpenAI login is in progress")
         }
@@ -199,9 +209,7 @@ class OpenAiSubscriptionAuth(
                 if (stateProblem != null) OpenAiLoginResult.Failure(stateProblem) else exchangeCode(activePending, code)
             }
         }
-        finishLogin(result)
-        deferred?.let { d -> if (d.isActive) d.complete(result) }
-        return result
+        return finishLogin(activePending, result)
     }
 
     private fun validateState(pending: PendingLogin, returnedState: String?): String? {
@@ -215,33 +223,35 @@ class OpenAiSubscriptionAuth(
     }
 
     /** Cancels an in-flight login (closes the localhost server / completes deep-link wait). */
-    fun cancelLogin() {
-        loginCancelled = true
-        activeServer.getAndSet(null)?.let { server -> runCatching { server.close() } }
-        var deferred: CompletableDeferred<OpenAiLoginResult>? = null
-        synchronized(lock) {
-            deferred = pendingDeferred
-            pendingDeferred = null
-            pendingLogin = null
-        }
-        deferred?.let { if (it.isActive) it.complete(OpenAiLoginResult.Cancelled) }
-        _authState.value = tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) }
-            ?: OpenAiAuthState.SignedOut
+    fun cancelLogin() = synchronized(lock) {
+        cancelPendingLogin()
+        _authState.value = initialState()
     }
 
-    private fun finishLogin(result: OpenAiLoginResult): OpenAiLoginResult {
-        synchronized(lock) {
-            pendingLogin = null
-            pendingDeferred = null
-        }
+    private fun cancelPendingLogin() {
+        activeServer.getAndSet(null)?.let { server -> runCatching { server.close() } }
+        pendingLogin = null
+        val waiting = pendingDeferred
+        pendingDeferred = null
+        waiting?.complete(OpenAiLoginResult.Cancelled)
+    }
+
+    private fun finishLogin(pending: PendingLogin, result: OpenAiLoginResult): OpenAiLoginResult = synchronized(lock) {
+        if (pendingLogin !== pending) return OpenAiLoginResult.Cancelled
         when (result) {
-            is OpenAiLoginResult.Success -> _authState.value = OpenAiAuthState.SignedIn(result.session)
-            is OpenAiLoginResult.Cancelled -> _authState.value =
-                tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) }
-                    ?: OpenAiAuthState.SignedOut
+            is OpenAiLoginResult.Success -> {
+                tokenStore.save(result.session)
+                accountRevision++
+                _authState.value = OpenAiAuthState.SignedIn(result.session)
+            }
+            is OpenAiLoginResult.Cancelled -> _authState.value = initialState()
             is OpenAiLoginResult.Failure -> _authState.value = OpenAiAuthState.Error(result.message)
         }
-        return result
+        pendingLogin = null
+        val waiting = pendingDeferred
+        pendingDeferred = null
+        waiting?.complete(result)
+        result
     }
 
     private suspend fun exchangeCode(pending: PendingLogin, code: String): OpenAiLoginResult =
@@ -280,7 +290,6 @@ class OpenAiSubscriptionAuth(
                         email = claims.email,
                         planType = claims.planType,
                     )
-                    tokenStore.save(session)
                     OpenAiLoginResult.Success(session)
                 }
             } catch (c: CancellationException) {
@@ -296,55 +305,73 @@ class OpenAiSubscriptionAuth(
      * Returns a valid session, refreshing the access token silently if it is
      * within [OpenAiAuthConfig.REFRESH_SKEW_MS] of expiry or [forceRefresh] is set.
      */
-    suspend fun ensureValidSession(forceRefresh: Boolean = false): OpenAiAuthSession? {
-        val current = tokenStore.load()
-        if (current == null || !current.hasCredentials) {
-            _authState.value = OpenAiAuthState.SignedOut
-            return null
-        }
-        if (current.mode == OpenAiAuthMode.API_KEY) {
-            if (_authState.value !is OpenAiAuthState.SignedIn) _authState.value = OpenAiAuthState.SignedIn(current)
-            return current
-        }
-        if (!forceRefresh && !current.accessToken.isNullOrBlank() && !current.isExpired(clock())) {
-            if (_authState.value !is OpenAiAuthState.SignedIn) _authState.value = OpenAiAuthState.SignedIn(current)
-            return current
-        }
-        if (current.refreshToken.isNullOrBlank()) {
-            if (current.isExpired(clock()) || forceRefresh) {
-                tokenStore.clear()
+    suspend fun ensureValidSession(forceRefresh: Boolean = false): OpenAiAuthSession? =
+        resolveSession(forceRefresh, refreshOnly = false)
+
+    /** Forces a refresh_token grant. Returns true if a new access token was saved. */
+    suspend fun refreshTokens(): Boolean = resolveSession(forceRefresh = true, refreshOnly = true) != null
+
+    private suspend fun resolveSession(forceRefresh: Boolean, refreshOnly: Boolean): OpenAiAuthSession? {
+        val (revision, original) = synchronized(lock) {
+            if (pendingLogin != null) return null
+            val current = tokenStore.load()
+            if (current == null || !current.hasCredentials) {
                 _authState.value = OpenAiAuthState.SignedOut
                 return null
             }
-            return current
+            if (refreshOnly && (current.isApiKey || current.refreshToken.isNullOrBlank())) return null
+            if (current.isApiKey || (!forceRefresh && !current.accessToken.isNullOrBlank() && !current.isExpired(clock()))) {
+                _authState.value = OpenAiAuthState.SignedIn(current)
+                return current
+            }
+            if (current.refreshToken.isNullOrBlank()) {
+                tokenStore.clear()
+                accountRevision++
+                _authState.value = OpenAiAuthState.SignedOut
+                return null
+            }
+            accountRevision to current
         }
-        _authState.value = OpenAiAuthState.Refreshing(current.accountId)
-        val refreshed = refreshTokensInternal(current)
-        if (refreshed != null) {
-            _authState.value = OpenAiAuthState.SignedIn(refreshed)
-            return refreshed
+
+        return refreshGate.withLock {
+            synchronized(lock) {
+                if (revision != accountRevision) return@withLock null
+                // Another caller may have already rotated this refresh token.
+                val latest = tokenStore.load()
+                if (latest != original) return@withLock latest?.takeIf { it.hasCredentials && !it.isExpired(clock()) }
+                _authState.value = OpenAiAuthState.Refreshing(original.accountId)
+            }
+            val response = try {
+                refreshTokensInternal(original)
+            } catch (c: CancellationException) {
+                synchronized(lock) {
+                    if (revision == accountRevision) _authState.value = initialState()
+                }
+                throw c
+            }
+            synchronized(lock) {
+                if (revision != accountRevision || tokenStore.load() != original) return@withLock null
+                val updated = response?.session
+                when {
+                    updated != null -> {
+                        tokenStore.save(updated)
+                        _authState.value = OpenAiAuthState.SignedIn(updated)
+                    }
+                    response?.revoked == true -> {
+                        tokenStore.clear()
+                        accountRevision++
+                        _authState.value = OpenAiAuthState.SignedOut
+                    }
+                    else -> _authState.value = OpenAiAuthState.Error("Could not refresh OpenAI session. Please sign in again.")
+                }
+                updated
+            }
         }
-        val remaining = tokenStore.load()
-        if (remaining?.hasCredentials == true && !forceRefresh && !remaining.isExpired(clock())) {
-            _authState.value = OpenAiAuthState.SignedIn(remaining)
-            return remaining
-        }
-        _authState.value = OpenAiAuthState.Error("Could not refresh OpenAI session. Please sign in again.")
-        return null
     }
 
-    /** Forces a refresh_token grant. Returns true if a new access token was saved. */
-    suspend fun refreshTokens(): Boolean {
-        val current = tokenStore.load() ?: return false
-        if (current.mode == OpenAiAuthMode.API_KEY || current.refreshToken.isNullOrBlank()) return false
-        _authState.value = OpenAiAuthState.Refreshing(current.accountId)
-        val refreshed = refreshTokensInternal(current)
-        _authState.value = refreshed?.let { OpenAiAuthState.SignedIn(it) }
-            ?: OpenAiAuthState.Error("Could not refresh OpenAI session. Please sign in again.")
-        return refreshed != null
-    }
+    private data class RefreshResponse(val session: OpenAiAuthSession? = null, val revoked: Boolean = false)
 
-    private suspend fun refreshTokensInternal(current: OpenAiAuthSession): OpenAiAuthSession? =
+    private suspend fun refreshTokensInternal(current: OpenAiAuthSession): RefreshResponse? =
         withContext(Dispatchers.IO) {
             val refresh = current.refreshToken ?: return@withContext null
             try {
@@ -363,11 +390,7 @@ class OpenAiSubscriptionAuth(
                 httpClient.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
-                        if (response.code == 400 || response.code == 401) {
-                            // Refresh token revoked/expired — require a fresh login.
-                            tokenStore.clear()
-                        }
-                        return@withContext null
+                        return@withContext RefreshResponse(revoked = response.code == 400 || response.code == 401)
                     }
                     val token = parseTokenResponse(body) ?: return@withContext null
                     val claims = JwtUtils.extractAccountClaims(token.idToken ?: current.idToken, token.accessToken)
@@ -380,8 +403,7 @@ class OpenAiSubscriptionAuth(
                         email = claims.email ?: current.email,
                         planType = claims.planType ?: current.planType,
                     )
-                    tokenStore.save(updated)
-                    updated
+                    RefreshResponse(updated)
                 }
             } catch (c: CancellationException) {
                 throw c
@@ -407,20 +429,24 @@ class OpenAiSubscriptionAuth(
             email = null,
             planType = null,
         )
-        tokenStore.save(session)
-        _authState.value = OpenAiAuthState.SignedIn(session)
+        synchronized(lock) {
+            cancelPendingLogin()
+            accountRevision++
+            tokenStore.save(session)
+            _authState.value = OpenAiAuthState.SignedIn(session)
+        }
         return session
     }
 
-    fun signOut() {
-        cancelLogin()
+    fun signOut() = synchronized(lock) {
+        cancelPendingLogin()
+        accountRevision++
         tokenStore.clear()
         _authState.value = OpenAiAuthState.SignedOut
     }
 
-    fun clearError() {
-        _authState.value = tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) }
-            ?: OpenAiAuthState.SignedOut
+    fun clearError() = synchronized(lock) {
+        if (_authState.value is OpenAiAuthState.Error) _authState.value = initialState()
     }
 
     // -------------------------- loopback server --------------------------
@@ -432,7 +458,6 @@ class OpenAiSubscriptionAuth(
         val state: String? = null,
         val error: String? = null,
         val errorDescription: String? = null,
-        val cancelled: Boolean = false,
     )
 
     private fun awaitLoopbackCallback(server: ServerSocket): CallbackParams {
@@ -466,19 +491,16 @@ class OpenAiSubscriptionAuth(
                 )
             }
         } catch (t: Throwable) {
-            return if (loginCancelled) {
-                CallbackParams(cancelled = true)
-            } else {
-                CallbackParams(error = "callback_failed", errorDescription = t.message ?: "Localhost callback failed")
-            }
+            // finishLogin discards the result if the caller cancelled or switched accounts.
+            return CallbackParams(error = "callback_failed", errorDescription = t.message ?: "Localhost callback failed")
         }
     }
 
     private fun writeHtmlResponse(socket: java.net.Socket, success: Boolean, params: Map<String, String>) {
-        val title = if (success) "Blood Aura — Signed in" else "Blood Aura — Sign-in failed"
-        val heading = if (success) "OpenAI account connected" else "Sign-in was not completed"
+        val title = if (success) "Blood Aura — Finishing sign-in" else "Blood Aura — Sign-in failed"
+        val heading = if (success) "Finishing sign-in" else "Sign-in was not completed"
         val detail = if (success) {
-            "You can close this tab and return to your XREAL Aura glasses."
+            "Return to Blood Aura to check whether your account connected."
         } else {
             (params["error_description"] ?: params["error"] ?: "Unexpected callback").replace("<", "&lt;").replace(">", "&gt;")
         }

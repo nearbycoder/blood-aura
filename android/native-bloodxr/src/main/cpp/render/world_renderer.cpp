@@ -1,5 +1,7 @@
 #include "world_renderer.hpp"
 
+#include <GLES3/gl31.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -18,6 +20,7 @@ constexpr uint32_t kAlign = 256;
 constexpr uint32_t kMaterialFloats = kAlign / sizeof(float);
 constexpr uint32_t kEnvAt = 2 * kAlign;
 constexpr uint32_t kFrameBytes = kEnvAt + kEnvFloats * sizeof(float);
+constexpr GLuint kInstanceBinding = 3;
 constexpr uint32_t kInstanceBytes = INSTANCE_STRIDE * sizeof(float);
 constexpr uint32_t kVertexBytes = VERTEX_STRIDE * sizeof(float);
 
@@ -50,6 +53,9 @@ bool WorldRenderer::create() {
     error_ = "This device has no OpenGL ES 3.";
     return false;
   }
+  GLint minor = 0;
+  glGetIntegerv(GL_MINOR_VERSION, &minor);
+  separate_bindings_ = major > 3 || minor >= 1;
   glGenBuffers(kRing, instances_.data());
   glGenBuffers(kRing, frames_.data());
   for (const GLuint buffer : frames_) {
@@ -64,7 +70,8 @@ bool WorldRenderer::create() {
   glGenVertexArrays(1, &empty_);
   stale_ = true;
   // The sky is in every world, so a device that can't compile it can't draw any.
-  return program(kShadeSky) != 0;
+  sky_ = program(kShadeSky);
+  return sky_ != 0;
 }
 
 void WorldRenderer::free_all() {
@@ -89,7 +96,7 @@ void WorldRenderer::context_lost() {
   programs_.clear();
   instances_.fill(0);
   frames_.fill(0);
-  material_buffer_ = empty_ = program_now_ = 0;
+  material_buffer_ = empty_ = program_now_ = sky_ = 0;
   stale_ = true;
 }
 
@@ -112,7 +119,17 @@ void WorldRenderer::set_mesh(uint32_t id, const float *vertices, uint32_t vertex
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kVertexBytes, offset(24));
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.indices);
     for (GLuint slot = 0; slot < 7; slot++) glEnableVertexAttribArray(slot);
-    for (GLuint slot = 3; slot < 7; slot++) glVertexAttribDivisor(slot, 1);
+    if (separate_bindings_) {
+      // ES 3.1 lets the mesh remember all four formats. Only the instance offset changes per draw.
+      glVertexAttribFormat(3, 3, GL_FLOAT, GL_FALSE, INST_POS * 4);
+      glVertexAttribFormat(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, INST_COLOR * 4);
+      glVertexAttribFormat(5, 4, GL_FLOAT, GL_FALSE, INST_ROT * 4);
+      glVertexAttribFormat(6, 4, GL_FLOAT, GL_FALSE, INST_SCALE * 4);
+      for (GLuint slot = 3; slot < 7; slot++) glVertexAttribBinding(slot, kInstanceBinding);
+      glVertexBindingDivisor(kInstanceBinding, 1);
+    } else {
+      for (GLuint slot = 3; slot < 7; slot++) glVertexAttribDivisor(slot, 1);
+    }
   }
   // Fresh storage each time: the last frame may still be drawing from the old.
   const GLenum usage = streams ? GL_STREAM_DRAW : GL_STATIC_DRAW;
@@ -126,7 +143,8 @@ void WorldRenderer::set_mesh(uint32_t id, const float *vertices, uint32_t vertex
 void WorldRenderer::set_materials(const float *table, uint32_t count) {
   count = std::min(count, MAX_MATERIALS);
   materials_.assign(count, {});
-  std::vector<float> padded(size_t{std::max(count, 1u)} * kMaterialFloats, 0);
+  auto &padded = material_upload_;
+  padded.resize(size_t{std::max(count, 1u)} * kMaterialFloats, 0);
   for (uint32_t i = 0; i < count; i++) {
     const float *from = table + i * MATERIAL_STRIDE;
     float *to = &padded[i * kMaterialFloats];
@@ -222,9 +240,8 @@ GLuint WorldRenderer::program(uint32_t key) {
 
 void WorldRenderer::prepare() {
   stale_ = false;
-  program(kShadeSky);
-  for (const Material &material : materials_) {
-    if (material.known) program(normalize_key(material.key | fog_ | dissolve_));
+  for (Material &material : materials_) {
+    material.shader = material.known ? program(normalize_key(material.key | fog_ | dissolve_)) : 0;
   }
 }
 
@@ -342,19 +359,22 @@ bool WorldRenderer::draw_list(const WorldModule &world, bool see_through_ones) {
     }
     const Mesh &mesh = meshes_[draw[DRAW_MESH]];
     if (mesh.count == 0 || count == 0 || first > instances || count > instances - first) continue;
-    const GLuint shader = material.known ? program(normalize_key(material.key | fog_ | dissolve_)) : 0;
-    if (!shader) {
+    if (!material.shader) {
       stats_.skipped++;
       continue;
     }
     if (at != bound) {
       bound = at;
-      use(shader);
+      use(material.shader);
       glBindBufferRange(GL_UNIFORM_BUFFER, kBlockMaterial, material_buffer_, static_cast<GLintptr>(at) * kAlign, MATERIAL_STRIDE * sizeof(float));
       set_state(material.blend, !material.two_sided, material.writes_depth);
     }
     glBindVertexArray(mesh.vao);
-    point_instances(first);
+    if (separate_bindings_) {
+      glBindVertexBuffer(kInstanceBinding, instances_[slot_], static_cast<GLintptr>(first) * kInstanceBytes, kInstanceBytes);
+    } else {
+      point_instances(first);
+    }
     glDrawElementsInstanced(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(count));
     stats_.draws++;
     stats_.triangles += static_cast<uint32_t>(mesh.count) / 3 * count;
@@ -364,9 +384,8 @@ bool WorldRenderer::draw_list(const WorldModule &world, bool see_through_ones) {
 
 /** At the far plane after everything solid, so it only shades what is left. */
 void WorldRenderer::draw_sky() {
-  const GLuint sky = program(kShadeSky);
-  if (!sky) return;
-  use(sky);
+  if (!sky_) return;
+  use(sky_);
   set_state(Blend::kSolid, false, false);
   glBindVertexArray(empty_);
   glDrawArrays(GL_TRIANGLES, 0, 3);

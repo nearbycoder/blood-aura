@@ -33,7 +33,7 @@ class WorldModule {
   bool step(double dt);
 
   /** Gives the renderer the shapes and materials that changed. Costs three comparisons when nothing did. */
-  void sync(WorldRenderer &renderer);
+  bool sync(WorldRenderer &renderer);
 
   /** After the renderer has lost everything, so that the next `sync` hands it all over again. */
   void forget_uploads();

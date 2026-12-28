@@ -25,6 +25,9 @@ jobs:
 
   build-worlds:
     runs-on: ubuntu-latest
+    env:
+      AURA_REQUIRE_RENDERER: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

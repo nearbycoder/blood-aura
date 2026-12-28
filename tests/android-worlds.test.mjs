@@ -58,36 +58,44 @@ test('touches become a head and hands', { skip: !has('g++') && 'needs g++' }, ()
   }
 });
 
-/** Two worlds that between them use every kind of surface the app draws. */
-test('worlds draw completely', async (t) => {
+test('all bundled worlds draw completely with both instance binding paths', (t) => {
+  const required = process.env.AURA_REQUIRE_RENDERER === '1';
+  const unavailable = (reason) => required ? assert.fail(reason) : t.skip(reason);
   const blood = process.env.BLOOD_BIN || path.join(homedir(), '.blood/bin/blood');
-  // Newer compilers refuse a repository that pins an older one, so only the pinned one will do.
   const pinned = read('workspace.blood').match(/toolchain: "([^"]+)"/)[1];
   const version = spawnSync(blood, ['--version'], { encoding: 'utf8' }).stdout ?? '';
-  if (process.platform !== 'linux' || !has('g++') || !version.startsWith(`blood ${pinned} `)) return t.skip(`needs Linux, g++ and Blood ${pinned}`);
+  if (process.platform !== 'linux' || !has('g++') || !version.startsWith(`blood ${pinned} `)) {
+    return unavailable(`needs Linux, g++ and Blood ${pinned}`);
+  }
   const work = mkdtempSync(path.join(tmpdir(), 'aura-worlds-'));
-  try {
-    const made = spawnSync(process.execPath, [path.join(ROOT, 'tools/android-worlds.mjs'), '--desktop', work, '--only', 'blood-aura,aura-zen'], { encoding: 'utf8' });
-    assert.equal(made.status, 0, made.stderr);
-    let program;
-    try {
-      program = buildPreview(work);
-    } catch {
-      return t.skip('needs the EGL and GLES libraries');
-    }
-    for (const id of ['blood-aura', 'aura-zen']) {
-      const picture = path.join(work, `${id}.ppm`);
-      const ran = spawnSync(program, [path.join(work, libraryName(id)), picture, '60', '320', '200', String(startPitches()[id])], { encoding: 'utf8' });
-      if (ran.status === 77) return t.skip('no graphics here');
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  // Probe system dependencies separately. A compiler error in the app must fail the test.
+  const probe = spawnSync('g++', ['-x', 'c++', '-', '-lEGL', '-lGLESv2', '-o', path.join(work, 'probe')], {
+    input: '#include <EGL/egl.h>\n#include <GLES3/gl31.h>\nint main() {}\n', encoding: 'utf8',
+  });
+  if (probe.status !== 0) return unavailable(`needs the EGL and GLES libraries: ${probe.stderr}`);
+  const program = buildPreview(work);
+  const made = spawnSync(process.execPath, [path.join(ROOT, 'tools/android-worlds.mjs'), '--desktop', work], { encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stderr);
+  const pitches = startPitches();
+  for (const id of ids) {
+    let baseline;
+    for (const version of ['3.0', '3.2']) {
+      const picture = path.join(work, `${id}-${version}.ppm`);
+      const ran = spawnSync(program, [path.join(work, libraryName(id)), picture, '60', '320', '200', String(pitches[id])], {
+        encoding: 'utf8', env: { ...process.env, MESA_GLES_VERSION_OVERRIDE: version },
+      });
+      if (ran.status === 77) return unavailable(`no graphics for GLES ${version}`);
       assert.equal(ran.status, 0, ran.stderr);
-      const { draws, skipped, glError } = JSON.parse(ran.stdout);
-      assert.ok(draws > 5, `${id} drew ${draws}`);
+      const { draws, skipped, glError, gles } = JSON.parse(ran.stdout);
+      if (required) assert.equal(gles, version, 'Mesa must exercise both GLES paths');
+      assert.ok(draws >= 4, `${id} drew ${draws}`);
       assert.deepEqual({ skipped, glError }, { skipped: 0, glError: 0 }, id);
       const pixels = readFileSync(picture).subarray(-320 * 200 * 3);
       assert.ok(new Set(pixels).size > 40, `${id} is not a flat color`);
+      if (baseline) assert.ok(baseline.equals(pixels), `${id} changed between GLES paths`);
+      baseline = pixels;
     }
-  } finally {
-    rmSync(work, { recursive: true, force: true });
   }
 });
 

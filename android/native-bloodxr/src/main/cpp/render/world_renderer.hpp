@@ -82,6 +82,7 @@ class WorldRenderer {
   };
   struct Material {
     uint32_t key = 0;
+    GLuint shader = 0;
     Blend blend = Blend::kSolid;
     bool two_sided = false;
     bool writes_depth = true;
@@ -101,12 +102,15 @@ class WorldRenderer {
 
   std::vector<Mesh> meshes_;
   std::vector<Material> materials_;
+  std::vector<float> material_upload_;
   std::unordered_map<uint32_t, GLuint> programs_;
   std::array<GLuint, kRing> instances_{};
   std::array<size_t, kRing> instance_room_{};
   std::array<GLuint, kRing> frames_{};
   GLuint material_buffer_ = 0;
   GLuint empty_ = 0;
+  GLuint sky_ = 0;
+  bool separate_bindings_ = false;
   int slot_ = 0;
 
   uint32_t fog_ = 0;

@@ -24,8 +24,7 @@ class FlatSession {
   /** Moves the world on and draws it. False once the world has stopped. */
   bool frame(const Target &target, double dt) {
     controls_.write(world_->input(), dt);
-    if (!world_->step(dt)) return false;
-    world_->sync(renderer_);
+    if (!world_->step(dt) || !world_->sync(renderer_)) return false;
     renderer_.begin(*world_, 1);
     renderer_.draw(*world_, 0, target);
     // Nothing under the finger keeps the last distance. Jumping back would move the ray, which could

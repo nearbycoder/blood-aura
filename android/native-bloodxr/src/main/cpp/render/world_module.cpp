@@ -138,8 +138,8 @@ void WorldModule::forget_uploads() {
   meshes_.clear();
 }
 
-void WorldModule::sync(WorldRenderer &renderer) {
-  if (!error_.empty()) return;
+bool WorldModule::sync(WorldRenderer &renderer) {
+  if (!error_.empty()) return false;
   const bool meshes_changed = out_[OUT_MESH_REV] != mesh_rev_;
   if (meshes_changed || out_[OUT_STREAM_REV] != stream_rev_) {
     mesh_rev_ = out_[OUT_MESH_REV];
@@ -151,6 +151,7 @@ void WorldModule::sync(WorldRenderer &renderer) {
       if (!meshes_changed && !meshes_[id].streams) continue;
       uint32_t info[MESH_INFO_WORDS] = {};
       calls_->mesh_info(world_, id, info, MESH_INFO_WORDS);
+      if (trapped()) return false;
       const uint32_t vertices = info[0], indices = info[1], rev = info[2];
       meshes_[id].streams = info[MESH_VERTEX_ROOM] != 0;
       if (meshes_[id].rev == rev) continue;
@@ -158,6 +159,7 @@ void WorldModule::sync(WorldRenderer &renderer) {
       vertices_.resize(size_t{vertices} * VERTEX_STRIDE);
       indices_.resize(indices);
       if (indices) calls_->copy_mesh(world_, id, vertices_.data(), vertices_.size(), indices_.data(), indices_.size());
+      if (trapped()) return false;
       renderer.set_mesh(id, vertices_.data(), vertices, indices_.data(), indices, meshes_[id].streams);
     }
   }
@@ -165,9 +167,10 @@ void WorldModule::sync(WorldRenderer &renderer) {
     material_rev_ = out_[OUT_MATERIAL_REV];
     float materials[MAX_MATERIALS * MATERIAL_STRIDE] = {};
     calls_->copy_materials(world_, materials, MAX_MATERIALS * MATERIAL_STRIDE);
+    if (trapped()) return false;
     renderer.set_materials(materials, out_[OUT_MATERIAL_COUNT]);
   }
-  trapped();
+  return true;
 }
 
 bool WorldModule::command(uint32_t op, uint32_t a, uint32_t b, float x, float y, float z) {

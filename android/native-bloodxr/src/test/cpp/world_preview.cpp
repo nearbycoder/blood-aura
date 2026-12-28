@@ -76,7 +76,11 @@ int main(int count, char **args) {
     if (!session.frame({targets[0], 0, 0, width, height}, i ? 1 / 60.0 : 0)) return fail(session.error());
   }
   const auto &stats = session.renderer().stats();
-  std::printf("{\"draws\":%u,\"triangles\":%u,\"skipped\":%u,\"glError\":%u}\n", stats.draws, stats.triangles, stats.skipped, glGetError());
+  GLint major = 0, minor = 0;
+  glGetIntegerv(GL_MAJOR_VERSION, &major);
+  glGetIntegerv(GL_MINOR_VERSION, &minor);
+  std::printf("{\"draws\":%u,\"triangles\":%u,\"skipped\":%u,\"glError\":%u,\"gles\":\"%d.%d\"}\n",
+              stats.draws, stats.triangles, stats.skipped, glGetError(), major, minor);
 
   glBindFramebuffer(GL_READ_FRAMEBUFFER, targets[0]);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets[1]);

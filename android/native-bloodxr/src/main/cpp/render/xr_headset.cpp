@@ -441,9 +441,8 @@ XrHeadset::Step XrHeadset::step(WorldModule &world, WorldRenderer &renderer) {
     write_pose(input + IN_HEAD, head.pose);
     for (uint32_t i = 0; i < 2; i++) write_eye(input + IN_VIEWS + i * VIEW_STRIDE, views[i].pose, views[i].fov);
     write_hands(input, frame.predictedDisplayTime, head.pose);
-    fine = world.step(dt);
+    fine = world.step(dt) && world.sync(renderer);
     if (fine) {
-      world.sync(renderer);
       renderer.begin(world, 2);
       drawn = draw_eye(eyes_[0], 0, world, renderer) && draw_eye(eyes_[1], 1, world, renderer);
       buzz(world);

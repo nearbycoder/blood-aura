@@ -236,7 +236,7 @@ export const BLOODXR_ARCADE_WORLDS = Object.freeze([
     glyph: 'AS',
     category: 'Education',
     filterGroup: 'productivity',
-    targetHz: 90,
+    targetHz: 120,
     accent: '#f5c451',
     accent2: '#38bdf8',
     dimming: 2,
@@ -284,7 +284,7 @@ export const BLOODXR_ARCADE_WORLDS = Object.freeze([
     glyph: 'AW',
     category: 'Creative',
     filterGroup: 'creative',
-    targetHz: 90,
+    targetHz: 120,
     accent: '#38bdf8',
     accent2: '#b06bff',
     dimming: 2,
@@ -3648,6 +3648,10 @@ export function mountBloodXrArcade(containerEl, options = {}) {
   let timerId = null;
   let lastTs = null;
   let resizeObserver = null;
+  let viewportObserver = null;
+  let inViewport = !win?.IntersectionObserver;
+  let wantsPlayback = false;
+  let launchStatus = null;
   let cssWidth = 0;
   let cssHeight = 0;
   let dpr = 1;
@@ -4096,8 +4100,8 @@ export function mountBloodXrArcade(containerEl, options = {}) {
     elements.badgeCompiler.textContent = world.compiler;
     elements.badgeDimming.textContent = `dim ${world.dimming}`;
     elements.badgePreset.textContent = world.previewPreset;
-    elements.launchStatus.textContent = state.lastLaunch && state.lastLaunch.worldId === world.id
-      ? `Launched ${world.title} in Simulator · ${world.targetHz} Hz · ${world.wasmPath}`
+    elements.launchStatus.textContent = state.lastLaunch?.worldId === world.id
+      ? launchStatus
       : `Simulator idle — launch ${world.title} at ${world.targetHz} Hz`;
     if (typeof canvas.setAttribute === 'function') {
       canvas.setAttribute(
@@ -4179,20 +4183,22 @@ export function mountBloodXrArcade(containerEl, options = {}) {
     };
     state.launches += 1;
     state.lastLaunch = detail;
-    if (typeof opts.onLaunchWorld === 'function') {
-      try {
-        const outcome = opts.onLaunchWorld(world, detail);
-        if (outcome && typeof outcome.then === 'function') outcome.catch(() => {});
-      } catch {
-        /* host callback failures must not break the arcade UI */
-      }
-    }
-    if (state.worldId !== world.id) {
-      state.worldId = world.id;
-      updateWorldUI(world);
-      if (!state.running) renderFrame(state.time);
-    } else {
-      elements.launchStatus.textContent = `Launched ${world.title} in Simulator · ${world.targetHz} Hz · ${world.wasmPath}`;
+    const report = (message) => {
+      if (destroyed || state.lastLaunch !== detail) return;
+      launchStatus = message;
+      if (state.worldId === world.id) elements.launchStatus.textContent = message;
+    };
+    const finish = (ok) => report(ok === false || ok === null
+      ? `Could not load ${world.title}. Try again.`
+      : `Launched ${world.title} in Simulator · ${world.targetHz} Hz · ${world.wasmPath}`);
+    report(`Loading ${world.title}…`);
+    if (state.worldId !== world.id) selectWorld(world.id);
+    try {
+      const outcome = opts.onLaunchWorld?.(world, detail);
+      if (typeof outcome?.then === 'function') outcome.then(finish, () => finish(false));
+      else finish(outcome);
+    } catch {
+      finish(false);
     }
     return world;
   }
@@ -4367,6 +4373,15 @@ export function mountBloodXrArcade(containerEl, options = {}) {
 
   function start() {
     if (destroyed) return false;
+    wantsPlayback = true;
+    return syncPlayback();
+  }
+
+  function syncPlayback() {
+    if (destroyed || !wantsPlayback || state.paused || doc.hidden || !inViewport) {
+      cancelPlayback();
+      return false;
+    }
     if (state.running) return true;
     if (reducedMotion) {
       renderFrame(state.time);
@@ -4403,6 +4418,11 @@ export function mountBloodXrArcade(containerEl, options = {}) {
   }
 
   function stop() {
+    wantsPlayback = false;
+    return cancelPlayback();
+  }
+
+  function cancelPlayback() {
     const wasRunning = state.running;
     state.running = false;
     if (rafId != null && caf) {
@@ -4424,6 +4444,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
   function togglePause() {
     if (destroyed) return false;
     state.paused = !state.paused;
+    syncPlayback();
     if (elements.pauseButton) {
       elements.pauseButton.textContent = state.paused ? 'Resume' : 'Pause';
       elements.pauseButton.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
@@ -4484,6 +4505,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
     destroyed = true;
     stop();
     listeners.dispose();
+    viewportObserver?.disconnect();
     try {
       resizeObserver?.disconnect?.();
     } catch {
@@ -4610,6 +4632,15 @@ export function mountBloodXrArcade(containerEl, options = {}) {
       if (key.startsWith('Arrow') && !state.running) renderFrame(state.time);
     }
   });
+
+  listeners.on(doc, 'visibilitychange', syncPlayback);
+  if (win?.IntersectionObserver) {
+    viewportObserver = new win.IntersectionObserver((entries) => {
+      inViewport = entries.at(-1).isIntersecting;
+      syncPlayback();
+    });
+    viewportObserver.observe(canvas);
+  }
 
   // Resize observer + window resize fallback.
   const ResizeObserverCtor = (win && typeof win.ResizeObserver === 'function')

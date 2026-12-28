@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { LIVE_WASM_WORLD_IDS } from '../site/js/live-wasm-runner.js';
 import { BLOODXR_ARCADE_WORLDS } from '../site/js/bloodxr-arcade.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -454,30 +455,30 @@ test('all 12 world definitions, names, categories, Hz and dimming stats are refe
     assert.ok(body.includes(`${world.targetHz} Hz`), `${world.id} target ${world.targetHz} Hz`);
     assert.ok(body.includes(`dim ${world.dimming}`), `${world.id} dimming ${world.dimming}`);
     assert.ok(body.includes(`${world.id}.wasm`), `${world.id} module filename`);
-    assert.ok(moduleScript.includes(`'${world.id}'`), `${world.id} must be in module WORLD_IDS`);
+    assert.ok(LIVE_WASM_WORLD_IDS.includes(world.id));
   }
 });
 
-test('module WORLD_IDS exactly matches the 9 arcade world ids in order', () => {
-  const block = moduleScript.match(/const WORLD_IDS = Object\.freeze\(\[([\s\S]*?)\]\);/);
-  assert.ok(block, 'WORLD_IDS declaration missing');
-  const idsInScript = [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-  assert.deepEqual(idsInScript, BLOODXR_ARCADE_WORLDS.map((world) => world.id));
+test('the live runner supplies the same 12 ids in catalog order', () => {
+  assert.ok(moduleScript.includes('LIVE_WASM_WORLD_IDS as WORLD_IDS'));
+  assert.deepEqual(LIVE_WASM_WORLD_IDS, BLOODXR_ARCADE_WORLDS.map((world) => world.id));
 });
 
 /* ── 6. Module wiring, deep links, palette & service worker ──────────────── */
 
 test('inline module scripts import and mount all three required modules', () => {
-  assert.match(moduleScript, /import\s*\{\s*mountLiveWasmRunner\s*\}\s*from\s*'\.\/js\/live-wasm-runner\.js'/);
-  assert.match(moduleScript, /import\s*\{\s*mountBloodXrArcade\s*\}\s*from\s*'\.\/js\/bloodxr-arcade\.js'/);
-  assert.match(moduleScript, /import\s*\{\s*mountWasmBenchCharts\s*\}\s*from\s*'\.\/js\/wasm-bench-charts\.js'/);
+  assert.ok(moduleScript.includes("mountLiveWasmRunner } from './js/live-wasm-runner.js'"));
+  assert.ok(moduleScript.includes("await import('./js/bloodxr-arcade.js')"));
+  assert.ok(moduleScript.includes("await import('./js/wasm-bench-charts.js')"));
 
   assert.match(moduleScript, /new URLSearchParams\(window\.location\.search\)/);
   assert.match(moduleScript, /params\.get\('world'\)/);
   assert.match(moduleScript, /WORLD_IDS\.includes\(/);
   assert.match(moduleScript, /mountLiveWasmRunner\(stageEl,\s*\{[\s\S]*?world:\s*initialWorld/);
-  assert.match(moduleScript, /mountBloodXrArcade\(catalogEl,\s*\{\s*world:\s*initialWorld\s*\}\)/);
-  assert.match(moduleScript, /mountWasmBenchCharts\(benchEl,\s*\{[\s\S]*?world:\s*initialWorld/);
+  assert.ok(moduleScript.includes('onLaunchWorld: playWorld'));
+  assert.ok(moduleScript.includes('liveRunner.loadWorld(id)'));
+  assert.ok(moduleScript.includes('onWorldReady: showWorld'));
+  assert.ok(moduleScript.includes('mountWasmBenchCharts(benchEl, { selectedId:'));
 
   for (const id of ['live-wasm-stage', 'arcade-catalog-mount', 'bench-charts-mount']) {
     assert.ok(moduleScript.includes(`getElementById('${id}')`), `script must look up #${id}`);

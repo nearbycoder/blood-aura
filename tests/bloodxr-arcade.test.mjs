@@ -492,6 +492,7 @@ function makeRafScheduler() {
 
 function setupEnv(mountOptions = {}, envOptions = {}) {
   const win = new FakeWindow();
+  if (envOptions.IntersectionObserver) win.IntersectionObserver = envOptions.IntersectionObserver;
   win._reducedMotion = Boolean(envOptions.reducedMotion);
   if (envOptions.dpr !== undefined) win.devicePixelRatio = envOptions.dpr;
   if (envOptions.scheduler) {
@@ -681,16 +682,16 @@ test('every world targets 120 Hz or 90 Hz with the expected rate mix', () => {
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-pulse'].targetHz, 120);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-cinema'].targetHz, 90);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-zen'].targetHz, 90);
-  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-solar'].targetHz, 90);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-solar'].targetHz, 120);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-beats'].targetHz, 120);
-  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-whiteboard'].targetHz, 90);
+  assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-whiteboard'].targetHz, 120);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-tabletop'].targetHz, 90);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-cyberdeck'].targetHz, 120);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-earth'].targetHz, 90);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-synth'].targetHz, 120);
   assert.equal(BLOODXR_ARCADE_WORLD_BY_ID['aura-studio3d'].targetHz, 120);
-  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 120).length, 6);
-  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 90).length, 6);
+  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 120).length, 8);
+  assert.equal(BLOODXR_ARCADE_WORLDS.filter((w) => w.targetHz === 90).length, 4);
 });
 
 test('every world carries one of the twelve exact categories', () => {
@@ -1973,6 +1974,61 @@ test('pause button pauses time while step/advance resumes on toggle', () => {
   assert.equal(controller.getState().paused, false);
   controller.step(100);
   assert.ok(controller.getState().time > pausedTime);
+});
+
+test('a hidden or paused Arcade preview schedules no frames and respects a manual stop', () => {
+  const scheduler = makeRafScheduler();
+  let visible;
+  let disconnected = false;
+  class IntersectionObserver {
+    constructor(callback) { visible = value => callback([{ isIntersecting: value }]); }
+    observe() {}
+    disconnect() { disconnected = true; }
+  }
+  const { controller, doc } = setupEnv({ autoStart: true }, { scheduler, IntersectionObserver });
+  assert.equal(scheduler.pendingCount, 0);
+  visible(true);
+  assert.equal(scheduler.pendingCount, 1);
+  controller.togglePause();
+  assert.equal(scheduler.pendingCount, 0);
+  visible(false);
+  visible(true);
+  assert.equal(scheduler.pendingCount, 0);
+  controller.togglePause();
+  assert.equal(scheduler.pendingCount, 1);
+  doc.hidden = true;
+  doc.dispatchEvent({ type: 'visibilitychange' });
+  assert.equal(scheduler.pendingCount, 0);
+  doc.hidden = false;
+  doc.dispatchEvent({ type: 'visibilitychange' });
+  assert.equal(scheduler.pendingCount, 1);
+  visible(false);
+  assert.equal(scheduler.pendingCount, 0);
+  controller.stop();
+  visible(true);
+  assert.equal(scheduler.pendingCount, 0);
+  controller.destroy();
+  assert.ok(disconnected);
+});
+
+test('only the latest successful load can claim a world is running', async () => {
+  const results = [];
+  const { controller } = setupEnv({ onLaunchWorld: () => new Promise(resolve => results.push(resolve)) });
+  const status = controller.elements.launchStatus;
+  controller.launchWorld('aura-solar');
+  assert.match(status.textContent, /Loading Aura Solar/);
+  controller.launchWorld('aura-beats');
+  results[0](true);
+  await Promise.resolve();
+  assert.match(status.textContent, /Loading Aura Beats/);
+  results[1](false);
+  await Promise.resolve();
+  assert.match(status.textContent, /Could not load Aura Beats/);
+  controller.launchWorld('aura-beats');
+  results[2](true);
+  await Promise.resolve();
+  assert.match(status.textContent, /Launched Aura Beats/);
+  controller.destroy();
 });
 
 test('rAF animation loop advances time, renders frames and cancels cleanly', () => {

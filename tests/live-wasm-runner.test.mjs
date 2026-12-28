@@ -26,9 +26,9 @@ const EXPECTED_WORLDS = [
   { id: 'aura-pulse', title: 'Aura Pulse', targetHz: 120, category: 'Arcade', accent: '#2dffb3', defaultDimming: 4 },
   { id: 'aura-cinema', title: 'Aura Cinema', targetHz: 90, category: 'Cinema', accent: '#ffb347', defaultDimming: 5 },
   { id: 'aura-zen', title: 'Aura Zen', targetHz: 90, category: 'Meditation', accent: '#7dd3fc', defaultDimming: 1 },
-  { id: 'aura-solar', title: 'Aura Solar', targetHz: 90, category: 'Education', accent: '#f5c451', defaultDimming: 2 },
+  { id: 'aura-solar', title: 'Aura Solar', targetHz: 120, category: 'Education', accent: '#f5c451', defaultDimming: 2 },
   { id: 'aura-beats', title: 'Aura Beats', targetHz: 120, category: 'Music', accent: '#b06bff', defaultDimming: 3 },
-  { id: 'aura-whiteboard', title: 'Aura Whiteboard', targetHz: 90, category: 'Creative', accent: '#38bdf8', defaultDimming: 2 },
+  { id: 'aura-whiteboard', title: 'Aura Whiteboard', targetHz: 120, category: 'Creative', accent: '#38bdf8', defaultDimming: 2 },
   { id: 'aura-tabletop', title: 'Aura Tabletop', targetHz: 90, category: 'Tabletop', accent: '#ff8aa3', defaultDimming: 2 },
   { id: 'aura-cyberdeck', title: 'Aura Cyber Deck', targetHz: 120, category: 'Telemetry', accent: '#22d3ee', defaultDimming: 4 },
   { id: 'aura-earth', title: 'Aura Earth Globe', targetHz: 90, category: 'Education', accent: '#38bdf8', defaultDimming: 3 },
@@ -1316,6 +1316,33 @@ test('mount world selector and loadWorld switch among ALL 12 real WASM worlds wi
   } finally {
     controller.destroy();
   }
+});
+
+test('switching and closing abort pending world downloads, and only successful loads notify the page', async () => {
+  const disk = makeDiskFetch();
+  const pending = [];
+  const loaded = [];
+  const { controller } = makeMount({
+    fetch(url, { signal }) {
+      if (url.endsWith('aura-solar.wasm')) return disk.fetch(url);
+      pending.push(signal);
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    },
+    onWorldReady(world) { loaded.push(world.id); },
+  });
+  assert.equal(pending[0].aborted, false);
+  const selected = controller.loadWorld('aura-solar');
+  assert.equal(pending[0].aborted, true);
+  assert.equal(await controller.ready, null);
+  assert.ok(await selected);
+  assert.deepEqual(loaded, ['aura-solar']);
+  const unfinished = controller.loadWorld('aura-zen');
+  controller.destroy();
+  assert.equal(pending[1].aborted, true);
+  assert.equal(await unfinished, null);
+  assert.deepEqual(loaded, ['aura-solar']);
 });
 
 test('mount handles fetch failure with a graceful error banner, then recovers when network returns', async () => {

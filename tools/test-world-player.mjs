@@ -55,19 +55,19 @@ try {
   cdp.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
     errors.push(exceptionDetails.exception?.description || exceptionDetails.text);
   });
-  const load = async () => {
+  const load = async (destination = url) => {
     let timeout;
     const loaded = new Promise((resolve, reject) => {
       cdp.on('Page.loadEventFired', resolve);
       timeout = setTimeout(() => reject(new Error('The simulator did not load.')), 30000);
     });
     try {
-      await cdp.send('Page.navigate', { url });
+      await cdp.send('Page.navigate', { url: destination });
       await loaded;
     } finally {
       clearTimeout(timeout);
     }
-    await inPage(() => waitUntil(() => window.__bloodAura));
+    if (destination === url) await inPage(() => waitUntil(() => window.__bloodAura));
   };
   await load();
   await inPage(async () => {
@@ -108,8 +108,28 @@ try {
     return [__bloodAura.ui.playableWorld().id, __bloodAura.simStage._running, document.querySelectorAll('#xr-player canvas').length];
   });
   assert.deepEqual(closed, [ids.at(-1), true, 0]);
-  assert.deepEqual(errors, []);
   console.log('Voice, switching, and workspace resume passed.');
+  await load(url + 'arcade.html?world=aura-studio3d');
+  const share = await inPage(async () => {
+    const active = id => document.documentElement.dataset.world === id &&
+      document.querySelector('[data-lwr-root]')?.dataset.world === id &&
+      document.querySelector('[data-world-link].is-active')?.dataset.worldLink === id &&
+      new URL(location.href).searchParams.get('world') === id;
+    await waitUntil(() => active('aura-studio3d'));
+    document.getElementById('arcade-catalog-mount').scrollIntoView();
+    await waitUntil(() => document.querySelector('[data-bxr-world-id="aura-solar"]'));
+    document.querySelector('[data-bxr-world-id="aura-solar"]').click();
+    document.querySelector('[data-bxr-action="launch"]').click();
+    await waitUntil(() => active('aura-solar') && document.activeElement?.hasAttribute('data-lwr-canvas'));
+    document.querySelector('[data-lwr-world="aura-beats"]').click();
+    await waitUntil(() => active('aura-beats'));
+    return location.href;
+  });
+  assert.equal(share, url + 'arcade.html?world=aura-beats');
+  await load(share);
+  await inPage(() => waitUntil(() => document.documentElement.dataset.world === 'aura-beats'));
+  assert.deepEqual(errors, []);
+  console.log('Offline Arcade deep link, catalog launch, player selection and reload passed.');
 } finally {
   await closeChrome(chrome?.proc, cdp);
   server.close();

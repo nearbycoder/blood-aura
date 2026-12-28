@@ -163,9 +163,9 @@ export const LIVE_WASM_WORLDS = Object.freeze([
   liveWorld({ id: 'aura-pulse', title: 'Aura Pulse', targetHz: 120, category: 'Arcade', accent: '#2dffb3', defaultDimming: 4 }),
   liveWorld({ id: 'aura-cinema', title: 'Aura Cinema', targetHz: 90, category: 'Cinema', accent: '#ffb347', defaultDimming: 5 }),
   liveWorld({ id: 'aura-zen', title: 'Aura Zen', targetHz: 90, category: 'Meditation', accent: '#7dd3fc', defaultDimming: 1 }),
-  liveWorld({ id: 'aura-solar', title: 'Aura Solar', targetHz: 90, category: 'Education', accent: '#f5c451', defaultDimming: 2 }),
+  liveWorld({ id: 'aura-solar', title: 'Aura Solar', targetHz: 120, category: 'Education', accent: '#f5c451', defaultDimming: 2 }),
   liveWorld({ id: 'aura-beats', title: 'Aura Beats', targetHz: 120, category: 'Music', accent: '#b06bff', defaultDimming: 3 }),
-  liveWorld({ id: 'aura-whiteboard', title: 'Aura Whiteboard', targetHz: 90, category: 'Creative', accent: '#38bdf8', defaultDimming: 2 }),
+  liveWorld({ id: 'aura-whiteboard', title: 'Aura Whiteboard', targetHz: 120, category: 'Creative', accent: '#38bdf8', defaultDimming: 2 }),
   liveWorld({ id: 'aura-tabletop', title: 'Aura Tabletop', targetHz: 90, category: 'Tabletop', accent: '#ff8aa3', defaultDimming: 2 }),
   liveWorld({ id: 'aura-cyberdeck', title: 'Aura Cyber Deck', targetHz: 120, category: 'Telemetry', accent: '#22d3ee', defaultDimming: 4 }),
   liveWorld({ id: 'aura-earth', wasmPath: './xr/aura-earth.wasm', title: 'Aura Earth Globe', targetHz: 90, category: 'Education', accent: '#38bdf8', defaultDimming: 3 }),
@@ -1909,6 +1909,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     rafId: null,
     rafScheduled: false,
     loadToken: 0,
+    pendingFetch: null,
     destroyed: false,
   };
 
@@ -2283,7 +2284,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     return world.wasmPath;
   }
 
-  async function fetchWorldBytes(world) {
+  async function fetchWorldBytes(world, signal) {
     // Test / offline overrides first.
     if (typeof opts.wasmLoader === 'function') {
       const provided = await opts.wasmLoader(world, resolveWasmUrl(world));
@@ -2307,7 +2308,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     if (typeof fetchImpl !== 'function') {
       throw new Error('fetch() is unavailable in this environment');
     }
-    const response = await fetchImpl(url);
+    const response = await fetchImpl(url, { signal });
     if (response === null || response === undefined) throw new Error(`empty response for ${url}`);
     if (typeof response === 'object' && response.ok === false) {
       throw new Error(`HTTP ${response.status ?? 'error'} for ${url}`);
@@ -2335,6 +2336,8 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     const def = typeof target === 'string' ? worldById[target] : worldById[target?.id];
     if (!def) return null;
     const token = ++state.loadToken;
+    state.pendingFetch?.abort();
+    state.pendingFetch = null;
 
     // Dispose the old world before booting the replacement.
     if (state.session) {
@@ -2373,7 +2376,8 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
       const cacheKey = def.wasmPath;
       let module = compiledModuleCache.get(cacheKey) || null;
       if (!module) {
-        const bytes = await fetchWorldBytes(def);
+        state.pendingFetch = new AbortController();
+        const bytes = await fetchWorldBytes(def, state.pendingFetch.signal);
         if (state.destroyed || token !== state.loadToken) return null;
         module = await BloodXrWasmSession.compileModule(bytes);
         if (state.destroyed || token !== state.loadToken) return null;
@@ -2404,6 +2408,8 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
       syncWorldChrome();
       syncHud();
       renderFrame();
+      // Only the winning load can update the page's selection and share link.
+      opts.onWorldReady?.(def);
       return session;
     } catch (error) {
       if (state.destroyed || token !== state.loadToken) return null;
@@ -2414,6 +2420,8 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
       syncHud();
       renderFrame();
       return null;
+    } finally {
+      if (token === state.loadToken) state.pendingFetch = null;
     }
   }
 
@@ -2744,6 +2752,8 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     if (state.destroyed) return false;
     state.destroyed = true;
     state.loadToken += 1;
+    state.pendingFetch?.abort();
+    state.pendingFetch = null;
     cancelLoop();
     for (const cleanup of cleanups.splice(0)) {
       try { cleanup(); } catch { /* ignore */ }

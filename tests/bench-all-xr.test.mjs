@@ -8,6 +8,9 @@ import { readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { benchAllXr, formatMarkdownReport } from '../tools/bench-all-xr.mjs';
+import { BLOODXR_ARCADE_WORLD_BY_ID } from '../site/js/bloodxr-arcade.js';
+import { LIVE_WASM_WORLD_BY_ID } from '../site/js/live-wasm-runner.js';
+import { BENCHMARK_BY_ID } from '../site/js/wasm-bench-charts.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const toolPath = resolve(root, 'tools/bench-all-xr.mjs');
@@ -45,6 +48,10 @@ test('every Blood XR binary stays well under its refresh budget for all measured
     assert.equal(entry.error, undefined, `${entry.name} should not error`);
     assert.equal(entry.stats.count, 120, `${entry.name} should sample 120 frames`);
     assert.equal(entry.budget.targetHz, entry.boot.targetHz);
+    for (const catalog of [BLOODXR_ARCADE_WORLD_BY_ID, LIVE_WASM_WORLD_BY_ID, BENCHMARK_BY_ID]) {
+      assert.equal(catalog[entry.name].targetHz, entry.boot.targetHz, `${entry.name} target in browser catalog`);
+    }
+    assert.equal(BENCHMARK_BY_ID[entry.name].gzipBytes, entry.gzipBytes, `${entry.name} gzip size in benchmark chart`);
     assert.equal(entry.budget.frameBudgetUs, Math.round((1_000_000 / entry.budget.targetHz) * 1000) / 1000);
     assert.ok(
       entry.stats.p99Us <= entry.budget.p99LimitUs,

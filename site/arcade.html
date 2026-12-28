@@ -865,7 +865,7 @@
                 <span class="arcade-world-body">
                   <span class="arcade-world-top"><b>Aura Solar</b><em>Education</em></span>
                   <span class="arcade-world-desc">An eight-planet orrery you can grab and tilt.</span>
-                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 2</span><span>aura-solar.wasm</span></span>
+                  <span class="arcade-world-meta"><span>120 Hz</span><span>dim 2</span><span>aura-solar.wasm</span></span>
                 </span>
               </a>
             </li>
@@ -885,7 +885,7 @@
                 <span class="arcade-world-body">
                   <span class="arcade-world-top"><b>Aura Whiteboard</b><em>Creative</em></span>
                   <span class="arcade-world-desc">Infinite mid-air canvas with prism-ink ribbons.</span>
-                  <span class="arcade-world-meta"><span>90 Hz</span><span>dim 2</span><span>aura-whiteboard.wasm</span></span>
+                  <span class="arcade-world-meta"><span>120 Hz</span><span>dim 2</span><span>aura-whiteboard.wasm</span></span>
                 </span>
               </a>
             </li>
@@ -999,68 +999,85 @@
   </noscript>
 
   <script type="module">
-    import { mountLiveWasmRunner } from './js/live-wasm-runner.js';
-    import { mountBloodXrArcade } from './js/bloodxr-arcade.js';
-    import { mountWasmBenchCharts } from './js/wasm-bench-charts.js';
-
-    const WORLD_IDS = Object.freeze([
-      'blood-aura',
-      'aura-pulse',
-      'aura-cinema',
-      'aura-zen',
-      'aura-solar',
-      'aura-beats',
-      'aura-whiteboard',
-      'aura-tabletop',
-      'aura-cyberdeck',
-      'aura-earth',
-      'aura-synth',
-      'aura-studio3d',
-    ]);
+    import { LIVE_WASM_WORLD_IDS as WORLD_IDS, mountLiveWasmRunner } from './js/live-wasm-runner.js';
 
     const params = new URLSearchParams(window.location.search);
     const requestedWorld = (params.get('world') || '').trim().toLowerCase();
     const initialWorld = WORLD_IDS.includes(requestedWorld) ? requestedWorld : 'blood-aura';
-
-    document.documentElement.dataset.world = initialWorld;
-
-    for (const link of document.querySelectorAll('[data-world-link]')) {
-      const isActive = link.getAttribute('data-world-link') === initialWorld;
-      link.classList.toggle('is-active', isActive);
-      if (isActive) {
-        link.setAttribute('aria-current', 'page');
-        link.setAttribute('aria-pressed', 'true');
-      } else {
-        link.removeAttribute('aria-current');
-        link.removeAttribute('aria-pressed');
-      }
-    }
-
     const stageEl = document.getElementById('live-wasm-stage');
     const catalogEl = document.getElementById('arcade-catalog-mount');
     const benchEl = document.getElementById('bench-charts-mount');
+    let catalog, charts;
 
-    const liveRunner = stageEl
-      ? mountLiveWasmRunner(stageEl, {
-          world: initialWorld,
-          worldId: initialWorld,
-          worlds: WORLD_IDS,
-          urlParam: 'world',
-        })
-      : null;
+    // The URL, cards and benchmark highlight follow the module that actually booted.
+    function showWorld({ id }) {
+      document.documentElement.dataset.world = id;
+      for (const link of document.querySelectorAll('[data-world-link]')) {
+        const selected = link.dataset.worldLink === id;
+        link.classList.toggle('is-active', selected);
+        if (selected) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      if (catalog && catalog.worldId !== id) catalog.selectWorld(id);
+      if (charts && charts.getState().selectedId !== id) charts.selectWorld(id);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('world') !== id && (url.searchParams.has('world') || id !== initialWorld)) {
+        url.searchParams.set('world', id);
+        history.replaceState(history.state, '', url);
+      }
+    }
 
-    const catalog = catalogEl
-      ? mountBloodXrArcade(catalogEl, { world: initialWorld })
-      : null;
+    const liveRunner = mountLiveWasmRunner(stageEl, { world: initialWorld, onWorldReady: showWorld });
 
-    const charts = benchEl
-      ? mountWasmBenchCharts(benchEl, {
-          worlds: WORLD_IDS,
-          world: initialWorld,
-          liveRunner,
-          catalog,
-        })
-      : null;
+    async function playWorld({ id }) {
+      const current = liveRunner.getTelemetry();
+      const loaded = (current.worldId === id && current.loaded) || await liveRunner.loadWorld(id);
+      if (liveRunner.getTelemetry().worldId !== id) return false;
+      if (loaded) liveRunner.start();
+      liveRunner.canvas.focus({ preventScroll: true });
+      liveRunner.canvas.scrollIntoView({ block: 'center' });
+      return Boolean(loaded);
+    }
+
+    for (const link of document.querySelectorAll('[data-world-link], .arcade-quick-pill')) {
+      const id = new URL(link.href).searchParams.get('world');
+      if (!WORLD_IDS.includes(id)) continue;
+      link.addEventListener('click', (event) => {
+        if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        playWorld({ id });
+      });
+    }
+
+    // These two sections sit several screens below the player. Load them just before use.
+    function whenNear(element, mount) {
+      const load = () => mount().catch(() => {
+        const retry = document.createElement('button');
+        retry.className = 'btn btn-glass';
+        retry.textContent = 'Try loading this section again';
+        retry.onclick = load;
+        element.replaceChildren(retry);
+      });
+      if (!window.IntersectionObserver) return load();
+      const observer = new IntersectionObserver((entries) => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        load();
+      }, { rootMargin: '600px' });
+      observer.observe(element);
+    }
+
+    whenNear(catalogEl, async () => {
+      const { mountBloodXrArcade } = await import('./js/bloodxr-arcade.js');
+      catalog = mountBloodXrArcade(catalogEl, {
+        world: document.documentElement.dataset.world || initialWorld,
+        onLaunchWorld: playWorld,
+      });
+    });
+    whenNear(benchEl, async () => {
+      const { mountWasmBenchCharts } = await import('./js/wasm-bench-charts.js');
+      charts = mountWasmBenchCharts(benchEl, { selectedId: document.documentElement.dataset.world || initialWorld });
+    });
 
     // Optional Cmd+K / Ctrl+K command palette (progressive enhancement).
     import('./js/command-palette.js')

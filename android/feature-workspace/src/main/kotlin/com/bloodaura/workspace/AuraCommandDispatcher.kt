@@ -126,7 +126,11 @@ class AuraCommandDispatcher(
         }
     }
 
-    override suspend fun dispatch(command: AuraCommand): AuraCommandResult = mutex.withLock {
+    override suspend fun dispatch(command: AuraCommand): AuraCommandResult = applyCommand(command, includeState = true)
+
+    override suspend fun dispatchLocal(command: AuraCommand): AuraCommandResult = applyCommand(command, includeState = false)
+
+    private suspend fun applyCommand(command: AuraCommand, includeState: Boolean): AuraCommandResult = mutex.withLock {
         val before = _state.value
         val raw = try {
             handle(command)
@@ -142,7 +146,7 @@ class AuraCommandDispatcher(
             _state.value = before
             before
         }
-        raw.copy(stateJson = AuraJson.encodeState(updated))
+        if (includeState) raw.copy(stateJson = AuraJson.encodeState(updated)) else raw
     }
 
     // ── Command router ──────────────────────────────────────────────────────
@@ -246,7 +250,6 @@ class AuraCommandDispatcher(
             else -> return fail("close_app requires windowId, titleMatch, or closeAll=true")
         }
         closed.forEach { window ->
-            audioRouter.removeWindow(window.id)
             platform.closeWindow(window.id, window.target, window.kind)
             if (window.kind == WindowKind.BLOOD_XR_WORLD) {
                 platform.closeBloodXrWorld(window.worldId ?: window.target, window.id)
@@ -624,7 +627,6 @@ class AuraCommandDispatcher(
             val dpWindows = windowManager.windows.filter { it.kind == WindowKind.DP_IN_STREAM }
             dpWindows.forEach { window ->
                 windowManager.closeWindow(window.id, now)?.let { closed ->
-                    audioRouter.removeWindow(closed.id)
                     platform.closeWindow(closed.id, closed.target, closed.kind)
                 }
             }
@@ -761,12 +763,10 @@ class AuraCommandDispatcher(
             saved.audio.eqPreset,
             saved.audio.spatialAnchorAudio,
         )
-        audioRouter.resetAnchors()
         handGestures.setPalmMenuHands(saved.input.palmMenuHand)
         puckController.setMode(saved.input.puckTouchpadMode)
 
         val restoredWindows = windowManager.state.value.windows
-        restoredWindows.forEach { audioRouter.anchorWindow(it.id, it.pose) }
         val restoredHardware = saved.hardware.copy(
             dimmingLevel = dimmer.level,
             autoDimming = dimmer.auto,
@@ -1001,8 +1001,7 @@ class AuraCommandDispatcher(
     private fun succeed(next: AuraWorkspaceState, summary: String): AuraCommandResult {
         val before = _state.value
         val normalized = next.syncAll()
-        notifyWindowChanges(before, normalized)
-        syncAudioAnchors(before, normalized)
+        syncWindowChanges(before, normalized)
         _state.value = normalized
         return AuraCommandResult(true, summary)
     }
@@ -1036,27 +1035,19 @@ class AuraCommandDispatcher(
         ).normalizeFocus()
     }
 
-    private fun notifyWindowChanges(before: AuraWorkspaceState, after: AuraWorkspaceState) {
-        val beforeById = before.windows.associateBy { it.id }
-        for (window in after.windows) {
-            val old = beforeById[window.id]
-            if (old == null || old != window) {
-                platform.updateWindow(window)
-            }
-        }
-    }
+    private fun syncWindowChanges(before: AuraWorkspaceState, after: AuraWorkspaceState) {
+        if (before.windows === after.windows) return
 
-    private fun syncAudioAnchors(before: AuraWorkspaceState, after: AuraWorkspaceState) {
-        val afterIds = after.windows.map { it.id }.toSet()
-        for (old in before.windows) {
-            if (old.id !in afterIds) audioRouter.removeWindow(old.id)
-        }
+        // Removing matched ids leaves just the closed windows. Reuse this one
+        // index for native updates and spatial sound instead of scanning per window.
+        val remaining = before.windows.associateByTo(HashMap()) { it.id }
+        val moved = ArrayList<SpatialWindow>()
         for (window in after.windows) {
-            val old = before.windows.firstOrNull { it.id == window.id }
-            if (old == null || old.pose != window.pose) {
-                audioRouter.anchorWindow(window.id, window.pose)
-            }
+            val old = remaining.remove(window.id)
+            if (old != window) platform.updateWindow(window)
+            if (old?.pose != window.pose) moved.add(window)
         }
+        audioRouter.updateWindowAnchors(moved, remaining.keys)
     }
 
     private fun findWindow(windowId: String?, titleMatch: String?): SpatialWindow? {

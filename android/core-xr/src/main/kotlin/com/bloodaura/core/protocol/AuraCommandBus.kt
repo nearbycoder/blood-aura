@@ -30,6 +30,12 @@ interface AuraCommandBus {
      */
     suspend fun dispatch(command: AuraCommand): AuraCommandResult
 
+    /**
+     * Local controls observe [state] directly and need only success and the summary.
+     * Implementations may skip encoding [AuraCommandResult.stateJson] on this path.
+     */
+    suspend fun dispatchLocal(command: AuraCommand): AuraCommandResult = dispatch(command)
+
     /** Parks a window out of view without closing it. Not part of the voice protocol. */
     suspend fun minimizeWindow(windowId: String): AuraCommandResult =
         AuraCommandResult(false, "Parking windows is not supported here")

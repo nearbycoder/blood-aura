@@ -2,6 +2,7 @@ package com.bloodaura.workspace
 
 import com.bloodaura.core.hardware.DpInSource
 import com.bloodaura.core.hardware.DpInSourceKind
+import com.bloodaura.core.hardware.SpatialAudioRouter
 import com.bloodaura.core.protocol.AnchorMode
 import com.bloodaura.core.protocol.ArrangeWorkspaceCommand
 import com.bloodaura.core.protocol.AudioControlCommand
@@ -59,6 +60,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -193,6 +195,65 @@ class AuraCommandDispatcherTest {
             now += ms
             return now
         }
+    }
+
+    @Test
+    fun localControlsShareUnchangedWindowsWhileProtocolResponsesKeepFullState() = runTest {
+        val h = Harness()
+        repeat(32) { index ->
+            val opened = h.dispatcher.dispatchLocal(OpenAppCommand("test.app$index", WindowKind.ANDROID_APP))
+            assertTrue(opened.success)
+            assertEquals("{}", opened.stateJson)
+        }
+        val before = h.state()
+        assertSame(before, before.normalizeFocus())
+        h.platform.updatedWindows.clear()
+        val local = h.dispatcher.dispatchLocal(SetDisplayBrightnessCommand(60))
+        assertTrue(local.success)
+        assertEquals("{}", local.stateJson)
+        assertEquals(before.revision + 1, h.state().revision)
+        assertSame(before.windows, h.state().windows)
+        assertTrue(h.platform.updatedWindows.isEmpty())
+        val unchanged = h.state()
+        val failure = h.dispatcher.dispatchLocal(FocusWindowCommand(windowId = "missing"))
+        assertFalse(failure.success)
+        assertSame(unchanged, h.state())
+        val full = h.send(ListOpenWindowsCommand)
+        assertEquals(AuraJson.encodeState(h.state()), full.stateJson)
+        assertEquals(32, AuraJson.decodeState(full.stateJson).windows.size)
+        val fullFailure = h.send(FocusWindowCommand(windowId = "missing"))
+        assertFalse(fullFailure.success)
+        assertEquals(full.stateJson, fullFailure.stateJson)
+    }
+
+    @Test
+    fun layoutRestoreAndClosePublishCompleteAnchorSetsWithoutIntermediatePositions() = runTest {
+        val updates = mutableListOf<Set<String>>()
+        val router = SpatialAudioRouter(onStateChanged = { updates += it.anchors.keys.toSet() })
+        val bus = AuraCommandDispatcher(audioRouter = router)
+        repeat(8) { index ->
+            assertTrue(bus.dispatchLocal(OpenAppCommand("test.app$index", WindowKind.ANDROID_APP)).success)
+        }
+        val ids = bus.state.value.windows.map { it.id }.toSet()
+        assertEquals(8, ids.size)
+        val original = router.state.value.anchors
+        assertTrue(bus.dispatchLocal(SaveWorkspaceSnapshotCommand("panels")).success)
+        updates.clear()
+        assertTrue(bus.dispatchLocal(ArrangeWorkspaceCommand(WorkspaceLayout.TIERED_WALL)).success)
+        assertEquals(listOf(ids), updates)
+        for (window in bus.state.value.windows) {
+            val anchor = requireNotNull(router.anchorFor(window.id))
+            assertEquals(window.pose.azimuthDeg, anchor.azimuthDeg, 0.001f)
+            assertEquals(window.pose.distanceMeters, anchor.distanceMeters, 0.001f)
+        }
+        updates.clear()
+        assertTrue(bus.dispatchLocal(CloseAppCommand(closeAll = true)).success)
+        assertEquals(listOf(emptySet<String>()), updates)
+        assertTrue(router.state.value.anchors.isEmpty())
+        updates.clear()
+        assertTrue(bus.dispatchLocal(LoadWorkspaceSnapshotCommand("panels")).success)
+        assertEquals(original, router.state.value.anchors)
+        assertEquals(listOf(ids), updates.filter { it.isNotEmpty() })
     }
 
     // ── 1. open_app ─────────────────────────────────────────────────────────

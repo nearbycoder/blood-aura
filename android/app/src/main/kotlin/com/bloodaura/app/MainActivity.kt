@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
     private fun voicePanelFor(scope: CoroutineScope): VoicePanel? {
         val orchestrator = runtime.voiceBridge as? VoiceToVoiceOrchestrator ?: return null
         val select: (String, String) -> Unit = { voiceId, language ->
-            scope.launch { runtime.commandBus.dispatch(SetVoicePersonaCommand(voiceId = voiceId, language = language)) }
+            scope.launch { runtime.commandBus.dispatchLocal(SetVoicePersonaCommand(voiceId = voiceId, language = language)) }
         }
         return { howItTalks -> VoiceSettingsPanel(orchestrator, select, howItTalks, withMicrophone = ::withMicrophone) }
     }

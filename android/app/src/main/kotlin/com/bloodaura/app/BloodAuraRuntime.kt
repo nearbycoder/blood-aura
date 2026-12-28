@@ -97,7 +97,7 @@ class BloodAuraRuntime private constructor(
         val focused = dispatcher.state.value.focusedWindow ?: return
         runtimeScope.launch {
             when (direction) {
-                FlickDirection.RIGHT -> dispatcher.dispatch(CloseAppCommand(windowId = focused.id))
+                FlickDirection.RIGHT -> dispatcher.dispatchLocal(CloseAppCommand(windowId = focused.id))
                 FlickDirection.LEFT -> dispatcher.minimizeWindow(focused.id)
                 else -> Unit
             }
@@ -154,7 +154,7 @@ class BloodAuraRuntime private constructor(
                 ?: runCatching { WorldHost(app, dispatcher.audioRouter.state) }.getOrNull()?.also { created ->
                     // Someone who comes out by the glasses' own means finds the world in its window again.
                     created.onLeft = { worldId ->
-                        CoroutineScope(Dispatchers.Default).launch { dispatcher.dispatch(LaunchBloodXrWorldCommand(worldId, immersive = false)) }
+                        CoroutineScope(Dispatchers.Default).launch { dispatcher.dispatchLocal(LaunchBloodXrWorldCommand(worldId, immersive = false)) }
                     }
                     AuraModuleSlots.bloodXrHostFactory = { _ -> created }
                 }

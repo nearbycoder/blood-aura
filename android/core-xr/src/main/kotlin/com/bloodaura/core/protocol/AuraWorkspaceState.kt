@@ -316,12 +316,21 @@ data class AuraWorkspaceState(
     /** Recomputes focus flags after any structural change. */
     fun normalizeFocus(): AuraWorkspaceState {
         val targetId = focusedWindowId?.takeIf { id -> windows.any { it.id == id } }
-        val normalized = windows.map { window ->
-            window.copy(
-                focused = window.id == targetId,
-                audioFocus = window.id == targetId,
-            )
-        }
+        val normalized = windows.withFocusFlags(targetId)
+        if (normalized === windows && targetId == focusedWindowId) return this
         return copy(windows = normalized, focusedWindowId = targetId)
     }
+}
+
+/** Share unchanged windows across immutable workspace snapshots and Compose frames. */
+fun List<SpatialWindow>.withFocusFlags(focusedId: String?): List<SpatialWindow> {
+    var result: MutableList<SpatialWindow>? = null
+    forEachIndexed { index, window ->
+        val focused = window.id == focusedId
+        if (window.focused != focused || window.audioFocus != focused) {
+            val updated = result ?: toMutableList().also { result = it }
+            updated[index] = window.copy(focused = focused, audioFocus = focused)
+        }
+    }
+    return result ?: this
 }

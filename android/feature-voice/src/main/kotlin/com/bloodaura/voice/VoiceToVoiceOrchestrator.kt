@@ -296,7 +296,7 @@ class VoiceToVoiceOrchestrator(
     internal suspend fun runLocalShortcut(text: String): AuraCommandResult {
         val command = shortcutParser.workspaceShortcut(text)
             ?: return AuraCommandResult(false, "Try “Open Solar”, “Focus mode” or “Recenter”.")
-        val result = commandBus.dispatch(command)
+        val result = commandBus.dispatchLocal(command)
         if (!result.success) return result
         val reply = when (command) {
             is LaunchBloodXrWorldCommand -> "Opened ${BloodXrCatalog.titleFor(command.worldId)}."

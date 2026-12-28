@@ -142,7 +142,7 @@ fun AuraSpatialRoot(
 
     val send: (AuraCommand) -> Unit = { command ->
         scope.launch {
-            val result = runCatching { bus.dispatch(command) }
+            val result = runCatching { bus.dispatchLocal(command) }
                 .getOrElse { AuraCommandResult(false, it.message ?: "That didn’t work") }
             feedbackFor(command, result)?.let { feedback = it }
         }

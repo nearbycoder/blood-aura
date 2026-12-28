@@ -3,6 +3,7 @@ package com.bloodaura.core.hardware
 import com.bloodaura.core.protocol.AudioEqPreset
 import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.SpatialPose
+import com.bloodaura.core.protocol.SpatialWindow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.atan2
@@ -91,14 +92,29 @@ class SpatialAudioRouter(
 
     /** Re-anchors a window's audio at its current spatial pose. */
     fun anchorWindow(windowId: String, pose: SpatialPose): SpatialAudioAnchor {
+        val anchor = createAnchor(windowId, pose)
+        update { it.copy(anchors = it.anchors + (windowId to anchor)) }
+        return anchor
+    }
+
+    /** Publish a whole layout change with one map copy and one notification. */
+    fun updateWindowAnchors(changed: List<SpatialWindow>, removed: Set<String>) {
+        if (changed.isEmpty() && removed.isEmpty()) return
+        update { current ->
+            val anchors = current.anchors.toMutableMap()
+            removed.forEach { anchors.remove(it) }
+            changed.forEach { anchors[it.id] = createAnchor(it.id, it.pose) }
+            current.copy(anchors = anchors)
+        }
+    }
+
+    private fun createAnchor(windowId: String, pose: SpatialPose): SpatialAudioAnchor {
         val distance = pose.distanceMeters.coerceAtLeast(0.2f)
         val azimuth = pose.azimuthDeg
         val elevation = pose.elevationDeg
         // Inverse-distance attenuation, normalized so 1.5 m == 0 dB.
         val gainDb = (20f * kotlin.math.log10(1.5f / distance)).coerceIn(-24f, 6f)
-        val anchor = SpatialAudioAnchor(windowId, azimuth, elevation, distance, gainDb)
-        update { it.copy(anchors = it.anchors + (windowId to anchor)) }
-        return anchor
+        return SpatialAudioAnchor(windowId, azimuth, elevation, distance, gainDb)
     }
 
     fun removeWindow(windowId: String) {

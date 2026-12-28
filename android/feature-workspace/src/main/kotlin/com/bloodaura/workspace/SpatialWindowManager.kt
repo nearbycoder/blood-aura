@@ -9,6 +9,7 @@ import com.bloodaura.core.protocol.WindowKind
 import com.bloodaura.core.protocol.WindowLod
 import com.bloodaura.core.protocol.WindowSlot
 import com.bloodaura.core.protocol.WorkspaceLayout
+import com.bloodaura.core.protocol.withFocusFlags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
@@ -252,7 +253,7 @@ class SpatialWindowManager(
         val updated = current.windows.map { window ->
             when {
                 window.id == windowId -> centered.copy(focused = true, audioFocus = true)
-                else -> window.copy(focused = false, audioFocus = false)
+                else -> window // normalizeFocus updates the previous selection.
             }
         }
         val next = current.copy(windows = updated, focusedWindowId = windowId)
@@ -393,10 +394,9 @@ class SpatialWindowManager(
             focusedIndex = focusedIndex,
             preservePinned = true,
         )
-        val arrangedIds = arranged.filter { window ->
-            val before = current.windows.firstOrNull { it.id == window.id }
-            before != null && before.pose != window.pose
-        }.map { it.id }
+        val arrangedIds = arranged.mapIndexedNotNull { index, window ->
+            window.id.takeIf { window.pose != current.windows[index].pose }
+        }
         val skipped = current.windows.filter { it.pinned }.map { it.id }
         val next = current.copy(
             windows = arranged,
@@ -432,10 +432,7 @@ class SpatialWindowManager(
             focusedIndex = focusedIndex,
             preservePinned = !includePinned,
         )
-        val moved = solved.count { window ->
-            val before = current.windows.firstOrNull { it.id == window.id }
-            before != null && before.pose != window.pose
-        }
+        val moved = solved.indices.count { solved[it].pose != current.windows[it].pose }
         publishWithPowerStates(current.copy(windows = solved), nowMillis)
         return moved
     }
@@ -483,45 +480,25 @@ class SpatialWindowManager(
                 }
             }
         }
-        // 3. Remaining windows compete for resident slots: in-FOV first, then recency.
+        // Only visible candidates can receive a slot. Evaluate visibility once,
+        // outside the sort comparator, and leave other windows hibernated.
         val candidates = windows
-            .filter { it.id != focusedId && !(it.pinned && !it.minimized) && !it.minimized }
-            .sortedWith(
-                compareByDescending<SpatialWindow> { isVisibleInFov(it.pose) }
-                    .thenByDescending { it.lastFocusedAtMillis }
-                    .thenByDescending { it.createdAtMillis },
-            )
+            .filter { it.id != focusedId && !it.pinned && !it.minimized && isVisibleInFov(it.pose) }
+            .sortedWith(compareByDescending<SpatialWindow> { it.lastFocusedAtMillis }.thenByDescending { it.createdAtMillis })
         for (window in candidates) {
-            val visible = isVisibleInFov(window.pose)
-            val lod = when {
-                !visible -> WindowLod.HIBERNATED
+            lods[window.id] = when {
                 fullCount < maxResident -> {
                     fullCount++
-                    residentCount++
                     WindowLod.FULL
                 }
-                residentCount < maxTotalResident -> {
-                    residentCount++
-                    WindowLod.REDUCED
-                }
-                else -> WindowLod.HIBERNATED
+                residentCount < maxTotalResident -> WindowLod.REDUCED
+                else -> break
             }
-            lods[window.id] = lod
-        }
-        // 4. Minimized non-focused windows always hibernate.
-        for (window in windows) {
-            if (window.id == focusedId) continue
-            if (window.minimized) lods[window.id] = WindowLod.HIBERNATED
+            residentCount++
         }
         return windows.map { window ->
             val lod = lods[window.id] ?: WindowLod.HIBERNATED
-            val focused = window.id == focusedId
-            window.copy(
-                focused = focused,
-                audioFocus = focused,
-                lod = lod,
-                minimized = if (focused) false else window.minimized,
-            )
+            if (window.lod == lod) window else window.copy(lod = lod)
         }
     }
 
@@ -577,13 +554,15 @@ class SpatialWindowManager(
             preservePinned = preservePinned,
             currentPoses = windows.map { it.pose },
         )
-        return windows.mapIndexed { index, window ->
-            val placement = solution.placements.firstOrNull { it.index == index }
-            if (placement == null) window else window.copy(
-                pose = placement.pose,
-                slotLabel = placement.slotLabel,
-            )
+        // Placements carry the original window index regardless of layout order.
+        val placed = windows.toMutableList()
+        for (placement in solution.placements) {
+            val window = windows[placement.index]
+            if (window.pose != placement.pose || window.slotLabel != placement.slotLabel) {
+                placed[placement.index] = window.copy(pose = placement.pose, slotLabel = placement.slotLabel)
+            }
         }
+        return placed
     }
 
     private fun applySlotOverride(
@@ -625,13 +604,9 @@ class SpatialWindowManager(
         // A parked window never holds focus; with everything parked, nothing does.
         val validFocus = state.focusedWindowId?.takeIf { id -> state.windows.any { it.id == id && !it.minimized } }
             ?: pickNextFocus(state.windows)
-        return state.copy(
-            focusedWindowId = validFocus,
-            windows = state.windows.map { window ->
-                val focused = window.id == validFocus
-                window.copy(focused = focused, audioFocus = focused)
-            },
-        )
+        val windows = state.windows.withFocusFlags(validFocus)
+        if (validFocus == state.focusedWindowId && windows === state.windows) return state
+        return state.copy(focusedWindowId = validFocus, windows = windows)
     }
 
     private fun pickNextFocus(candidates: List<SpatialWindow>): String? {

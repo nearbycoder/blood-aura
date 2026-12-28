@@ -13,11 +13,14 @@ pub fn Mesh.vertex_count(m: Mesh) -> u64 { m.verts.len() / bxr.abi.VERTEX_STRIDE
 
 pub fn Mesh.triangle_count(m: Mesh) -> u64 { m.indices.len() / 3 }
 
+// Not copied into each place that makes a mesh: with `normal`, 4 KB of a world.
+@inline(never)
 pub fn Mesh.position(m: Mesh, i: u64) -> math.Vec3 {
     let at = i * bxr.abi.VERTEX_STRIDE
     math.Vec3.new(m.verts[at], m.verts[at + 1], m.verts[at + 2])
 }
 
+@inline(never)
 pub fn Mesh.normal(m: Mesh, i: u64) -> math.Vec3 {
     let at = i * bxr.abi.VERTEX_STRIDE + 3
     math.Vec3.new(m.verts[at], m.verts[at + 1], m.verts[at + 2])
@@ -28,6 +31,7 @@ pub fn Mesh.uv(m: Mesh, i: u64) -> math.Vec2 {
     math.Vec2.new(m.verts[at], m.verts[at + 1])
 }
 
+@inline(never)
 pub fn Mesh.set_position(mut m: Mesh, i: u64, p: math.Vec3) {
     let at = i * bxr.abi.VERTEX_STRIDE
     m.verts[at] = p.x
@@ -35,6 +39,7 @@ pub fn Mesh.set_position(mut m: Mesh, i: u64, p: math.Vec3) {
     m.verts[at + 2] = p.z
 }
 
+@inline(never)
 pub fn Mesh.set_normal(mut m: Mesh, i: u64, n: math.Vec3) {
     let at = i * bxr.abi.VERTEX_STRIDE + 3
     m.verts[at] = n.x
@@ -42,6 +47,7 @@ pub fn Mesh.set_normal(mut m: Mesh, i: u64, n: math.Vec3) {
     m.verts[at + 2] = n.z
 }
 
+@inline(never)
 pub fn Mesh.set_uv(mut m: Mesh, i: u64, uv: math.Vec2) {
     let at = i * bxr.abi.VERTEX_STRIDE + 6
     m.verts[at] = uv.x
@@ -114,6 +120,7 @@ priv fn face(mut m: Mesh, n: math.Vec3, u: math.Vec3, v: math.Vec3, half: math.V
 }
 
 /// A box centred on the origin, `size` metres along each axis. 12 triangles.
+@inline(never)
 pub fn cuboid(size: math.Vec3) -> Mesh {
     let m = Mesh.new()
     let h = size.scale(0.5)

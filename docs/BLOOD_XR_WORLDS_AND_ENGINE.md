@@ -1,8 +1,8 @@
-# Blood Aura — 9-World Blood 0.0.22 XR Ecosystem & 120 Hz Vulkan/OpenXR Engine
+# Blood Aura — 9-World Blood 0.0.25 XR Ecosystem & 120 Hz Vulkan/OpenXR Engine
 
 > **Wave 7 Technical Reference & Developer Guide (Agents 081–100)**
 >
-> Blood Aura ships **nine compiled Blood 0.0.22 WebAssembly XR worlds** and the **C++20 120 Hz Vulkan/OpenXR rendering engine** that composites them additively onto the **XREAL Aura** Android XR glasses. Every world speaks the same **`bxr.abi` v1** contract, boots through the same native host, passes the same zero-warm-allocation gate, can be hot-swapped out of a 3-world warm LRU cache in under 5 ms, and can be rebuilt and pushed over a LAN-only HTTP/SSE developer bridge.
+> Blood Aura ships **nine compiled Blood 0.0.25 WebAssembly XR worlds** and the **C++20 120 Hz Vulkan/OpenXR rendering engine** that composites them additively onto the **XREAL Aura** Android XR glasses. Every world speaks the same **`bxr.abi` v1** contract, boots through the same native host, passes the same zero-warm-allocation gate, can be hot-swapped out of a 3-world warm LRU cache in under 5 ms, and can be rebuilt and pushed over a LAN-only HTTP/SSE developer bridge.
 
 **Companion documents:** [BLOOD_XR_PLUGIN_GUIDE.md](BLOOD_XR_PLUGIN_GUIDE.md) · [SPECS_XREAL_AURA.md](SPECS_XREAL_AURA.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [CINEMA_AND_GAMING.md](CINEMA_AND_GAMING.md) · [GESTURES_AND_UX.md](GESTURES_AND_UX.md)
 
@@ -30,7 +30,7 @@
 
 | Item | Pinned value |
 | :--- | :--- |
-| Blood compiler | **0.0.22** (`workspace.blood` / `package.blood` manifests) |
+| Blood compiler | **0.0.25** (`workspace.blood` / `package.blood` manifests) |
 | ABI | **`bxr.abi` v1** (`CFG_VERSION == 1`) |
 | Target ABI(s) | `wasm32-unknown-unknown` (`--emit cdylib`) and `android-arm64` (`--emit cdylib`) |
 | Host | `libbloodxr_host.so` (`bloodxr_host_jni.cpp`) + `BloodXrEngineBridge.kt` |
@@ -339,7 +339,7 @@ The voice → world path is: speech → OpenAI Responses function call → `Aura
 
 ---
 
-## 3. The Nine Compiled Blood 0.0.22 WASM XR Worlds
+## 3. The Nine Compiled Blood 0.0.25 WASM XR Worlds
 
 ```mermaid
 flowchart TB
@@ -1321,7 +1321,7 @@ node scripts/dev-bloodxr.mjs --world whiteboard --host 192.168.1.40 --port 7788
 ### Recipe 1 — Build and verify all nine worlds
 
 ```sh
-blood --version                                   # expect 0.0.22
+blood --version                                   # expect 0.0.25
 node tools/build-all-xr.mjs                       # builds xr, pulse, cinema, zen, solar, beats, whiteboard, tabletop, cyberdeck
 node tools/build-all-xr.mjs --manifest-only --json > /tmp/opencode/xr-manifest.json
 node tools/bench-all-xr.mjs
@@ -1458,7 +1458,7 @@ adb logcat -s BloodXrHost BloodAuraXr BloodXrReload
 | :--- | :--- |
 | `docs/BLOOD_XR_WORLDS_AND_ENGINE.md` | This reference: 9-world catalog, ABI, engine pipeline, runtime safety, hot reload |
 | `docs/SPECS_XREAL_AURA.md` | Hardware matrix and additive optics rules (`70°`, `1920×1200`, `32 PPD`, `120 Hz`, `1050 nits`, X1S `3 ms`, Reality Elite `48 TOPS`) |
-| `docs/BLOOD_XR_PLUGIN_GUIDE.md` | External plugin authoring guide (`bxr.abi` v1, Blood 0.0.22 essentials, `aura_command`, `bxr_tool`) |
+| `docs/BLOOD_XR_PLUGIN_GUIDE.md` | External plugin authoring guide (`bxr.abi` v1, Blood 0.0.25 essentials, `aura_command`, `bxr_tool`) |
 | `shared/protocol/aura_commands.json` | Canonical 5 modes + 24 commands schema |
 | `xr-engine/` | `blood-aura` stage source (`stage.blood`, `commands.blood`, `exports.blood`) |
 | `xr-engine/pulse/`, `xr-engine/cinema/` | `aura-pulse` arcade and `aura-cinema` IMAX sources |

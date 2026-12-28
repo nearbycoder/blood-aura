@@ -1,6 +1,6 @@
 # Aura Cyber Deck
 
-A 120 Hz 3D holographic telemetry and shader workstation for XREAL Aura, written in Blood 0.0.22 on
+A 120 Hz 3D holographic telemetry and shader workstation for XREAL Aura, written in Blood 0.0.25 on
 Blood XR (`bxr.abi` v1). It runs additively over AR passthrough and shows a themed midnight
 war-room preview in VR / flat previews.
 

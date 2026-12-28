@@ -6,7 +6,7 @@ the speed rules. `demos/hello` is a complete small example.
 ## Commands
 
 ```sh
-export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.22, pinned in workspace.blood
+export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.24, pinned in workspace.blood
 blood pkg lock                         # after adding a package or a dependency
 blood check engine/phys                # typecheck and ownership
 blood test engine/phys                 # tests in one package
@@ -53,6 +53,14 @@ prints a package's signatures.
   needs a `workspace.blood` and a copy of `engine/`.
 - Pass arrays read in a hot loop as parameters of their own. Reached through a struct, the compiler
   reloads them each time round, which cost culling 10%.
+- Since 0.0.24 the same happens to a small array lent to a function whose loop writes to other slices. Copy it into a
+  local first, as `cull_as` does: without that, 10,000 things took a quarter longer.
+- For `lerp`, `length` and `distance` use `bxr.geo.between`, `between2`, `blend`, `span` and `apart`. Those in `math`
+  work in 64 bits since 0.0.24, and are copied into every place that calls them.
+- A slice from `slice_mut` stays borrowed while a closure has it. Lend `mut v[..]` instead.
+- A build outside the checkout, or many at a time, gets a compiler cache of its own: `--db .blood`.
+- A test that races or flies one chaotic run can turn on the last bit of a sum, so another compiler may flip it. Run it
+  from many starts on both before you touch the game or the test.
 - `std.f32.max` and `min` branch for NaN. In a hot loop write `if a > b { a } else { b }`.
 - `sort_unstable` on `u64` adds about 30 KB of wasm, and `str.split` 13 KB.
 - What is called in many places is copied into each of them. `@inline(never)` on such a function, and a table in
@@ -84,6 +92,8 @@ prints a package's signatures.
 - Compare sizes after every change with `publish.mjs <id> --against old.wasm`. A function that gets smaller may start
   being copied, a small one with `sin_cos` in it can add 20 KB, and a loop over a constant count is unrolled. Put
   `@inline(never)` on that function, not on its callers.
+- How large a world may be is in `tools/limits.mjs`, and Pages publishes nothing while one is over. It builds on
+  Linux with clang 19, whose files are 5 to 20 KB larger than a Mac's, so leave that much room.
 - A helper that returns `Option<A>` of a generic type out of a borrowed struct counts as borrowing it. Return an index.
 - Text is put together with `"${x}"`; `{x}` stays as it is, without an error. `dbg` prints nothing with `--release`.
 - Material colours are linear light before tone mapping, so 1.0 shows as mid-grey. Use

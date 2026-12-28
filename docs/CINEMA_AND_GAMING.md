@@ -410,7 +410,7 @@ XREAL Aura supports Bluetooth 5.3 controllers alongside bare hands and the Puck.
 
 ## 12. Native Blood XR Arcade
 
-Twelve worlds come with the app, each compiled from `xr-engine/` with **Blood 0.0.22** and drawn by the app itself. Open one from **Apps → Worlds**: it runs live in a window you can move, park and close. **Step inside** fills the screen with it, or surrounds you with it on a device with OpenXR. World sounds don't play in the app yet.
+Twelve worlds come with the app, each compiled from `xr-engine/` with **Blood 0.0.25** and drawn by the app itself. Open one from **Apps → Worlds**: it runs live in a window you can move, park and close. **Step inside** fills the screen with it, or surrounds you with it on a device with OpenXR. World sounds don't play in the app yet.
 
 ### Built-in worlds
 

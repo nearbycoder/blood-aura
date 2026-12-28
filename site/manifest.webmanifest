@@ -27,7 +27,7 @@
     {
       "name": "Playable 9-World XR Arcade",
       "short_name": "XR Arcade",
-      "description": "Play all 9 compiled Blood 0.0.22 WASM XR worlds.",
+      "description": "Play all 9 compiled Blood 0.0.25 WASM XR worlds.",
       "url": "./arcade.html",
       "icons": [
         {

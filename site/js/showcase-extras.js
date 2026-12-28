@@ -204,7 +204,7 @@ export const COMPARISON_ROWS = [
   },
   {
     axis: 'Native Blood XR Engine (<100KB gz)',
-    bloodAura: { status: 'yes', text: 'Blood XR 0.0.22: native <100 KB gzipped WASM stage + ARM64 OpenXR library for live 3D worlds.' },
+    bloodAura: { status: 'yes', text: 'Blood XR 0.0.25: native <100 KB gzipped WASM stage + ARM64 OpenXR library for live 3D worlds.' },
     stock: { status: 'no', text: 'No custom 3D world engine or scriptable scene pipeline.' },
     closed: { status: 'no', text: 'Closed engine with a curated handful of vendor scenes.' },
   },
@@ -248,7 +248,7 @@ export const FAQ_ITEMS = [
   {
     question: 'What are Blood XR custom worlds — and can I build my own?',
     answer:
-      'Blood XR (bloodxr.com, Blood 0.0.22) powers native 3D worlds such as Blood Hunt, Veinshot, Mechanic VR, Bloodmart, Hold My Beer, Interior Designer VR and Velour Hair Studio. It compiles from one codebase to a <100 KB gzipped WebAssembly stage and an ARM64 OpenXR JNI library. Worlds are scripted scenes you can add to the catalog, launch with open_app, and arrange like any other floating panel through the 24-command spatial protocol.',
+      'Blood XR (bloodxr.com, Blood 0.0.25) powers native 3D worlds such as Blood Hunt, Veinshot, Mechanic VR, Bloodmart, Hold My Beer, Interior Designer VR and Velour Hair Studio. It compiles from one codebase to a <100 KB gzipped WebAssembly stage and an ARM64 OpenXR JNI library. Worlds are scripted scenes you can add to the catalog, launch with open_app, and arrange like any other floating panel through the 24-command spatial protocol.',
   },
   {
     question: 'Which XREAL Aura hardware features does Blood Aura actually exploit?',

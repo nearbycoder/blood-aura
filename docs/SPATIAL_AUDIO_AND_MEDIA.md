@@ -86,7 +86,7 @@ Existing cinema/audio foundations remain in force: `SpatialCinemaEngine`, `Curve
 | `SpatialLayoutEngine` | `.../SpatialLayoutEngine.kt` | `cinema_hero` (hero at azimuth 0°, elevation −2°, radius ≥ 2.6 m; aux panels at −13.5°, yaw ±38°, width ≤ 45% hero, curvature ≤ 20°), `gaming_cockpit`. |
 | Watch mode bar | `.../ui/ModeBars.kt` | Playback, screen curve, subtitles and room glow. Volume, sound profile and lens tint are in `SettingsSheet.kt`. |
 | `SpatialAudioRouter` / `MultiWindowAudioMixer` | `android/core-xr/.../hardware/SpatialAudioRouter.kt`, `.../audio/MultiWindowAudioMixer.kt` | Global volume/EQ/spatial anchors; per-window gain, distance law, gaze bias (+3 dB focused / −4 dB peripheral), voice ducking (−14 dB, 60/320 ms), constant-power pan. |
-| Blood XR Cinema stage | `xr-engine/cinema/` | Standalone Blood 0.0.22 stage (`90 Hz`, 9-panel curved screen, 4 environments, hand sliders, `cinema_command`/`cinema_state`). Build: `node tools/build-cinema.mjs`; tested by `tests/aura-cinema.test.mjs`. |
+| Blood XR Cinema stage | `xr-engine/cinema/` | Standalone Blood 0.0.25 stage (`90 Hz`, 9-panel curved screen, 4 environments, hand sliders, `cinema_command`/`cinema_state`). Build: `node tools/build-cinema.mjs`; tested by `tests/aura-cinema.test.mjs`. |
 
 **Geometry constants (`CurvedScreenCalculator`):** virtual diagonal `100–320 in` (IMAX preset `140 in`); curvature `0–55°` (solver accepts up to `60°`, default `42°`); seat distance `1.5–4.5 m` (default `3.2 m`); cylinder segments auto `16 + curve/55 × 32` rounded even, clamped `16–48` (default 32); nominal `EYE_SEPARATION_METERS = 0.064 m`; `COMFORT_FOV_FRACTION = 0.92`; `STEREO_CONVERGENCE_RATIO = 0.92`; subtitle height `1.6°`, elevation limit `15°`, depth pop `0.30 m`.
 

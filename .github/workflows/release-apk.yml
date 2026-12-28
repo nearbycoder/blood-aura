@@ -104,7 +104,7 @@ jobs:
           fi
           cp "${apks[@]}" "$BUNDLE/"
 
-          # All 9 compiled Blood 0.0.22 WASMs
+          # All 9 compiled Blood 0.0.25 WASMs
           wasms=(site/xr/*.wasm)
           if [ "${#wasms[@]}" -ne 9 ]; then
             echo "Expected 9 XR WASM modules in site/xr, found ${#wasms[@]}" >&2

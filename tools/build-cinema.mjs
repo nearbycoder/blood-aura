@@ -1,4 +1,4 @@
-// Builds the standalone Blood Aura IMAX Cinema stage (Blood XR 0.0.22):
+// Builds the standalone Blood Aura IMAX Cinema stage (Blood XR 0.0.25):
 //   xr-engine/cinema/ -> dist/aura-cinema.wasm (wasm32-unknown-unknown), copied to site/xr/aura-cinema.wasm.
 //
 // Blood only admits workspace members inside a workspace's own root, and the shared repo
@@ -66,7 +66,7 @@ function stageWorkspace() {
   writeFileSync(join(at, 'workspace.blood'), [
     'Workspace {',
     '    members: ["vendor/blood-xr/engine/*", "xr-engine/cinema"]',
-    '    toolchain: "0.0.22"',
+    '    toolchain: "0.0.25"',
     '}',
     '',
   ].join('\n'));
@@ -86,7 +86,7 @@ export function buildCinema() {
   const siteWasm = join(siteXr, 'aura-cinema.wasm');
   const staged = stageWorkspace();
   try {
-    console.log(run(BLOOD, ['build', 'xr-engine/cinema', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', wasm], staged));
+    console.log(run(BLOOD, ['build', 'xr-engine/cinema', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--db', '.blood', '-o', wasm], staged));
   } finally {
     rmSync(staged, { recursive: true, force: true });
   }

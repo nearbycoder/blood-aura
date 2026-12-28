@@ -73,7 +73,7 @@ test('og-card.svg contains Blood Aura branding and spec pills', () => {
     'Open-Source Android XR Spatial OS for XREAL Aura',
     '70° FOV · 120Hz Micro-OLED',
     'NeuTTS Mini 1 · 47ms Voice',
-    '9 Blood 0.0.22 WASM Worlds',
+    '9 Blood 0.0.25 WASM Worlds',
     'MIT License',
   ]) {
     assert.ok(text.includes(needle), `og-card.svg text includes: ${needle}`);

@@ -1,7 +1,7 @@
 # Aura Studio 3D
 
 A 120 Hz additive-optics **3D Spatial Voxel & CAD Turntable Sculptor** for XREAL Aura, written in
-Blood 0.0.22 on Blood XR (`bxr.abi` v1). The whole studio floats in a pure `#000000` transparent
+Blood 0.0.25 on Blood XR (`bxr.abi` v1). The whole studio floats in a pure `#000000` transparent
 void: an illuminated blueprint turntable stage carries a seeded 38-voxel **cyber-arch + spire**
 sculpture, a rotating 3D axis gizmo, four neon material swatches and a symmetry-mirror toggle.
 

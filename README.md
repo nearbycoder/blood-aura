@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-ff3b5c?style=flat-square"></a>
   <a href="docs/SPECS_XREAL_AURA.md"><img alt="Target: XREAL Aura" src="https://img.shields.io/badge/target-XREAL%20Aura-38bdf8?style=flat-square"></a>
   <a href="android/"><img alt="Android XR" src="https://img.shields.io/badge/platform-Android%20XR-3ddc84?style=flat-square"></a>
-  <a href="docs/BLOOD_XR_WORLDS_AND_ENGINE.md"><img alt="Blood XR 0.0.22" src="https://img.shields.io/badge/engine-Blood%200.0.22-ff3b5c?style=flat-square"></a>
+  <a href="docs/BLOOD_XR_WORLDS_AND_ENGINE.md"><img alt="Blood XR 0.0.25" src="https://img.shields.io/badge/engine-Blood%200.0.25-ff3b5c?style=flat-square"></a>
   <a href="docs/SWARM_200_ROADMAP.md"><img alt="Tests: 9,700+ JUnit 4 · 2,240+ Node" src="https://img.shields.io/badge/tests-9%2C700%2B%20JUnit%204%20%C2%B7%202%2C240%2B%20Node-38bdf8?style=flat-square"></a>
 </p>
 
@@ -55,7 +55,7 @@
   - Sign in directly with your **OpenAI ChatGPT Subscription** via RFC 7636 OAuth 2.0 PKCE (`auth.openai.com`, Android Keystore-encrypted token vault) — or optional BYO API key.
   - Speaks back locally on-device using **[Neuphonic NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1)** (`~80 MB` Q8_0 GGUF, `~47 ms` median TTFA on ARM64 CPU, 24 kHz mono PCM streaming, **22 stock voices across 9 languages**, **5–8 s on-device voice cloning**, and **word-synced spatial HUD captions**).
   - Full-duplex streaming + `<10 ms` voice barge-in wired to **24 spatial tool commands** ([aura_commands.json](shared/protocol/aura_commands.json)) that control every aspect of the OS, with a **100% offline 24-command spatial NLU fallback**, on-device **Whisper / Sherpa-ONNX STT**, and **Bose open-ear NLMS echo cancellation**.
-- **Powered by [Blood XR](https://bloodxr.com/):** Real **Blood 0.0.22** 3D spatial engine (`xr-engine/`) compiling from a single codebase to both 12 portable `bxr.abi` v1 WebAssembly worlds (running live in our GitHub Pages arcade!) and native libraries the Android app runs and draws itself, in a window, full screen or in stereo through OpenXR (`android/native-bloodxr`).
+- **Powered by [Blood XR](https://bloodxr.com/):** Real **Blood 0.0.25** 3D spatial engine (`xr-engine/`) compiling from a single codebase to both 12 portable `bxr.abi` v1 WebAssembly worlds (running live in our GitHub Pages arcade!) and native libraries the Android app runs and draws itself, in a window, full screen or in stereo through OpenXR (`android/native-bloodxr`).
 
 ---
 
@@ -64,7 +64,7 @@
 | Showcase | URL | What's Inside |
 | :--- | :--- | :--- |
 | **Spatial OS Simulator & 24 Interactive Labs** | [nearbycoder.github.io/blood-aura/](https://nearbycoder.github.io/blood-aura/) | Live 3D spatial simulator, 5 modes, 24-tool voice console, 22-voice × 9-language matrix, 24 lazy-mounted interactive labs, feature atlas with 49 live HD video demos, command palette, and guided tour. |
-| **12-World Blood XR WASM Arcade** | [nearbycoder.github.io/blood-aura/arcade.html](https://nearbycoder.github.io/blood-aura/arcade.html) | Play all 12 compiled Blood 0.0.22 WASM worlds in the browser with live benchmarks and `?world=<id>` deep links. |
+| **12-World Blood XR WASM Arcade** | [nearbycoder.github.io/blood-aura/arcade.html](https://nearbycoder.github.io/blood-aura/arcade.html) | Play all 12 compiled Blood 0.0.25 WASM worlds in the browser with live benchmarks and `?world=<id>` deep links. |
 | **49 Live HD Feature Demos & 16-Chapter Reel** | [nearbycoder.github.io/blood-aura/#demo-reel-mount](https://nearbycoder.github.io/blood-aura/#demo-reel-mount) | Chrome CDP + FFmpeg captured HD demos of every subsystem and world, browsable in the feature atlas, plus the 16-chapter master demo reel (`site/media/blood-aura-demo-reel.mp4`). |
 | **Mobile Compute Puck LAN Remote PWA** | [nearbycoder.github.io/blood-aura/remote.html](https://nearbycoder.github.io/blood-aura/remote.html) | Installable offline-first companion remote with demo loopback, pairing/security explainer, dimming/refresh controls, and `bloodaura://` beam cheatsheet. |
 | **Searchable Architecture & Docs Hub** | [nearbycoder.github.io/blood-aura/docs.html](https://nearbycoder.github.io/blood-aura/docs.html) | Cmd+K searchable guide cards linked to all 18 `docs/*.md` guides, copyable CLI commands, and embedded 24-command Architecture Explorer. |
@@ -115,27 +115,27 @@ Read the complete hardware breakdown in [docs/SPECS_XREAL_AURA.md](docs/SPECS_XR
 
 ---
 
-## 12 Compiled Blood 0.0.22 WASM XR Worlds
+## 12 Compiled Blood 0.0.25 WASM XR Worlds
 
-Every world is a real **Blood 0.0.22** compile targeting the portable `bxr.abi` v1 contract, verified by `tools/bench-all-xr.mjs` and the Node test suite. Wave 14 adds **Aura Earth**, **Aura Synth**, and **Aura Studio 3D** to the original nine worlds — **12 binaries total** (8 × 120 Hz, 4 × 90 Hz), all **`+0` linear-memory page growth**, documented in [docs/WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md).
+Every world is a real **Blood 0.0.25** compile targeting the portable `bxr.abi` v1 contract, verified by `tools/bench-all-xr.mjs` and the Node test suite. Wave 14 adds **Aura Earth**, **Aura Synth**, and **Aura Studio 3D** to the original nine worlds — **12 binaries total** (8 × 120 Hz, 4 × 90 Hz), all **`+0` linear-memory page growth**, documented in [docs/WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md).
 
 | World (`id`) | Artifact | Target | Scenario | Gzip | Raw | Page Growth |
 | :--- | :--- | :---: | :--- | ---: | ---: | :---: |
-| **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | **120 Hz** | All 5 spatial modes · flagship OS stage | 99.5 KB | 267,803 B | **+0** |
-| **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | **120 Hz** | Playable arcade round | 61.7 KB | 161,989 B | **+0** |
-| **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | **90 Hz** | All 4 cinema environs | 95.6 KB | 258,334 B | **+0** |
-| **Aura Zen** (`aura-zen`) | `aura-zen.wasm` | **90 Hz** | Meditation ripples · steady scene | 70.1 KB | 180,167 B | **+0** |
-| **Aura Solar** (`aura-solar`) | `aura-solar.wasm` | **120 Hz** | Solar system orrery · steady scene | 57.3 KB | 143,202 B | **+0** |
-| **Aura Beats** (`aura-beats`) | `aura-beats.wasm` | **120 Hz** | Music grid / synth sequencer | 60.3 KB | 155,587 B | **+0** |
-| **Aura Whiteboard** (`aura-whiteboard`) | `aura-whiteboard.wasm` | **120 Hz** | Air-sculpting whiteboard | 59.2 KB | 152,617 B | **+0** |
-| **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | **90 Hz** | Holographic chess / tabletop | 62.2 KB | 163,113 B | **+0** |
-| **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | **120 Hz** | Holographic telemetry deck | 68.6 KB | 188,292 B | **+0** |
-| **Aura Earth** (`aura-earth`) | `aura-earth.wasm` | **90 Hz** | Faceted globe · city beacons & satellites | 67.0 KB | 179,728 B | **+0** |
-| **Aura Synth** (`aura-synth`) | `aura-synth.wasm` | **120 Hz** | 5-bay modular synth · patch cables | 62.0 KB | 159,473 B | **+0** |
-| **Aura Studio 3D** (`aura-studio3d`) | `aura-studio3d.wasm` | **120 Hz** | Voxel sculpt · CAD turntable | 65.3 KB | 167,372 B | **+0** |
-| **Fleet Total** | **12 binaries** | **120 / 90 Hz** | 12/12 PASS · p99 ≤ 50% frame budget | **828.8 KB** | **2,177,677 B** | **+0** |
+| **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | **120 Hz** | All 5 spatial modes · flagship OS stage | 100.1 KB | 273,836 B | **+0** |
+| **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | **120 Hz** | Playable arcade round | 60.8 KB | 162,312 B | **+0** |
+| **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | **90 Hz** | All 4 cinema environs | 95.8 KB | 263,301 B | **+0** |
+| **Aura Zen** (`aura-zen`) | `aura-zen.wasm` | **90 Hz** | Meditation ripples · steady scene | 69.3 KB | 179,163 B | **+0** |
+| **Aura Solar** (`aura-solar`) | `aura-solar.wasm` | **120 Hz** | Solar system orrery · steady scene | 56.7 KB | 143,776 B | **+0** |
+| **Aura Beats** (`aura-beats`) | `aura-beats.wasm` | **120 Hz** | Music grid / synth sequencer | 58.8 KB | 154,247 B | **+0** |
+| **Aura Whiteboard** (`aura-whiteboard`) | `aura-whiteboard.wasm` | **120 Hz** | Air-sculpting whiteboard | 58.2 KB | 153,629 B | **+0** |
+| **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | **90 Hz** | Holographic chess / tabletop | 60.0 KB | 156,425 B | **+0** |
+| **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | **120 Hz** | Holographic telemetry deck | 67.6 KB | 189,546 B | **+0** |
+| **Aura Earth** (`aura-earth`) | `aura-earth.wasm` | **90 Hz** | Faceted globe · city beacons & satellites | 65.9 KB | 178,166 B | **+0** |
+| **Aura Synth** (`aura-synth`) | `aura-synth.wasm` | **120 Hz** | 5-bay modular synth · patch cables | 60.8 KB | 159,029 B | **+0** |
+| **Aura Studio 3D** (`aura-studio3d`) | `aura-studio3d.wasm` | **120 Hz** | Voxel sculpt · CAD turntable | 64.3 KB | 167,810 B | **+0** |
+| **Fleet Total** | **12 binaries** | **120 / 90 Hz** | 12/12 PASS · p99 ≤ 50% frame budget | **818.3 KB** | **2,181,240 B** | **+0** |
 
-> Gzip sizes shown use the KiB (`bytes / 1024`) build-manifest convention (exact fleet total `848,661` bytes); `site/assets/site-stats.json` records zlib level-9 sizes and SHA-256 checksums for every binary. Deep link any world from the arcade at `arcade.html?world=<id>`.
+> Gzip sizes shown use the KiB (`bytes / 1024`) build-manifest convention (exact fleet total `837,944` bytes); `site/assets/site-stats.json` records zlib level-9 sizes and SHA-256 checksums for every binary. Deep link any world from the arcade at `arcade.html?world=<id>`.
 
 ---
 
@@ -149,7 +149,7 @@ Every world is a real **Blood 0.0.22** compile targeting the portable `bxr.abi` 
 | **Node Test Suite** | **2,240+ Node tests** | 80 test files via `node --test tests/*.test.mjs` covering protocol, conformance, site, WASM worlds, PWA, 24 labs, security, and benchmarks. |
 | **Performance Regression Gate** | **PASS** | `node tools/perf-regression-gate.mjs` — aggregates all-12 WASM p99/mean frame budgets, `+0` page growth, gzip budgets, Lighthouse static budget, and Web renderer telemetry against the checked-in baseline. |
 | **C++20 Header Audit** | **10-header audit** | Six foundation headers plus the four Wave 13 perf headers compile with `-std=c++20 -Wall -Wextra -Werror -Wpedantic -O2`; the original `ALL_6_CPP20_HEADERS_PASS` gate remains green. |
-| **Bundle Size Analyzer** | **PASS** | `node tools/bundle-size-analyzer.mjs --strict` — reports JS/CSS/media/WASM budgets, including the 12-world fleet at 828.8 KB gzip. |
+| **Bundle Size Analyzer** | **PASS** | `node tools/bundle-size-analyzer.mjs --strict` — reports JS/CSS/media/WASM budgets, including the 12-world fleet at 818.3 KB gzip. |
 | **R8/ProGuard Rules** | **8/8 modules** | `android/app/proguard-rules.pro` plus one `consumer-rules.pro` in each of the seven library modules. |
 | **Runtime Dependencies** | **0 external npm deps** | Zero-build static GitHub Pages site and zero-dependency Node tooling. |
 
@@ -168,7 +168,7 @@ blood-aura/
 │   ├── feature-voice/        # Full-duplex voice-to-voice orchestrator, barge-in, Whisper STT, offline NLU, Voice Orb
 │   ├── native-neutts/        # Real NeuTTS Mini 1 C++/JNI bridge (neutts.h), 24 kHz AudioTrack, 5–8 s voice cloning
 │   └── native-bloodxr/       # Runs and draws the 12 Blood XR worlds (OpenGL ES 3, OpenXR)
-├── xr-engine/                # Real Blood 0.0.22 3D spatial OS worlds (compiles to WASM + android-arm64)
+├── xr-engine/                # Real Blood 0.0.25 3D spatial OS worlds (compiles to WASM + android-arm64)
 ├── vendor/blood-xr/          # Vendored Blood XR engine (https://bloodxr.com)
 ├── shared/protocol/          # Canonical aura_commands.json (5 modes, 24 spatial tools)
 ├── site/                     # GitHub Pages showcase, 24-lab hub, 12-world arcade, 49 video demos, remote PWA
@@ -186,14 +186,14 @@ blood-aura/
 
 ```bash
 npm test                  # Run all 80 Node suites (2,240+ tests)
-npm run build:xr          # Compile all 12 Blood XR WASM worlds via Blood 0.0.22
+npm run build:xr          # Compile all 12 Blood XR WASM worlds via Blood 0.0.25
 npm run serve:site        # Serve the live showcase on http://localhost:4173
 ```
 
 Useful developer and verification commands:
 
 ```bash
-node tools/build-all-xr.mjs              # Compile all 12 Blood 0.0.22 WASM worlds
+node tools/build-all-xr.mjs              # Compile all 12 Blood 0.0.25 WASM worlds
 node tools/bench-all-xr.mjs              # Benchmark all 12 worlds (+0 page growth gate)
 node tools/perf-regression-gate.mjs      # Aggregate WASM + web performance regression gate
 node tools/bundle-size-analyzer.mjs --strict # JS/CSS/media/WASM bundle budgets
@@ -231,7 +231,7 @@ gradle testDebugUnitTest assembleDebug
 | [VOICE_AI_AGENTIC_ENGINE.md](docs/VOICE_AI_AGENTIC_ENGINE.md) | On-device Whisper STT, wake word, offline 24-command NLU, agentic OpenAI workflows, and NLMS echo cancellation. |
 | [PRODUCTIVITY_AND_DEVTOOLS.md](docs/PRODUCTIVITY_AND_DEVTOOLS.md) | Multi-monitor remote desktop, GitHub cards, spatial terminals, and the 17 Wave 14 productivity subsystems. |
 | [ECOSYSTEM_TRAVEL_AND_PRIVACY.md](docs/ECOSYSTEM_TRAVEL_AND_PRIVACY.md) | Travel/airplane stabilization, smart home 6DoF, multi-device sync, biometric vault, and privacy shield. |
-| [BLOOD_XR_WORLDS_AND_ENGINE.md](docs/BLOOD_XR_WORLDS_AND_ENGINE.md) | Blood 0.0.22 12-world catalog, `bxr.abi` v1 contract, and 120 Hz Vulkan/OpenXR C++20 engine pipeline. |
+| [BLOOD_XR_WORLDS_AND_ENGINE.md](docs/BLOOD_XR_WORLDS_AND_ENGINE.md) | Blood 0.0.25 12-world catalog, `bxr.abi` v1 contract, and 120 Hz Vulkan/OpenXR C++20 engine pipeline. |
 | [WORLDS_12_SHOWCASE.md](docs/WORLDS_12_SHOWCASE.md) | Complete 12-world showcase: fleet table, source→artifact map, `+0` page-growth contract, and per-world telemetry. |
 | [BLOOD_XR_PLUGIN_GUIDE.md](docs/BLOOD_XR_PLUGIN_GUIDE.md) | Writing, packaging, and installing sandboxed Blood XR worlds, skills, and plugins. |
 | [WEB_SHOWCASE_AND_PWA.md](docs/WEB_SHOWCASE_AND_PWA.md) | Zero-build GitHub Pages showcase, 24 interactive labs, 12-world WASM arcade, 49 HD video demos, PWA caching, and Puck LAN remote. |

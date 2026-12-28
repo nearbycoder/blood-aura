@@ -73,7 +73,7 @@ test('mountDemoReelCinema and mountFeatureAtlas render and tear down cleanly', (
   const atlasHost = makeHost();
   const atlasCtrl = mountFeatureAtlas(atlasHost, { clips: manifest.clips });
   assert.ok(atlasHost.innerHTML.includes('Movie &amp; Sports Lovers'));
-  assert.ok(atlasHost.innerHTML.includes('12 Real Compiled Blood 0.0.22 WASM Worlds'));
+  assert.ok(atlasHost.innerHTML.includes('12 Real Compiled Blood 0.0.25 WASM Worlds'));
   assert.equal(atlasCtrl.getClips().length, 49);
   atlasCtrl.destroy();
   assert.equal(atlasHost.innerHTML, '');

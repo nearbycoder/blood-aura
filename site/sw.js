@@ -1,7 +1,7 @@
 /*
  * Blood Aura offline-first Service Worker.
  * Caches the marketing showcase, interactive labs, and all twelve compiled
- * Blood 0.0.22 WASM XR worlds. Zero dependencies; safe to evaluate in Node
+ * Blood 0.0.25 WASM XR worlds. Zero dependencies; safe to evaluate in Node
  * with mocked globals for lifecycle and strategy testing.
  */
 

@@ -27,7 +27,7 @@ Blood Aura unites **Android XR's native spatial multitasking**, **Blood XR's zer
                │                            └──────────────────────────────────┘
                ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                    Blood XR Engine (bloodxr.com · Blood 0.0.22)              │
+│                    Blood XR Engine (bloodxr.com · Blood 0.0.25)              │
 │  Single Source `xr-engine/*.blood` → `bxr.abi` v1 (Zero-Alloc Warm Frames)   │
 │                                                                              │
 │  ├── android/native-bloodxr (`--target android-arm64`) → OpenXR/Vulkan Host  │
@@ -46,5 +46,5 @@ Blood Aura unites **Android XR's native spatial multitasking**, **Blood XR's zer
 | **NeuTTS Native** | `android/native-neutts` | C++/JNI bridge to `neuphonic/neutts` (`neutts.h`), 24 kHz low-latency `AudioTrack` streaming, live word timestamps, 22 stock voices / 9 languages, 5–8s on-device voice cloning. |
 | **OpenAI Sub Auth** | `android/feature-openai` | RFC 7636 OAuth 2.0 PKCE login via Custom Tabs + localhost callback, Android Keystore encrypted token vault, streaming SSE Responses client with all 24 spatial tool definitions. |
 | **Voice Orchestrator** | `android/feature-voice` | Full-duplex voice loop with instant barge-in, sentence-boundary streaming into NeuTTS Mini 1, luminous additive-optics voice orb & synced word captions UI. |
-| **Blood XR Engine** | `xr-engine` + `android/native-bloodxr` | Twelve worlds written in Blood 0.0.22, compiled to WASM for the site and to native libraries for the app. The app runs each on its own thread and draws it with an OpenGL ES 3 port of the engine's renderer: live in a window, full screen, or in stereo through OpenXR. |
+| **Blood XR Engine** | `xr-engine` + `android/native-bloodxr` | Twelve worlds written in Blood 0.0.25, compiled to WASM for the site and to native libraries for the app. The app runs each on its own thread and draws it with an OpenGL ES 3 port of the engine's renderer: live in a window, full screen, or in stereo through OpenXR. |
 | **Marketing & Live Sim** | `site/` | GitHub Pages launch site with a full interactive spatial playground, electrochromic dimming demo, hand gesture tester, live voice command console, and Blood XR WebXR integration. |

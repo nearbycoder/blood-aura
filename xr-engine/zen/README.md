@@ -1,6 +1,6 @@
 # Aura Zen Garden
 
-A 90 Hz spatial meditation garden for XREAL Aura, written in Blood 0.0.22 on Blood XR (`bxr.abi` v1).
+A 90 Hz spatial meditation garden for XREAL Aura, written in Blood 0.0.25 on Blood XR (`bxr.abi` v1).
 It floats over AR passthrough on additive optics (pure black = transparent) and shows a deep midnight
 sky in VR / flat previews.
 

@@ -42,7 +42,7 @@ const EXPECTED_LAYER_NAMES = [
   'Jetpack XR Spatial OS',
   'Local NeuTTS Mini 1 JNI',
   'OpenAI Subscription PKCE',
-  'Blood XR 0.0.22 Engine',
+  'Blood XR 0.0.25 Engine',
 ];
 
 const EXPECTED_CATEGORIES = [

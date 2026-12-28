@@ -15,7 +15,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * One compiled Blood 0.0.22 WebAssembly XR world in the v2 manifest.
+ * One compiled Blood 0.0.25 WebAssembly XR world in the v2 manifest.
  *
  * Unlike the legacy percent-based catalog, [recommendedDimming] is the integer
  * electrochromic dimming level (`0` clear .. `5` cinema blackout) applied when
@@ -69,7 +69,7 @@ data class WorldManifestEntryV2(
 }
 
 /**
- * V2 manifest for the twelve compiled Blood 0.0.22 WASM worlds bundled with
+ * V2 manifest for the twelve compiled Blood 0.0.25 WASM worlds bundled with
  * Blood Aura: the original nine plus `aura-earth`, `aura-synth` and
  * `aura-studio3d`.
  *

@@ -1,6 +1,6 @@
 # Blood Aura — 120 Hz / 3 ms Motion-to-Photon Performance Engineering
 
-> **Scope.** This is the authoritative performance engineering guide for Blood Aura's 120 Hz spatial stack on **XREAL Aura** (Android XR): hardware frame budgets, the C++20 OpenXR/Vulkan hot path, the Kotlin 2.1 zero-GC subsystems, the Blood 0.0.22 WebAssembly `+0` page-growth contract, the WebXR performance layer, and the benchmark commands and SLAs that gate every release.
+> **Scope.** This is the authoritative performance engineering guide for Blood Aura's 120 Hz spatial stack on **XREAL Aura** (Android XR): hardware frame budgets, the C++20 OpenXR/Vulkan hot path, the Kotlin 2.1 zero-GC subsystems, the Blood 0.0.25 WebAssembly `+0` page-growth contract, the WebXR performance layer, and the benchmark commands and SLAs that gate every release.
 >
 > **Normative sources of truth:**
 > `docs/SPECS_XREAL_AURA.md` · `docs/BLOOD_XR_WORLDS_AND_ENGINE.md` · `android/native-bloodxr/src/main/cpp/abi.h` · `android/native-bloodxr/src/main/cpp/vulkan/xr_frame_pacing.hpp` · `android/native-bloodxr/src/main/kotlin/com/bloodaura/bloodxr/runtime/WasmExecutionGuard.kt` · `tools/bench-all-xr.mjs` · `tools/bench-xr.mjs` · `tools/lighthouse-budget.mjs`.
@@ -106,7 +106,7 @@ flowchart LR
         SMOOTH["HandSkeletonSmoother.kt<br/>fixed 26-joint One-Euro · zero GC"]
     end
 
-    subgraph WASM["Blood 0.0.22 WASM worlds ×9 (+0 pages)"]
+    subgraph WASM["Blood 0.0.25 WASM worlds ×9 (+0 pages)"]
         GUARD["WasmExecutionGuard.kt<br/>fuel · watchdog · no-growth"]
         WORLD["xr-engine/*.blood<br/>bxr_frame → out/inst/draws/events/env"]
         VALID["perf/bxr_abi_validator.hpp<br/>clamp · sanitize · #000000 clear"]
@@ -308,7 +308,7 @@ The 120 × 36 terminal maps 1:1 to the 1920 × 1200 panel (`16 × 33.33 px` cell
 
 ---
 
-## 5. Blood 0.0.22 WASM `+0` Page Growth & WebXR Performance Layer
+## 5. Blood 0.0.25 WASM `+0` Page Growth & WebXR Performance Layer
 
 ### 5.1 Linear-memory `+0` contract
 
@@ -349,7 +349,7 @@ Blood XR worlds compile from `xr-engine/*.blood` to `wasm32-unknown-unknown` (`s
 
 ### 5.4 WebXR performance layer
 
-The static site / live WASM arcade runs the same compiled Blood 0.0.22 binaries in the browser through `vendor/blood-xr/host/*` (see `site/xr/host/`). The WebXR performance layer keeps browser execution inside the same 120 Hz budget model.
+The static site / live WASM arcade runs the same compiled Blood 0.0.25 binaries in the browser through `vendor/blood-xr/host/*` (see `site/xr/host/`). The WebXR performance layer keeps browser execution inside the same 120 Hz budget model.
 
 | Module | Path | Responsibility & contract |
 | :--- | :--- | :--- |
@@ -407,7 +407,7 @@ The static site / live WASM arcade runs the same compiled Blood 0.0.22 binaries 
 | **WASM world frame** | `bxr_frame` (Node host benchmark) | p99 **≤ 50%** budget: ≤ 4,166.67 µs @120, ≤ 5,555.56 µs @90, ≤ 6,944.45 µs @72; mean ≤ budget; **0** over-budget frames | `tools/bench-all-xr.mjs` exit non-zero on any failure |
 | **WASM memory** | Post-warm-up linear-memory growth | **+0 pages** (64 KiB each); default ceiling 128 pages (8 MB), hard cap 512 pages (32 MB) | `PROD_STRICT` growth after 30-frame baseline terminates/quarantines; bench requires `growthPages === 0` |
 | **WASM fuel** | Per-frame instruction fuel | 4.0M @120 / 5.5M @90 / 7.0M @72; minus thermal scale & 10% headroom | `FUEL_EXHAUSTED`; `FUEL_STARVATION` after 3 consecutive |
-| **WASM size** | 9-world bundle | Total gzip **≤ 800 KB**; checked-in baseline 649,682 B gzip / 1,671,104 B raw | `lighthouse-budget.mjs --strict` |
+| **WASM size** | 9-world bundle | Total gzip **≤ 800 KB**; checked-in baseline 642,353 B gzip / 1,676,235 B raw | `lighthouse-budget.mjs --strict` |
 | **ABI validation** | Corrupt frames | 0 clean-frame mutations; sanitize in place | 3 consecutive corrupt frames → quarantine |
 | **Culling / LOD** | Packed sphere mask / batch | 64 spheres per `uint64_t`; LOD batch ≤ 256; ±12% hysteresis; cull only when outside both eyes | Unit parity tests C++ ↔ Kotlin |
 | **Batching / glass sort** | Instances → batches | 1024 default / 4096 large worlds; 128 default batch cap; deterministic radix sort for additive glass | Overflow counters surfaced (`overflowed()`, `batchOverflowCount`) |
@@ -423,16 +423,16 @@ Measured by `tools/bench-all-xr.mjs` (120 warm-up + 500 frames; moving 6DoF head
 
 | World | File | Target | Mean µs | p99 µs | p99 gate µs | Raw bytes | Gzip KB | Page growth |
 | :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| Blood Aura Stage | `blood-aura.wasm` | 120 Hz | 11.5 | 17.2 | 4,166.67 | 267,803 | 101.9 | +0 |
-| Aura Pulse | `aura-pulse.wasm` | 120 Hz | 7.7 | 14.2 | 4,166.67 | 161,989 | 63.2 | +0 |
-| Aura Cinema | `aura-cinema.wasm` | 90 Hz | 16.1 | 24.5 | 5,555.56 | 258,334 | 97.9 | +0 |
-| Aura Zen Garden | `aura-zen.wasm` | 90 Hz | 13.8 | 19.5 | 5,555.56 | 180,167 | 71.7 | +0 |
-| Aura Solar Orrery | `aura-solar.wasm` | 90 Hz | 7.6 | 15.0 | 5,555.56 | 143,202 | 58.7 | +0 |
-| Aura Beat Grid | `aura-beats.wasm` | 120 Hz | 8.9 | 16.8 | 4,166.67 | 155,587 | 61.7 | +0 |
-| Aura Whiteboard 3D | `aura-whiteboard.wasm` | 120 Hz | 7.2 | 11.5 | 4,166.67 | 152,617 | 60.6 | +0 |
-| Aura Tabletop Chess | `aura-tabletop.wasm` | 90 Hz | 6.5 | 9.4 | 5,555.56 | 163,113 | 63.7 | +0 |
-| Aura Cyber Deck | `aura-cyberdeck.wasm` | 120 Hz | 11.4 | 16.6 | 4,166.67 | 188,292 | 70.2 | +0 |
-| **Fleet total** | **9 files** | **5 × 120 Hz · 4 × 90 Hz** | — | — | — | **1,671,104** | **649.7** | **+0** |
+| Blood Aura Stage | `blood-aura.wasm` | 120 Hz | 11.5 | 17.2 | 4,166.67 | 273,836 | 102.5 | +0 |
+| Aura Pulse | `aura-pulse.wasm` | 120 Hz | 7.7 | 14.2 | 4,166.67 | 162,312 | 62.3 | +0 |
+| Aura Cinema | `aura-cinema.wasm` | 90 Hz | 16.1 | 24.5 | 5,555.56 | 263,301 | 98.1 | +0 |
+| Aura Zen Garden | `aura-zen.wasm` | 90 Hz | 13.8 | 19.5 | 5,555.56 | 179,163 | 70.9 | +0 |
+| Aura Solar Orrery | `aura-solar.wasm` | 90 Hz | 7.6 | 15.0 | 5,555.56 | 143,776 | 58.1 | +0 |
+| Aura Beat Grid | `aura-beats.wasm` | 120 Hz | 8.9 | 16.8 | 4,166.67 | 154,247 | 60.2 | +0 |
+| Aura Whiteboard 3D | `aura-whiteboard.wasm` | 120 Hz | 7.2 | 11.5 | 4,166.67 | 153,629 | 59.6 | +0 |
+| Aura Tabletop Chess | `aura-tabletop.wasm` | 90 Hz | 6.5 | 9.4 | 5,555.56 | 156,425 | 61.4 | +0 |
+| Aura Cyber Deck | `aura-cyberdeck.wasm` | 120 Hz | 11.4 | 16.6 | 4,166.67 | 189,546 | 69.2 | +0 |
+| **Fleet total** | **9 files** | **5 × 120 Hz · 4 × 90 Hz** | — | — | — | **1,676,235** | **642.4** | **+0** |
 
 > These are **WASM host frame timings in Node** (world logic + ABI adaptation), not device GPU timings. They verify the world side of the 50% budget contract; the native C++20 pipeline, compositor and X1S warp are verified by the C++/Kotlin unit tests plus on-device perfetto/frame pacing telemetry described above.
 

@@ -1,4 +1,4 @@
-// Blood Aura — Compiled Blood 0.0.22 WASM XR Benchmark Charts.
+// Blood Aura — Compiled Blood 0.0.25 WASM XR Benchmark Charts.
 //
 // Zero-dependency ES module powering interactive SVG/HTML benchmark
 // visualizations for all 12 real compiled Blood XR worlds in `site/xr/`.
@@ -31,8 +31,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 11.5,
       p99Us: 17.2,
-      rawBytes: 267803,
-      gzipKb: 101.9,
+      rawBytes: 273836,
+      gzipKb: 102.5,
       pageGrowth: 0,
     },
     {
@@ -42,8 +42,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 7.7,
       p99Us: 14.2,
-      rawBytes: 161989,
-      gzipKb: 63.2,
+      rawBytes: 162312,
+      gzipKb: 62.3,
       pageGrowth: 0,
     },
     {
@@ -53,8 +53,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 90,
       meanUs: 16.1,
       p99Us: 24.5,
-      rawBytes: 258334,
-      gzipKb: 97.9,
+      rawBytes: 263301,
+      gzipKb: 98.1,
       pageGrowth: 0,
     },
     {
@@ -64,8 +64,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 90,
       meanUs: 13.8,
       p99Us: 19.5,
-      rawBytes: 180167,
-      gzipKb: 71.7,
+      rawBytes: 179163,
+      gzipKb: 70.9,
       pageGrowth: 0,
     },
     {
@@ -75,8 +75,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 7.6,
       p99Us: 15.0,
-      rawBytes: 143202,
-      gzipKb: 58.7,
+      rawBytes: 143776,
+      gzipKb: 58.1,
       pageGrowth: 0,
     },
     {
@@ -86,8 +86,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 8.9,
       p99Us: 16.8,
-      rawBytes: 155587,
-      gzipKb: 61.7,
+      rawBytes: 154247,
+      gzipKb: 60.2,
       pageGrowth: 0,
     },
     {
@@ -97,8 +97,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 7.2,
       p99Us: 11.5,
-      rawBytes: 152617,
-      gzipKb: 60.6,
+      rawBytes: 153629,
+      gzipKb: 59.6,
       pageGrowth: 0,
     },
     {
@@ -108,8 +108,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 90,
       meanUs: 6.5,
       p99Us: 9.4,
-      rawBytes: 163113,
-      gzipKb: 63.7,
+      rawBytes: 156425,
+      gzipKb: 61.4,
       pageGrowth: 0,
     },
     {
@@ -119,8 +119,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 11.4,
       p99Us: 16.6,
-      rawBytes: 188292,
-      gzipKb: 70.2,
+      rawBytes: 189546,
+      gzipKb: 69.2,
       pageGrowth: 0,
     },
     {
@@ -130,8 +130,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 90,
       meanUs: 13.8,
       p99Us: 31.7,
-      rawBytes: 179728,
-      gzipKb: 67.0,
+      rawBytes: 178166,
+      gzipKb: 67.5,
       pageGrowth: 0,
     },
     {
@@ -141,8 +141,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 21.4,
       p99Us: 35.5,
-      rawBytes: 159473,
-      gzipKb: 62.0,
+      rawBytes: 159029,
+      gzipKb: 62.3,
       pageGrowth: 0,
     },
     {
@@ -152,8 +152,8 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       targetHz: 120,
       meanUs: 11.5,
       p99Us: 20.1,
-      rawBytes: 167372,
-      gzipKb: 65.3,
+      rawBytes: 167810,
+      gzipKb: 65.8,
       pageGrowth: 0,
     },
   ].map((entry) =>
@@ -161,10 +161,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       ...entry,
       frameBudgetUs: FRAME_BUDGET_US[entry.targetHz],
       budgetUs: FRAME_BUDGET_US[entry.targetHz],
-      gzipBytes: Math.round(entry.gzipKb * 1024),
+      gzipBytes: Math.round(entry.gzipKb * 1000),
       pageGrowthPages: entry.pageGrowth,
       workload: 'moving 6DoF head + dual 26-joint tracked hands',
-      engine: 'Blood XR 0.0.22',
+      engine: 'Blood XR 0.0.25',
     }),
   ),
 );
@@ -292,7 +292,7 @@ export function getBudgetUs(entry) {
 export function getGzipBytes(entry) {
   if (!entry || typeof entry !== 'object') return 0;
   if (Number.isFinite(Number(entry.gzipBytes))) return Number(entry.gzipBytes);
-  if (Number.isFinite(Number(entry.gzipKb))) return Math.round(Number(entry.gzipKb) * 1024);
+  if (Number.isFinite(Number(entry.gzipKb))) return Math.round(Number(entry.gzipKb) * 1000);
   return 0;
 }
 
@@ -800,7 +800,7 @@ export function buildSizeComparisonSvg(entries = WASM_BENCHMARK_DATASET, options
   const rows = list.map((entry) => {
     const rawBytes = Number(entry.rawBytes ?? entry.bytes) || 0;
     const rawKb = rawBytes / 1024;
-    const gzipKb = Number(entry.gzipKb) || getGzipBytes(entry) / 1024;
+    const gzipKb = Number(entry.gzipKb) || getGzipBytes(entry) / 1000;
     return { entry, rawBytes, rawKb, gzipKb };
   });
 
@@ -1576,7 +1576,7 @@ function renderSummaryChips(summary, baseCount) {
     ? `${summary.maxHeadroomWorld.name} · ${summary.maxHeadroomWorld.ratio.toFixed(1)}×`
     : '—';
   const chips = [
-    ['Compiled worlds', `${baseCount} WASM · Blood XR 0.0.22`, ''],
+    ['Compiled worlds', `${baseCount} WASM · Blood XR 0.0.25`, ''],
     ['Total raw', `${formatInt(summary.totalRawBytes)} B · ${summary.totalRawMb.toFixed(2)} MB`, ''],
     ['Total gzip', `${formatKb(summary.totalGzipKb)} · ${formatInt(summary.totalGzipBytes)} B`, 'is-cyan'],
     ['Fastest mean', fastest, ''],
@@ -1612,7 +1612,7 @@ function buildDetailCardHtml(entry, state) {
   const headroom = getHeadroomRatio(entry);
   const rawBytes = Number(entry.rawBytes ?? entry.bytes) || 0;
   const rawKb = rawBytes / 1024;
-  const gzipKb = Number(entry.gzipKb) || getGzipBytes(entry) / 1024;
+  const gzipKb = Number(entry.gzipKb) || getGzipBytes(entry) / 1000;
   const gzipRatio = rawBytes > 0 ? (getGzipBytes(entry) / rawBytes) * 100 : 0;
   const baselineP99 = Number(entry.baselineP99Us ?? p99Us);
   const baselineMean = Number(entry.baselineMeanUs ?? meanUs);
@@ -1781,7 +1781,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
         ? `${filterLabelDisplay} · ${visible.length} world${visible.length === 1 ? '' : 's'} against the 8,333 µs (120 Hz) and 11,111 µs (90 Hz) ceilings — linear scale, every world under 0.5% of budget.`
         : 'No worlds match the active filter.';
     const sizeTitle = 'Raw vs Gzip WASM Footprint';
-    const sizeSubtitle = 'Compiled Blood 0.0.22 binaries — raw bytes vs gzip payload, in KB.';
+    const sizeSubtitle = 'Compiled Blood 0.0.25 binaries — raw bytes vs gzip payload, in KB.';
     const headroomTitle = 'Refresh Budget Utilization';
     const headroomSubtitle = "p99 and mean frame time as a share of each world's 120 Hz / 90 Hz budget.";
 
@@ -1830,10 +1830,10 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
         }`
       : 'Baseline: frozen compiled-WASM dataset from tools/bench-all-xr.mjs';
 
-    const html = `<div class="wbc-root" data-wbc-root data-wbc-metric="${escapeHtml(state.metric)}" data-wbc-filter="${escapeHtml(state.filter)}" data-wbc-live="${hasLive ? 'true' : 'false'}" data-wbc-engine="${usingDataset ? 'blood-xr-0.0.22' : 'custom'}">
+    const html = `<div class="wbc-root" data-wbc-root data-wbc-metric="${escapeHtml(state.metric)}" data-wbc-filter="${escapeHtml(state.filter)}" data-wbc-live="${hasLive ? 'true' : 'false'}" data-wbc-engine="${usingDataset ? 'blood-xr-0.0.25' : 'custom'}">
   <header class="wbc-head">
     <div class="wbc-head-copy">
-      <span class="wbc-kicker">Blood XR 0.0.22 · ${baseEntries.length} compiled WASM XR worlds</span>
+      <span class="wbc-kicker">Blood XR 0.0.25 · ${baseEntries.length} compiled WASM XR worlds</span>
       <h2 class="wbc-title">Compiled WASM <span class="wbc-title-accent">Benchmark Atlas</span></h2>
       <p class="wbc-lede">Every real compiled Blood XR world measured at 120 Hz or 90 Hz with a moving 6DoF head and dual 26-joint tracked hands — microsecond frame times, zero WASM page growth, raw vs gzip payloads.</p>
     </div>

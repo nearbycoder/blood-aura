@@ -1,4 +1,4 @@
-// Verifies the Blood Aura Blood XR stage: builds the real Blood 0.0.22 package to wasm, checks the
+// Verifies the Blood Aura Blood XR stage: builds the real Blood 0.0.25 package to wasm, checks the
 // bxr.abi v1 boot contract, steps simulated XREAL Aura frames and exercises live scene commands.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';

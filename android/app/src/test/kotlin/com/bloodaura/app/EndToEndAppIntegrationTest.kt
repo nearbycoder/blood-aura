@@ -36,7 +36,7 @@ import org.junit.Test
  *  - `:feature-openai` (OAuth callback deep-link contract)
  *  - `:feature-voice` (offline spatial NLU)
  *  - `:native-neutts` (pronunciation lexicon + 24 kHz prosody)
- *  - `:native-bloodxr` (Blood 0.0.22 WASM world catalog)
+ *  - `:native-bloodxr` (Blood 0.0.25 WASM world catalog)
  *
  * All assertions are pure JVM (no Android framework or native library needed).
  */
@@ -184,7 +184,7 @@ class EndToEndAppIntegrationTest {
         assertTrue(plan.estimateDurationMs() >= 350L)
     }
 
-    // ── 5. Blood XR catalog: 9 built-in Blood 0.0.22 WASM worlds ────────────
+    // ── 5. Blood XR catalog: 9 built-in Blood 0.0.25 WASM worlds ────────────
 
     @Test
     fun bloodXrCatalog_listsNineValidBuiltInWasmWorlds() {

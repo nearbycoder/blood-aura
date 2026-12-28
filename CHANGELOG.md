@@ -2,7 +2,7 @@
 
 All notable changes to **Blood Aura** are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.22, `bloodxr.com`).
+Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.25, `bloodxr.com`).
 
 ---
 
@@ -16,6 +16,7 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 - UI tests that draw every screen on the JVM, check each control's size, label and visibility, and drive the shell against the real dispatcher.
 
 ### Changed
+- **Moved to Blood 0.0.25** (from 0.0.22), with the vendored Blood XR engine synced to upstream `875dbbe`. All twelve worlds are rebuilt for the web and Android. They behave the same frame for frame, and the web builds are 1.3% smaller compressed (837.9 KB).
 - **Rebuilt the app's interface.** The focused window takes the middle, others stand to the sides, and parked ones wait on a shelf. Panels are opaque, nothing overlaps a window, and the dock, launcher, quick wheel, captions, Watch and Play bars and the cinema, gaming, browser and widget panels share the same controls. Phones get their own layout.
 - Back closes the open menu before it leaves the app.
 
@@ -35,6 +36,7 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 - Made-up readouts: a fixed “120 FPS” and a controller that was always “connected”.
 
 ### Site
+- The benchmark panel's compressed sizes all use the same unit now. Three worlds were listed in KiB, and the byte total was 2.4% too high.
 - **Homepage redesign.** The hero is now a live, draggable room with a Work / Watch / Play / Focus / Mix switch. All eight feature areas share one explorer, the twelve WASM worlds have illustrated posters, the hardware section has a labelled drawing, and the five long lab sections became one tabbed workbench that loads each bench on demand (`site/js/home.js`, `site/styles/home.css`).
 - Re-recorded the eight demo clips captured from the homepage and rebuilt the demo reel.
 

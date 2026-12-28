@@ -1,6 +1,6 @@
 # Aura Synth
 
-A 120 Hz 3D modular patch-cable spatial synthesizer for XREAL Aura, written in Blood 0.0.22 on
+A 120 Hz 3D modular patch-cable spatial synthesizer for XREAL Aura, written in Blood 0.0.25 on
 Blood XR (`bxr.abi` v1). Five curved modular rack bays float about 1.1 m ahead of the player in a
 pure `#000000` additive void — no sky, fog, sun or lamp in any mode, so black is clear air through
 XREAL Aura's additive optics and a true black stage in VR / flat previews.

@@ -24,6 +24,8 @@ const ENGINE = 'vendor/blood-xr/engine';
 const MODULE = 'android/native-bloodxr';
 const LOCK = join(MODULE, 'worlds.lock.json');
 const MIN_SDK = 28;
+/** Keeps what the compiler remembers in the throwaway workspace. It would otherwise stay among the person's caches. */
+const HERE = ['--db', '.blood'];
 
 /** Every world in this repository: its id, and the folder of its package. */
 export const WORLDS = [
@@ -130,7 +132,7 @@ function stage(world) {
   const manifest = join(at, 'world/package.blood');
   const text = readFileSync(manifest, 'utf8');
   writeFileSync(manifest, text.replace(/path: "[^"]*engine\/(\w+)"/g, `path: "../${ENGINE}/$1"`));
-  writeFileSync(join(at, 'workspace.blood'), 'Workspace {\n    members: ["vendor/blood-xr/engine/*", "world"]\n    toolchain: "0.0.22"\n}\n');
+  writeFileSync(join(at, 'workspace.blood'), 'Workspace {\n    members: ["vendor/blood-xr/engine/*", "world"]\n    toolchain: "0.0.25"\n}\n');
   return at;
 }
 
@@ -149,7 +151,7 @@ async function build(world, bin) {
     await run(blood, ['pkg', 'lock', '--offline'], { cwd: at, env });
     for (const [abi, { target, triple }] of Object.entries(ABIS)) {
       const out = join(at, libraryName(world.id));
-      await run(blood, ['build', 'world', '--target', target, '--emit', 'cdylib', '-o', out], {
+      await run(blood, ['build', 'world', '--target', target, '--emit', 'cdylib', ...HERE, '-o', out], {
         cwd: at, env: { ...env, AURA_ANDROID_TRIPLE: `${triple}${MIN_SDK}` },
       });
       await run(join(bin, 'llvm-strip'), ['--strip-unneeded', out]);
@@ -173,7 +175,7 @@ async function buildForDesktop(worlds, folder) {
     const at = stage(world);
     try {
       await run(blood, ['pkg', 'lock', '--offline'], { cwd: at });
-      await run(blood, ['build', 'world', '--target', 'linux-x64', '--emit', 'cdylib', '-o', join(folder, libraryName(world.id))], { cwd: at });
+      await run(blood, ['build', 'world', '--target', 'linux-x64', '--emit', 'cdylib', ...HERE, '-o', join(folder, libraryName(world.id))], { cwd: at });
     } finally {
       rmSync(at, { recursive: true, force: true });
     }

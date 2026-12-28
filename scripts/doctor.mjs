@@ -1197,7 +1197,7 @@ export function helpText(opts = {}) {
     `${c(ANSI.bold, 'Checks')}`,
     '  Node.js >= 20 · Blood compiler (~/.blood/bin/blood) · JDK 21 ·',
     '  Android SDK 36 · Android NDK r28+ · CMake 3.22.1+ · ADB ·',
-    '  all 9 compiled Blood 0.0.22 site/xr/blood-aura.wasm worlds (\\0asm magic, 9/9 ready) ·',
+    '  all 9 compiled Blood 0.0.25 site/xr/blood-aura.wasm worlds (\\0asm magic, 9/9 ready) ·',
     '  multi-page PWA (manifest.webmanifest, sw.js, arcade.html, docs.html, remote.html) ·',
     '  all 7 Android R8/ProGuard rules (app + 6 consumer-rules.pro) ·',
     '  site/assets/site-stats.json manifest ·',

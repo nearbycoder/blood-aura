@@ -27,10 +27,10 @@ private val TRACKER_PRETTY_JSON: Json = Json(from = TRACKER_JSON) {
     prettyPrint = true
 }
 
-// ── Blood 0.0.22 WASM XR world catalog ──────────────────────────────────────
+// ── Blood 0.0.25 WASM XR world catalog ──────────────────────────────────────
 
 /**
- * One of the 12 bundled Blood 0.0.22 WebAssembly XR worlds that can award
+ * One of the 12 bundled Blood 0.0.25 WebAssembly XR worlds that can award
  * spatial achievements.
  */
 @Serializable
@@ -43,7 +43,7 @@ data class XrPlayWorld(
     val tagline: String,
 )
 
-/** Catalog of the 12 bundled Blood 0.0.22 WASM XR worlds. */
+/** Catalog of the 12 bundled Blood 0.0.25 WASM XR worlds. */
 object XrWorldCatalog {
     const val BLOOD_AURA_STAGE_ID: String = "blood-aura"
     const val AURA_PULSE_ID: String = "aura-pulse"
@@ -168,7 +168,7 @@ object XrWorldCatalog {
         tagline = "Holographic telemetry deck and cyberdeck duel arena.",
     )
 
-    /** All 12 built-in Blood 0.0.22 WASM XR worlds in catalog order. */
+    /** All 12 built-in Blood 0.0.25 WASM XR worlds in catalog order. */
     val ALL: List<XrPlayWorld> = listOf(
         BLOOD_AURA_STAGE,
         AURA_PULSE,
@@ -230,7 +230,7 @@ object XrWorldCatalog {
 
     /**
      * Resolves [raw] to its canonical world id, or null when it does not name
-     * one of the 12 bundled Blood 0.0.22 worlds.
+     * one of the 12 bundled Blood 0.0.25 worlds.
      */
     fun normalizeId(raw: String?): String? {
         val key = normalizeKey(raw) ?: return null
@@ -322,7 +322,7 @@ object XrWorldAchievementCatalog {
         XrAchievement(
             id = ID_WORLD_EXPLORER,
             title = "World Explorer",
-            description = "Play at least one session in all 12 Blood 0.0.22 WASM XR worlds.",
+            description = "Play at least one session in all 12 Blood 0.0.25 WASM XR worlds.",
             worldId = XrWorldCatalog.BLOOD_AURA_STAGE_ID,
             goal = XrAchievementGoal.WORLDS_VISITED,
             target = XrWorldCatalog.WORLD_COUNT,
@@ -559,7 +559,7 @@ object XrPlayStreakCalculator {
 // ── Tracker ─────────────────────────────────────────────────────────────────
 
 /**
- * Tracks Blood 0.0.22 WASM XR play sessions, per-world and global high scores,
+ * Tracks Blood 0.0.25 WASM XR play sessions, per-world and global high scores,
  * total play minutes, daily streaks and the 12 curated spatial achievements.
  *
  * Newly unlocked achievements are emitted once on [toastEvents] and appended to

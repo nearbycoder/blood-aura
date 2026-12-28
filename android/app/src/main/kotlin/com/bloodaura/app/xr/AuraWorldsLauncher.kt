@@ -77,7 +77,7 @@ class LocalBloodXrBackend : BloodXrRuntimeBackend {
 }
 
 /**
- * High-level `:app` facade over Blood XR's nine built-in compiled Blood 0.0.22 WASM worlds.
+ * High-level `:app` facade over Blood XR's nine built-in compiled Blood 0.0.25 WASM worlds.
  *
  * It bridges voice/catalog lookup ([BloodXrWorldCatalog]), multi-world lifecycle and the warm
  * LRU pool ([BloodXrWorldSupervisor]), per-world instruction/memory/frame budgets

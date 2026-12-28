@@ -1,7 +1,7 @@
 # Aura Pulse
 
 A hands-first 120 Hz spatial reflex and rhythm arcade mini-game for XREAL Aura, written in Blood
-0.0.22 on Blood XR (`bxr.abi` v1). It runs additively over AR passthrough and shows a glowing
+0.0.25 on Blood XR (`bxr.abi` v1). It runs additively over AR passthrough and shows a glowing
 midnight grid in VR / flat previews.
 
 ## Play

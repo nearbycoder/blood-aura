@@ -1,7 +1,7 @@
 # Aura Tabletop
 
 A 90 Hz floating holographic 8×8 spatial **Chess & Checkers** board for XREAL Aura, written in
-Blood 0.0.22 on Blood XR (`bxr.abi` v1). The board floats additively at tabletop height
+Blood 0.0.25 on Blood XR (`bxr.abi` v1). The board floats additively at tabletop height
 (`y = 0.95 m`, `z = -1.1 m`) with a glowing border rim, alternating translucent obsidian and
 cyan-etched squares, three reticles and a pre-allocated pool of 32 distinct holographic pieces.
 

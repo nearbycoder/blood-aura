@@ -143,7 +143,7 @@ class SpatialCodeSnippetShelfTest {
         val workspace = requireSnippet(vault, "seed-blood-workspace")
         assertEquals(listOf("members", "toolchain"), workspace.templateVariables.map { it.name })
         assertEquals("\"vendor/blood-xr/engine/*\", \"xr-engine\"", workspace.templateVariables[0].defaultValue)
-        assertEquals("0.0.22", workspace.templateVariables[1].defaultValue)
+        assertEquals("0.0.25", workspace.templateVariables[1].defaultValue)
 
         val branch = requireSnippet(vault, "seed-git-branch-contains")
         assertEquals("HEAD", branch.templateVariables.single().defaultValue)

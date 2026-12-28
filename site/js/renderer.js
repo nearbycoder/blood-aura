@@ -660,7 +660,7 @@ const BODY_DRAWERS = {
     // Status bar.
     ctx.fillStyle = 'rgba(47,156,244,0.22)';
     ctx.fillRect(0, H - 34, W, 34);
-    txt(ctx, '⑂ main*   Blood 0.0.22   UTF-8   LF', 18, H - 12, { size: 14, weight: 500, family: FONT_MONO, color: 'rgba(255,255,255,0.72)' });
+    txt(ctx, '⑂ main*   Blood 0.0.25   UTF-8   LF', 18, H - 12, { size: 14, weight: 500, family: FONT_MONO, color: 'rgba(255,255,255,0.72)' });
     txt(ctx, '120 Hz · 32 PPD · Spatially yours', W - 18, H - 12, { size: 14, weight: 500, family: FONT_MONO, align: 'right', color: 'rgba(255,255,255,0.55)' });
   },
 

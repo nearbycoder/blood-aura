@@ -1,6 +1,6 @@
 # Aura Earth
 
-A 90 Hz holographic 3D globe for XREAL Aura, written in Blood 0.0.22 on Blood XR (`bxr.abi` v1).
+A 90 Hz holographic 3D globe for XREAL Aura, written in Blood 0.0.25 on Blood XR (`bxr.abi` v1).
 Everything floats additively in a pure `#000000` transparent void: a faceted Earth core, glowing
 low-poly continents, ocean/continent latitude and meridian wireframe rings, tilted polar aurora
 rings, six clickable global city beacons, four animated orbital satellites on great-circle flight

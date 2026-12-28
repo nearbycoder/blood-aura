@@ -1,5 +1,5 @@
 // Tests for the zero-dependency WasmModuleCache (site/js/wasm-worker-pool.js)
-// against the real compiled Blood 0.0.22 WASM binaries in site/xr/.
+// against the real compiled Blood 0.0.25 WASM binaries in site/xr/.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -41,7 +41,7 @@ async function waitFor(predicate, timeoutMs = 2000) {
   }
 }
 
-test('validates the real Blood 0.0.22 wasm magic headers', async () => {
+test('validates the real Blood 0.0.25 wasm magic headers', async () => {
   assert.deepEqual(Array.from(WASM_MAGIC), [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
   for (const [name, path] of Object.entries(binaries)) {
     const bytes = new Uint8Array(await readFile(path));

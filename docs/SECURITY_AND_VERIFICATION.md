@@ -345,7 +345,7 @@ flowchart TB
 
 ## 3. Blood XR WASM Sandbox & 120Hz Safety Guarantees
 
-Blood XR worlds are compiled Blood 0.0.22 modules speaking **`bxr.abi` v1**. The contract is defined once in `android/native-bloodxr/src/main/cpp/abi.h` (C constants), mirrored by `vendor/blood-xr/host/abi.js` and the Kotlin layer (`BxrAbi` in `android/native-bloodxr/src/main/kotlin/com/bloodaura/bloodxr/abi/BxrAbiFrameValidator.kt`), and enforced in C++ by `android/native-bloodxr/src/main/cpp/perf/bxr_abi_validator.hpp`.
+Blood XR worlds are compiled Blood 0.0.25 modules speaking **`bxr.abi` v1**. The contract is defined once in `android/native-bloodxr/src/main/cpp/abi.h` (C constants), mirrored by `vendor/blood-xr/host/abi.js` and the Kotlin layer (`BxrAbi` in `android/native-bloodxr/src/main/kotlin/com/bloodaura/bloodxr/abi/BxrAbiFrameValidator.kt`), and enforced in C++ by `android/native-bloodxr/src/main/cpp/perf/bxr_abi_validator.hpp`.
 
 ### 3.1 `bxr.abi` v1 Frame Contract & Validation
 

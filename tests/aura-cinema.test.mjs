@@ -298,7 +298,7 @@ test('build script compiles xr-engine/cinema to valid wasm, publishes site asset
 
   const workspace = readFileSync(resolve(root, 'xr-engine/cinema/workspace.blood'), 'utf8');
   assert.match(workspace, /\.\.\/\.\.\/vendor\/blood-xr\/engine\/\*/);
-  assert.match(workspace, /toolchain:\s*"0\.0\.22"/);
+  assert.match(workspace, /toolchain:\s*"0\.0\.25"/);
   const rootWorkspace = readFileSync(resolve(root, 'workspace.blood'), 'utf8');
   assert.match(rootWorkspace, /"xr-engine"/);
   assert.ok(!rootWorkspace.includes('cinema'), 'root workspace.blood must not be modified for cinema');

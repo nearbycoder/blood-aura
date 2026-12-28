@@ -1431,3 +1431,54 @@ test('mount respects prefers-reduced-motion (autoStart defaults off) and no-cont
     controller.destroy();
   }
 });
+
+test('moving outside a runner does no canvas work, and cancelled touches do not click', async () => {
+  const { win, controller } = makeMount({ autoStart: false });
+  try {
+    await controller.ready;
+    const length = controller.ctx.calls.length;
+    win.dispatchEvent({ type: 'pointermove', clientX: 300, clientY: 160 });
+    assert.equal(controller.ctx.calls.length, length);
+    controller.canvas.dispatchEvent({ type: 'pointerdown', clientX: 300, clientY: 150, pointerId: 7 });
+    controller.canvas.dispatchEvent({ type: 'pointercancel', clientX: 300, clientY: 150, pointerId: 7 });
+    assert.equal(controller.step().pointerDown, false);
+  } finally {
+    controller.destroy();
+  }
+});
+
+test('the WASM preview pauses when hidden or offscreen, without overriding manual pause', async () => {
+  const { win, doc, container } = makeDomEnvironment();
+  attachEventApi(doc);
+  let update, disconnected = false;
+  win.IntersectionObserver = class {
+    constructor(callback) { update = (isIntersecting) => callback([{ isIntersecting }]); }
+    observe() {}
+    disconnect() { disconnected = true; }
+  };
+  const controller = mountLiveWasmRunner(container, { autoStart: true, fetch: makeDiskFetch().fetch });
+  try {
+    await controller.ready;
+    update(false);
+    assert.equal(win.pendingFrames, 0);
+    update(true);
+    assert.equal(win.pendingFrames, 1);
+    doc.hidden = true;
+    doc.dispatchEvent('visibilitychange');
+    assert.equal(win.pendingFrames, 0);
+    update(false);
+    update(true);
+    assert.equal(win.pendingFrames, 0);
+    doc.hidden = false;
+    doc.dispatchEvent('visibilitychange');
+    assert.equal(win.pendingFrames, 1);
+    controller.stop();
+    update(false);
+    update(true);
+    assert.equal(win.pendingFrames, 0);
+  } finally {
+    controller.destroy();
+  }
+  assert.equal(disconnected, true);
+  assert.equal(doc.listenerCount('visibilitychange'), 0);
+});

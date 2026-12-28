@@ -1,7 +1,7 @@
 // Blood Aura — live spatial simulator: canvas stage controller + playground HUD/control deck.
 // SpatialStage handles camera parallax, look-drag, direct 6DoF panel manipulation, hand tools
 // and keyboard shortcuts. PlaygroundUI wires the dock, drawer, modes, dimming slider, gesture
-// bar, inspector, gaming HUD and the native Blood XR WASM probe.
+// bar, inspector, gaming HUD and the Blood XR WASM player.
 
 import { SpatialRenderer } from './renderer.js';
 import { AdaptiveDprGovernor, createRendererPerfTelemetry } from './renderer-perf.js';
@@ -11,6 +11,7 @@ import {
   APPS,
   APP_BY_ID,
   APP_CATEGORIES,
+  WORLD_BY_ID,
   LAYOUT_BY_ID,
   THEMES,
   THEME_LIST,
@@ -585,6 +586,7 @@ export class PlaygroundUI {
     this._ids = [
       'sim-stage', 'sim-canvas', 'hud-mode-label', 'hud-layout-label', 'hud-refresh', 'hud-dim', 'hud-brightness',
       'hud-panels', 'hud-fps', 'hud-focus', 'hud-toast', 'hud-backend', 'btn-load-xr', 'btn-load-xr-label',
+      'xr-dialog', 'xr-player', 'xr-status', 'xr-arcade',
       'gaming-hud', 'gaming-fps', 'gaming-hz', 'gaming-latency', 'gaming-panel-count', 'sim-captions', 'caption-speaker', 'caption-text',
       'radial-menu', 'mode-buttons', 'dim-slider', 'dim-output', 'dim-label', 'hz-buttons', 'theme-buttons',
       'dock', 'spawn-toggle', 'app-drawer', 'app-drawer-body', 'app-drawer-close', 'gesture-bar',
@@ -642,7 +644,7 @@ export class PlaygroundUI {
               (app) =>
                 `<button type="button" class="drawer-app" data-app="${app.id}" style="--app:${app.color}" title="${app.description}">` +
                 `<span class="mono-badge" aria-hidden="true">${app.monogram}</span>` +
-                `<span class="drawer-app-text"><b>${app.title}</b><i>${app.kind === 'blood_xr_world' ? 'Blood XR world' : app.kind === 'dp_in_stream' ? 'USB-C DP-In feed' : app.kind === 'media_player' ? 'Media player' : app.kind === 'web_panel' ? 'Web panel' : 'Android app'}</i></span>` +
+                `<span class="drawer-app-text"><b>${app.title}</b><i>${app.kind === 'blood_xr_world' ? (WORLD_BY_ID[app.worldId]?.bundled ? 'Playable · Blood XR' : 'Simulator demo') : app.kind === 'dp_in_stream' ? 'USB-C DP-In feed' : app.kind === 'media_player' ? 'Media player' : app.kind === 'web_panel' ? 'Web panel' : 'Android app'}</i></span>` +
                 `<span class="drawer-app-plus" aria-hidden="true">+</span>` +
                 `</button>`,
             )
@@ -767,7 +769,7 @@ export class PlaygroundUI {
     doc.addEventListener('input', this._onInput);
 
     this._onKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
+      if (this.el.xrDialog?.open || event.key !== 'Escape') return;
       if (this.radialOpen) {
         this.closeRadial();
         return;
@@ -782,6 +784,11 @@ export class PlaygroundUI {
   spawnApp(appId) {
     const app = APP_BY_ID[appId];
     if (!app) return;
+    if (WORLD_BY_ID[app.worldId]?.bundled) {
+      this.setDrawer(false);
+      this.world.execute('launch_blood_xr_world', { worldId: app.worldId, immersive: false }, { source: 'ui' });
+      return;
+    }
     this.world.execute('open_app', { target: app.id, kind: app.kind, slot: 'auto' }, { source: 'ui' });
   }
 
@@ -877,6 +884,10 @@ export class PlaygroundUI {
     if (event.name === 'capture_spatial_moment') this.stage?.flashPulse(1);
     if (!event.ok) {
       if (event.source !== 'voice') this.toast(`✕ ${event.message}`, 'error');
+      return;
+    }
+    if (event.name === 'launch_blood_xr_world' && event.result.immersive && WORLD_BY_ID[event.result.worldId]?.bundled) {
+      this.loadNativeXr();
       return;
     }
     if (event.source === 'voice') return; // captions + transcript carry the reply
@@ -1016,72 +1027,73 @@ export class PlaygroundUI {
       if (el.gamingFps) el.gamingFps.textContent = `${Math.round(this.stage?.fps ?? this.lastFps)}`;
     }
 
-    // Native XR probe button + backend chip.
-    if (el.hudBackend) {
-      if (this.xr.state === 'live') el.hudBackend.textContent = `${this.xr.kb} KB WASM${this.xr.hostReady ? ' + HOST' : ''}${this.xr.xrSession ? ' · WEBXR READY' : ''}`;
-      else if (this.xr.state === 'loading') el.hudBackend.textContent = 'Probing Blood XR WASM…';
-      else el.hudBackend.textContent = `${Math.round(this.stage?.fps ?? this.lastFps)} FPS · Canvas 2D`;
-    }
+    const selected = this.playableWorld();
+    if (el.btnLoadXrLabel) el.btnLoadXrLabel.textContent = `Play ${selected.title}`;
     if (el.btnLoadXr) {
-      el.btnLoadXr.classList.toggle('is-live', this.xr.state === 'live');
-      el.btnLoadXr.classList.toggle('is-loading', this.xr.state === 'loading');
+      el.btnLoadXr.title = `Run ${selected.title} in the Blood XR WebAssembly player`;
       el.btnLoadXr.setAttribute('aria-busy', String(this.xr.state === 'loading'));
-      if (el.btnLoadXrLabel) {
-        el.btnLoadXrLabel.textContent =
-          this.xr.state === 'live' ? 'Blood XR WASM Linked' : this.xr.state === 'loading' ? 'Linking Blood XR…' : 'Load Native Blood XR Engine';
-      }
     }
+    if (el.hudBackend) el.hudBackend.textContent = `${Math.round(this.stage?.fps ?? this.lastFps)} FPS · Canvas 2D`;
   }
 
-  // ── Native Blood XR WebXR probe ───────────────────────────────────────────
+  playableWorld() {
+    const focused = this.world.windows.find((win) => win.id === this.world.focusId);
+    const selected = WORLD_BY_ID[focused?.worldId];
+    return selected?.bundled ? selected : WORLD_BY_ID['blood-aura'];
+  }
 
+  // One player owns the render loop until the dialog closes, even during import or fetch.
   async loadNativeXr() {
-    if (this.xr.state === 'loading') return;
-    if (this.xr.state === 'live') {
-      this.toast(`Blood XR WASM (${this.xr.kb} KB) is already linked — say “launch Blood Hunt world” to change worlds.`);
+    if (this.xr.state !== 'canvas') return;
+    const selected = this.playableWorld();
+    const { xrDialog, xrStatus, xrArcade } = this.el;
+    const url = './arcade.html?world=' + encodeURIComponent(selected.id);
+    if (!xrDialog?.showModal) {
+      this.doc.defaultView.location.assign(url);
       return;
     }
-    this.xr = { state: 'loading' };
+    const current = { state: 'loading', abort: new AbortController(), player: null };
+    this.xr = current;
+    xrStatus.textContent = `Loading ${selected.title}…`;
+    xrArcade.href = url;
+    xrDialog.addEventListener('close', () => this.closeNativeXr(current), { once: true });
+    xrDialog.showModal();
+    this.stage?.stop();
     this.scheduleUpdate();
-    this.toast('Probing ./xr/blood-aura.wasm and Blood XR host modules…');
-    const rawUrl = this.el.btnLoadXr?.dataset.xrWasm || './xr/blood-aura.wasm';
     try {
-      if (typeof fetch !== 'function') throw new Error('fetch unavailable');
-      const wasmUrl = new URL(rawUrl, this.doc.baseURI).href;
-      const response = await fetch(wasmUrl, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`HTTP ${response.status} for ${rawUrl}`);
-      const buffer = await response.arrayBuffer();
-      if (!buffer.byteLength) throw new Error('Blood XR WASM bundle is empty');
-      if (typeof WebAssembly === 'undefined' || !WebAssembly.validate(buffer)) throw new Error('bundle failed WebAssembly validation');
-      let hostReady = false;
-      try {
-        const hostUrl = new URL('./xr/host/run.js', this.doc.baseURI).href;
-        const hostResponse = await fetch(hostUrl, { method: 'HEAD', cache: 'no-store' });
-        hostReady = hostResponse.ok;
-      } catch {
-        hostReady = false;
-      }
-      let xrSession = false;
-      if (navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
-        try {
-          xrSession = await navigator.xr.isSessionSupported('immersive-vr');
-        } catch {
-          xrSession = false;
-        }
-      }
-      const kb = Math.max(1, Math.round(buffer.byteLength / 1024));
-      this.xr = { state: 'live', kb, bytes: buffer.byteLength, hostReady, xrSession };
-      this.scheduleUpdate();
-      this.toast(`Blood XR WASM engine linked · ${kb} KB${hostReady ? ' + Blood XR host module found' : ''}${xrSession ? ' · WebXR headset ready' : ''}. Launching Blood Hunt…`);
-      this.world.execute('launch_blood_xr_world', { worldId: 'blood-hunt', immersive: true }, { source: 'ui' });
+      const { mountWorldPlayer } = await import('./world-player.js');
+      if (this.xr !== current) return;
+      current.player = mountWorldPlayer(xrDialog, {
+        initialId: selected.id,
+        stageUrl: this.el.btnLoadXr?.dataset.xrWasm || './xr/blood-aura.wasm',
+        signal: current.abort.signal,
+        world: this.world,
+      });
+      current.state = 'player';
     } catch (error) {
-      this.xr = { state: 'canvas' };
-      this.scheduleUpdate();
-      this.toast(`Native XR bundle not usable yet (${error.message}). Run “npm run build:xr” then reload — staying on the live Canvas backend.`, 'error');
+      if (this.xr !== current) return;
+      current.state = 'error';
+      xrStatus.textContent = `Couldn’t start ${selected.title}. ${error.message}`;
     }
+    this.scheduleUpdate();
+  }
+
+  closeNativeXr(current, resume = true) {
+    if (current !== this.xr || current.state === 'canvas') return;
+    this.xr = { state: 'canvas' };
+    const loadedId = current.player?.loadedId;
+    current.abort.abort();
+    if (!resume) return;
+    this.stage?.start();
+    if (loadedId && (this.world.xr.immersive || this.playableWorld().id !== loadedId)) {
+      this.world.execute('launch_blood_xr_world', { worldId: loadedId, immersive: false }, { source: 'ui' });
+    }
+    this.scheduleUpdate();
   }
 
   destroy() {
+    this.closeNativeXr(this.xr, false);
+    if (this.el.xrDialog?.open) this.el.xrDialog.close();
     this._unsubscribe?.();
     this.doc.removeEventListener('click', this._onClick);
     this.doc.removeEventListener('input', this._onInput);

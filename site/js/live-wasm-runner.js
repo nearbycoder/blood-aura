@@ -1510,7 +1510,7 @@ function ensureStyles(doc) {
 .lwr-dimming{display:flex;align-items:center;gap:8px;margin-left:auto;padding:5px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);font:600 11px/1.2 inherit;color:#cbd5e1}
 .lwr-dimming input{accent-color:var(--lwr-accent);width:110px;cursor:pointer}
 .lwr-dim-value{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--lwr-accent);min-width:52px;text-align:right}
-@media (max-width:640px){.lwr-root{padding:10px;gap:8px}.lwr-title{font-size:15px}.lwr-dimming{margin-left:0}.lwr-hint{display:none}}
+@media (max-width:640px){.lwr-root{padding:10px;gap:8px}.lwr-title{font-size:15px}.lwr-dimming{margin-left:0}.lwr-hint,.lwr-hud{display:none}}
 @media (prefers-reduced-motion:reduce){.lwr-root *{transition:none!important;animation:none!important}}
 `;
   const parent = doc.head || doc.body || doc.documentElement || null;
@@ -1879,6 +1879,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     loading: false,
     loaded: false,
     error: null,
+    visible: true,
     playing: shouldAutoStart,
     paused: !shouldAutoStart,
     wireframe: Boolean(opts.wireframe),
@@ -2136,14 +2137,15 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
 
     ctx.globalCompositeOperation = 'lighter';
     ctx.shadowBlur = 0;
-    let drawn = 0;
+    // Dense racks have many overlapping lights. Bound their glow without losing the mesh.
+    const drawOptions = { wireframe: state.wireframe, dimScale };
+    if (state.world.id === 'aura-synth') ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < projected.length; i += 1) {
       const p = projected[i];
       if (!p.visible && !state.wireframe) continue;
       if (p.x < -p.radius - 40 || p.x > width + p.radius + 40 || p.y < -p.radius - 40 || p.y > height + p.radius + 40) continue;
       const mesh = state.session && state.session.meshes ? state.session.meshes[p.meshId] : p.mesh;
-      drawProjectedInstance(ctx, p, mesh, camera, { wireframe: state.wireframe, dimScale });
-      drawn += 1;
+      drawProjectedInstance(ctx, p, mesh, camera, drawOptions);
     }
 
     if (!state.session && (state.error || state.loading)) {
@@ -2222,7 +2224,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
   }
 
   function scheduleLoop() {
-    if (state.destroyed || state.paused || state.rafId !== null || state.rafScheduled) return;
+    if (state.destroyed || state.paused || !state.visible || doc.hidden || state.rafId !== null || state.rafScheduled) return;
     const raf = (win && typeof win.requestAnimationFrame === 'function')
       ? win.requestAnimationFrame.bind(win)
       : (typeof globalThis.requestAnimationFrame === 'function' ? globalThis.requestAnimationFrame.bind(globalThis) : null);
@@ -2250,7 +2252,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
 
   function onAnimationFrame(timestamp) {
     state.rafId = null;
-    if (state.destroyed || state.paused) return;
+    if (state.destroyed || state.paused || !state.visible || doc.hidden) return;
     const t = Number.isFinite(timestamp) ? timestamp : nowMs();
     let dt = 1 / 60;
     if (state.lastRafMs !== null) {
@@ -2450,6 +2452,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     state.pointer.y = 0.5;
     state.pointer.down = false;
     state.dragging = false;
+    state.clickUntil = 0;
     renderFrame();
     return { yaw: state.yaw, pitch: state.pitch, zoom: state.zoom };
   }
@@ -2521,8 +2524,9 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
 
   function onPointerMove(event) {
     if (state.destroyed) return;
-    const insideCanvas = !event?.currentTarget || event.currentTarget === canvas || event.currentTarget === win || event.target === canvas;
-    if (insideCanvas) state.pointer.inside = true;
+    // Window listeners only finish a drag that left this canvas. Ignore bubbled moves.
+    if (event?.currentTarget === win && (!state.dragging || event.target === canvas)) return;
+    state.pointer.inside = true;
     const point = updatePointerFromEvent(event);
     if (state.dragging && state.pointer.down) {
       const dx = point.x - state.dragLast.x;
@@ -2535,9 +2539,9 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
         state.pitch = clamp(state.pitch + dy * 0.0052, -1.25, 1.25);
       }
       if (typeof event?.preventDefault === 'function') event.preventDefault();
-      return;
     }
-    if (state.pointer.inside) renderFrame();
+    // The scheduled frame already paints the newest pointer position.
+    if (state.rafId === null && state.visible && !doc.hidden) renderFrame();
   }
 
   function onPointerUp(event) {
@@ -2547,7 +2551,7 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     state.pointer.down = false;
     state.dragging = false;
     // Keep the click visible to bxr_frame for a couple of frames.
-    state.clickUntil = nowMs() + 120;
+    state.clickUntil = event?.type?.endsWith('cancel') ? 0 : nowMs() + 120;
     const pointerId = event?.pointerId;
     if (pointerId !== undefined && typeof canvas.releasePointerCapture === 'function') {
       try { canvas.releasePointerCapture(pointerId); } catch { /* ignore */ }
@@ -2622,10 +2626,29 @@ export function mountLiveWasmRunner(containerEl, options = {}) {
     onPointerUp(event);
   }
 
+  function syncVisibility() {
+    state.lastRafMs = null;
+    if (state.visible && !doc.hidden) scheduleLoop();
+    else {
+      cancelLoop();
+      state.dragging = state.pointer.down = state.pointer.inside = false;
+      state.clickUntil = 0;
+    }
+  }
+  on(doc, 'visibilitychange', syncVisibility);
+  if (win?.IntersectionObserver) {
+    const observer = new win.IntersectionObserver((entries) => {
+      state.visible = entries.at(-1).isIntersecting;
+      syncVisibility();
+    });
+    observer.observe(canvas);
+    cleanups.push(() => observer.disconnect());
+  }
+
   // World selector buttons.
   for (const [id, button] of worldButtons) {
     on(button, 'click', () => {
-      if (state.destroyed || id === state.world.id) return;
+      if (state.destroyed || (id === state.world.id && !state.error)) return;
       loadWorld(id);
     });
   }

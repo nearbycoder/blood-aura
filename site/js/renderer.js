@@ -170,8 +170,34 @@ function drawBars(ctx, x, y, widths, { h = 10, gap = 16, color = 'rgba(255,255,2
   });
 }
 
+// Decode an Android preview only once a panel for it is visible.
+const worldPictures = new Map();
+function worldPicture(id) {
+  if (!WORLD_BY_ID[id]?.bundled || typeof Image === 'undefined') return null;
+  if (!worldPictures.has(id)) {
+    const picture = new Image();
+    picture.decoding = 'async';
+    picture.src = new URL(`../assets/worlds/${id}.webp`, import.meta.url).href;
+    worldPictures.set(id, picture);
+  }
+  return worldPictures.get(id);
+}
+
 // Each body receives ctx already translated to the body's top-left in design units.
 const BODY_DRAWERS = {
+  bundled(ctx, W, H, t, world, win, appColor) {
+    const image = worldPicture(win.worldId);
+    bodyBase(ctx, W, H, '#151628', '#06070e');
+    if (image?.naturalWidth) {
+      const scale = Math.max(W / image.naturalWidth, H / image.naturalHeight);
+      const w = image.naturalWidth * scale;
+      const h = image.naturalHeight * scale;
+      ctx.drawImage(image, (W - w) / 2, (H - h) / 2, w, h);
+    }
+    fillRound(ctx, 20, H - 60, W - 40, 44, 14, 'rgba(5, 6, 14, 0.85)');
+    txt(ctx, WORLD_BY_ID[win.worldId]?.description || win.title, 39, H - 31, { size: 19, weight: 600, color: appColor });
+  },
+
   youtube(ctx, W, H, t, world, win, appColor) {
     bodyBase(ctx, W, H, '#120d26', '#05050c');
     const vx = 26;

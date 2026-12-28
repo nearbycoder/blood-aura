@@ -177,7 +177,7 @@ export function mountExplorer({ reducedMotion = false } = {}) {
   let inView = false;
   const sync = () => {
     for (const video of root.querySelectorAll('video')) {
-      const on = inView && !video.closest('[hidden]');
+      const on = inView && !document.hidden && navigator.onLine !== false && !video.closest('[hidden]');
       if (on && !video.src) video.src = video.dataset.src;
       if (on && reducedMotion) video.controls = true;
       else if (on) video.play?.().catch(() => {});
@@ -185,6 +185,9 @@ export function mountExplorer({ reducedMotion = false } = {}) {
     }
   };
   const tabs = mountTabs(root.querySelector('[role="tablist"]'), sync);
+  window.addEventListener('online', sync);
+  window.addEventListener('offline', sync);
+  document.addEventListener('visibilitychange', sync);
   if ('IntersectionObserver' in window) {
     new IntersectionObserver((entries) => {
       inView = entries.at(-1).isIntersecting;

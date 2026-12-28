@@ -100,8 +100,8 @@
   "androidCppHeaders": 19,
   "androidCppSources": 12,
   "androidCppFiles": 31,
-  "jsModules": 47,
-  "jsTotalBytes": 3296959,
+  "jsModules": 48,
+  "jsTotalBytes": 3310234,
   "docsCount": 18,
   "docs": [
     "ARCHITECTURE.md",

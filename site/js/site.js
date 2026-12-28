@@ -733,26 +733,31 @@ function boot() {
   const reelMount = document.querySelector('#demo-reel-mount');
   const atlasMount = document.querySelector('#feature-atlas-mount');
   whenNear(reelMount || atlasMount, () => {
-    import('./feature-atlas.js')
-      .then(({ mountDemoReelCinema, mountFeatureAtlas }) => {
-        if (reelMount && typeof mountDemoReelCinema === 'function') {
-          try {
-            mountedLabs.demoReel = mountDemoReelCinema(reelMount);
-          } catch (err) {
-            console.warn('[Blood Aura] failed to mount demoReel', err);
-          }
-        }
-        if (atlasMount && typeof mountFeatureAtlas === 'function') {
-          try {
-            mountedLabs.featureAtlas = mountFeatureAtlas(atlasMount, { libraryOnly: true });
-          } catch (err) {
-            console.warn('[Blood Aura] failed to mount featureAtlas', err);
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn('[Blood Aura] failed to load feature-atlas.js', err);
-      });
+    const loadVideos = async () => {
+      if (navigator.onLine === false) {
+        if (atlasMount) atlasMount.textContent = 'Video playback will be available when you reconnect.';
+        window.addEventListener('online', loadVideos, { once: true });
+        return;
+      }
+      try {
+        const [{ mountDemoReelCinema, mountFeatureAtlas }, response] = await Promise.all([
+          import('./feature-atlas.js'), fetch('./media/demo-manifest.json'),
+        ]);
+        if (!response.ok) throw new Error(`Video catalog HTTP ${response.status}`);
+        const manifest = await response.json();
+        mountedLabs.demoReel = mountDemoReelCinema(reelMount, { manifest, reducedMotion });
+        mountedLabs.featureAtlas = mountFeatureAtlas(atlasMount, { libraryOnly: true, clips: manifest.clips });
+      } catch (error) {
+        console.warn('[Blood Aura] failed to load videos', error);
+        if (!atlasMount) return;
+        const retry = document.createElement('button');
+        retry.className = 'btn btn-glass';
+        retry.textContent = 'Reload video library';
+        retry.addEventListener('click', loadVideos, { once: true });
+        atlasMount.replaceChildren(retry);
+      }
+    };
+    loadVideos();
   });
 
   // 6. Offline-first PWA Service Worker (HTTPS / localhost only).

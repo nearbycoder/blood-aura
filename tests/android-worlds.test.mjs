@@ -10,6 +10,7 @@ import { ABIS, ROOT, WORLDS, check, libraryName, libraryPath } from '../tools/an
 import { HEADER, generate } from '../tools/android-shaders.mjs';
 import { verifyWeb } from '../tools/verify-release.mjs';
 import { PICTURES, buildPreview, pictureName, startPitches } from '../tools/android-world-pictures.mjs';
+import { START_PITCH } from '../site/js/world-player.js';
 
 const read = (name) => readFileSync(path.join(ROOT, name), 'utf8');
 const ids = WORLDS.map((world) => world.id).sort();
@@ -39,6 +40,7 @@ test('the app lists exactly the worlds that are built, each with a picture', () 
   const listed = enums.match(/val WORLDS: List<World> = listOf\(([\s\S]*?)\n {4}\)/)[1];
   assert.deepEqual([...listed.matchAll(/World\("([^"]+)"/g)].map((m) => m[1]).sort(), ids);
   assert.deepEqual(Object.keys(startPitches()).sort(), ids);
+  assert.deepEqual(START_PITCH, startPitches(), 'the browser and Android should center the same view');
   assert.deepEqual(readdirSync(PICTURES).filter((name) => name.startsWith('world_')).sort(), ids.map(pictureName).sort());
   for (const id of ids) assert.ok(statSync(path.join(PICTURES, pictureName(id))).size > 1000, id);
 });

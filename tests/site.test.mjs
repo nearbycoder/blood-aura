@@ -456,8 +456,11 @@ test('stage, canvas, renderer and voice console controllers are wired to the rea
   for (const command of ['switch_mode', 'set_refresh_rate', 'customize_theme', 'launch_blood_xr_world', 'set_electrochromic_dimming', 'recenter_space', 'focus_window', 'pin_window', 'close_app', 'open_app']) {
     assert.ok(simulator.includes(`'${command}'`), `simulator issues ${command}`);
   }
-  assert.ok(simulator.includes('isSessionSupported(\'immersive-vr\')'));
-  assert.ok(simulator.includes('WebAssembly.validate'));
+  const player = readSite('js/world-player.js');
+  assert.ok(simulator.includes('mountWorldPlayer'));
+  assert.ok(player.includes("import('../xr/host/run.js')"));
+  assert.ok(player.includes("isSessionSupported('immersive-vr')"));
+  assert.ok(player.includes('WebAssembly.validate'));
   assert.ok(simulator.includes('xr/blood-aura.wasm'));
 
   // Voice console loop
@@ -570,7 +573,7 @@ test('app catalog and Blood XR worlds cover every required title and platform', 
     assert.equal(APP_BY_ID[world.appId].worldId, id);
     assert.ok(world.genre && world.description && world.backdrop);
   }
-  assert.equal(BLOOD_XR_WORLDS.length, 8, '7 titles + Aura Hub foyer');
+  assert.equal(BLOOD_XR_WORLDS.filter((world) => !world.bundled).length, 8, '7 demos + Aura Hub foyer');
   assert.equal(ARRANGE_LAYOUTS.length, 6);
   assert.deepEqual(VOICE_PROMPTS.slice(0, 6), DEMO_PROMPTS);
 });
@@ -1867,4 +1870,47 @@ test('package.json wires site scripts to the files in this workstream', () => {
   assert.ok(packageJson.scripts['build:site'].includes('tools/verify-site.mjs'));
   assert.match(packageJson.homepage, /nearbycoder\.github\.io\/blood-aura/);
   assert.equal(packageJson.license, 'MIT');
+});
+
+test('simulator and arcade expose the twelve Android worlds with their original preview images', () => {
+  const source = readFileSync(join(ROOT, 'android/core-xr/src/main/kotlin/com/bloodaura/core/protocol/AuraEnums.kt'), 'utf8');
+  const native = [...source.split('val WORLDS: List<World> = listOf(')[1].split('    )')[0]
+    .matchAll(/World\("([^"]+)", "([^"]+)", "([^"]+)", "[^"]+", "([^"]+)"\)/g)];
+  const bundled = BLOOD_XR_WORLDS.filter((world) => world.bundled);
+  assert.equal(native.length, 12);
+  assert.deepEqual(bundled.map((w) => w.id).sort(), BLOODXR_ARCADE_WORLDS.map((w) => w.id).sort());
+  for (const [, id, title, description, color] of native) {
+    const entry = WORLD_BY_ID[id];
+    assert.deepEqual([entry.title, entry.description, entry.color], [title, description, color]);
+    assert.equal(APP_BY_ID[entry.appId].worldId, id);
+    const webp = readFileSync(join(SITE, 'assets/worlds', id + '.webp'));
+    assert.deepEqual(webp, readFileSync(join(ROOT, 'android/feature-workspace/src/main/res/drawable-nodpi', 'world_' + id.replaceAll('-', '_') + '.webp')));
+    const world = fresh();
+    for (const [prompt, immersive] of [['step inside ' + title, true], ['open ' + title, false], ['launch ' + id, true]]) {
+      const expected = { worldId: id, immersive };
+      const { toolCalls } = parseVoicePrompt(prompt);
+      assert.deepEqual(toolCalls, [{ name: 'launch_blood_xr_world', arguments: expected }], prompt);
+      const result = world.execute(toolCalls[0].name, toolCalls[0].arguments);
+      assert.equal(result.ok, true, result.message);
+      assert.equal(world.windows.find((w) => w.id === world.focusId).worldId, id);
+    }
+    assert.equal(world.windows.filter((w) => w.worldId === id).length, 1);
+  }
+});
+
+test('world aliases respect app, mode, scene and per-clause commands', () => {
+  for (const [alias, id] of Object.entries({
+    globe: 'aura-earth', 'zen garden': 'aura-zen', chess: 'aura-tabletop', 'studio 3d': 'aura-studio3d',
+    synth: 'aura-synth', 'modular synth': 'aura-synth', 'solar system': 'aura-solar',
+  })) {
+    assert.deepEqual(parseVoicePrompt('open ' + alias).toolCalls, [
+      { name: 'launch_blood_xr_world', arguments: { worldId: id, immersive: false } },
+    ]);
+  }
+  assert.deepEqual(parseVoicePrompt('step inside Aura Synth and close Aura Earth').toolCalls.map((c) => c.name), ['close_app', 'launch_blood_xr_world']);
+  assert.equal(parseVoicePrompt('open Google Earth').toolCalls[0].arguments.target, 'google earth');
+  assert.deepEqual(namesOf(parseVoicePrompt('switch to cinema mode').toolCalls), ['switch_mode']);
+  assert.deepEqual(namesOf(parseVoicePrompt('set the scene to cyber deck').toolCalls), ['mutate_xr_scene']);
+  assert.deepEqual(namesOf(parseVoicePrompt('close Aura Cyberdeck').toolCalls), ['close_app']);
+  assert.deepEqual(namesOf(parseVoicePrompt('focus Aura Solar').toolCalls), ['focus_window']);
 });

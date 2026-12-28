@@ -172,7 +172,7 @@
             </article>
             <article class="xp-panel" role="tabpanel" id="xp-worlds" aria-labelledby="xp-tab-worlds" hidden>
               <div class="xp-screen"><video data-src="./media/clips/19-wasm-aura-tabletop.mp4" poster="./media/posters/19-wasm-aura-tabletop.webp" muted loop playsinline preload="none" aria-label="XR worlds, recorded live from the web build"></video></div>
-              <div class="xp-text"><div><p>Twelve worlds written in Blood and compiled to WebAssembly, 844 KB for all of them. They run on the glasses and in this browser.</p><a class="go" href="./arcade.html">Play all twelve</a></div>
+              <div class="xp-text"><div><p>Twelve worlds written in Blood and compiled to WebAssembly, 824 KB gzipped for all of them. They run on the glasses and in this browser.</p><a class="go" href="./arcade.html">Play all twelve</a></div>
               <ul><li>Stage and Pulse</li><li>Cinema and Zen</li><li>Solar and Beats</li><li>Whiteboard and Tabletop</li><li>Cyber Deck</li><li>Earth</li><li>Synth</li><li>Studio 3D</li></ul></div>
             </article>
             <article class="xp-panel" role="tabpanel" id="xp-optics" aria-labelledby="xp-tab-optics" hidden>
@@ -204,8 +204,8 @@
                 <span class="hud-chip hud-panels" id="hud-panels">3 PANELS</span>
                 <span class="hud-chip hud-fps" id="hud-fps">60 FPS</span>
                 <span class="hud-chip hud-fov">70° FOV · 1920×1200×2</span>
-                <button type="button" class="hud-chip hud-xr" id="btn-load-xr" data-xr-wasm="./xr/blood-aura.wasm" title="Fetch ./xr/blood-aura.wasm, validate the WebAssembly module, detect the Blood XR host and upgrade to WebXR when available.">
-                  <span class="xr-bolt" aria-hidden="true">⚡</span><span id="btn-load-xr-label">Load Native Blood XR Engine</span>
+                <button type="button" class="hud-chip hud-xr" id="btn-load-xr" data-xr-wasm="./xr/blood-aura.wasm" aria-haspopup="dialog" aria-controls="xr-dialog" title="Play the selected world in the Blood XR WebAssembly player">
+                  <span class="xr-bolt" aria-hidden="true">⚡</span><span id="btn-load-xr-label">Play Aura Stage</span>
                 </button>
                 <span class="hud-chip hud-backend" id="hud-backend">Canvas 2D</span>
               </div>
@@ -470,8 +470,8 @@
     <!-- Worlds -->
     <section class="band xr-section" id="blood-xr" aria-labelledby="xr-title">
       <div class="container">
-        <header class="hd"><h2 id="xr-title">Twelve worlds, 844 KB</h2>
-          <div><p>All built with <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">Blood XR</a>, our own engine. One Blood source compiles to WebAssembly for the browser and native <code>android-arm64</code> for the glasses. Pick one to play it in this browser.</p>
+        <header class="hd"><h2 id="xr-title">Twelve worlds, 824 KB gzipped</h2>
+          <div><p>All built with <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">Blood XR</a>, our own engine. One Blood source compiles to WebAssembly for the browser and native <code>android-arm64</code> for the glasses. Play with a mouse or touch, even without a WebXR headset.</p>
           <div class="links"><a class="go" href="./arcade.html">Open the arcade</a><a class="go" href="https://github.com/nearbycoder/blood-xr" target="_blank" rel="noopener noreferrer">Engine on GitHub</a></div></div></header>
         <ul class="worlds">
             <li><a href="./arcade.html?world=blood-aura"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#8f0f2b"/><ellipse cx="120" cy="132" rx="92" ry="17" fill="#5c0719"/><ellipse cx="120" cy="127" rx="62" ry="10" fill="none" stroke="#ff8b9f" stroke-width="2"/><path d="m22 50 50 10v44l-50 9zM218 50l-50 10v44l50 9z" fill="#c92446"/><path d="M80 44q40 8 80 0v64q-40-8-80 0z" fill="#ffe3e0"/><path d="M80 92q24-24 44-10t36-14v40q-40-8-80 0z" fill="#e2234a"/><circle cx="142" cy="62" r="7" fill="#e2234a"/></svg><b>Aura Stage</b><span>The hub every other world launches from</span><i>120 Hz</i></a></li>
@@ -493,8 +493,8 @@
           <p><b>Single-source</b> Blood to WASM and native</p>
           <p><b>Live AI scene editing</b> Ask for a change with <code>mutate_xr_scene</code> while you stand in it</p>
         </div>
-        <div class="sub rail-head"><div><h3>Seven more Blood XR titles</h3><p>WebXR games and studios with hands, controllers, mouse or touch. Launch one into the simulator above.</p></div><div class="rail-nav"><button type="button" data-rail="-1" aria-label="Previous titles">←</button><button type="button" data-rail="1" aria-label="More titles">→</button></div></div>
-        <div class="world-grid" id="titles-rail" tabindex="0" role="group" aria-label="Seven Blood XR titles">
+        <div class="sub rail-head"><div><h3>Seven simulator demos</h3><p>Open a game or studio preview in the simulator. The twelve playable worlds are in the arcade above.</p></div><div class="rail-nav"><button type="button" data-rail="-1" aria-label="Previous titles">←</button><button type="button" data-rail="1" aria-label="More titles">→</button></div></div>
+        <div class="world-grid" id="titles-rail" tabindex="0" role="group" aria-label="Seven Blood XR simulator demos">
           <article class="world-card spotlight" data-world="blood-hunt" style="--wc:#ff2e58;--wc2:#38bdf8">
             <div class="world-art art-blood-hunt" aria-hidden="true">
               <span class="art-shape art-a"></span><span class="art-shape art-b"></span>
@@ -760,6 +760,23 @@ adb push models/neutts-mini-1/neutts-mini-1-Q8_0.gguf \
       </div>
     </section>
   </main>
+
+  <dialog id="xr-dialog" aria-label="Play a Blood XR world">
+    <form method="dialog" class="xr-player-bar">
+      <button class="btn btn-glass btn-sm" autofocus>Back to workspace</button>
+      <select id="xr-select" aria-label="Choose a world" disabled></select>
+      <a class="btn btn-ghost btn-sm" id="xr-arcade" href="./arcade.html?world=blood-aura">Full arcade ↗</a>
+    </form>
+    <div id="xr-player"></div>
+    <div class="xr-player-tools">
+      <span id="xr-status" role="status"></span>
+      <button class="btn btn-primary btn-sm" type="button" id="xr-retry" hidden>Try again</button>
+      <button class="btn btn-glass btn-sm" type="button" id="xr-reset" disabled>Recenter</button>
+      <button class="btn btn-glass btn-sm" type="button" id="xr-sound" aria-pressed="false">Mute</button>
+      <button class="btn btn-primary btn-sm" type="button" id="xr-ar" hidden>Enter AR</button>
+      <button class="btn btn-primary btn-sm" type="button" id="xr-vr" hidden>Enter VR</button>
+    </div>
+  </dialog>
 
   <footer class="site-footer red">
     <div class="container">

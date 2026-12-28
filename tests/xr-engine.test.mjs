@@ -198,6 +198,9 @@ test('build script compiles xr-engine to valid wasm and publishes site/xr assets
   assert.ok(existsSync(siteWasmPath), 'site/xr/blood-aura.wasm should exist');
   assert.ok(existsSync(resolve(root, 'site/xr/host/core.js')), 'Blood XR host JS modules should be copied');
   assert.ok(existsSync(resolve(root, 'site/xr/host/abi.js')));
+  const menu = readFileSync(resolve(root, 'site/xr/dist/menu.wasm'));
+  assert.ok(WebAssembly.validate(menu), 'the headset menu must be compiled with the stage');
+  assert.ok(existsSync(resolve(root, 'site/xr/assets/font/atlas.png')));
   assert.ok(statSync(wasmPath).size > 10_000, 'wasm should not be empty');
   assert.ok(WebAssembly.validate(wasmBytes), 'dist/blood-aura.wasm must be valid WebAssembly');
   assert.deepEqual(readFileSync(siteWasmPath), wasmBytes);

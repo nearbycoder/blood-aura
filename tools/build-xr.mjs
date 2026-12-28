@@ -71,6 +71,11 @@ export function buildWasm() {
   const sizes = sizeReport('Blood Aura XR wasm', wasm);
   const siteWasm = join(siteXr, 'blood-aura.wasm');
   cpSync(wasm, siteWasm);
+  // The host resolves the headset menu relative to xr/host/menu.js. It isn't a playable world.
+  const menu = join(dist, 'menu.wasm');
+  console.log(run(BLOOD, ['build', 'vendor/blood-xr/engine/menu', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', menu]));
+  mkdirSync(join(siteXr, 'dist'), { recursive: true });
+  cpSync(menu, join(siteXr, 'dist/menu.wasm'));
   const hostOut = join(siteXr, 'host');
   rmSync(hostOut, { recursive: true, force: true });
   mkdirSync(hostOut, { recursive: true });

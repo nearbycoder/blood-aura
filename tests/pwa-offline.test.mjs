@@ -321,7 +321,7 @@ test('install precaches shell and all WASM binaries while tolerating missing opt
   assert.ok(shell.has(abs('./index.html')), 'index.html should be precached');
   assert.ok(shell.has(abs('./assets/icon.svg')), 'icon should be precached');
   assert.ok(shell.has(abs('./assets/aura_commands.json')), 'commands should be precached');
-  assert.equal(wasm.size, 12, 'all 12 wasm binaries should be cached');
+  assert.equal(wasm.size, 13, 'the twelve worlds and the headset menu should be cached');
   for (const rel of WASM_FILES) {
     assert.ok(wasm.has(abs(rel)), `wasm cache missing ${rel}`);
   }
@@ -586,6 +586,9 @@ test('a cold install below the GitHub Pages project path serves the real pages, 
     }
     if (!/\.(?:html|js)$/.test(relative)) return;
     const text = bytes.toString();
+    for (const [, poster] of text.matchAll(/poster="(\.\/media\/[^"]+\.webp)"/g)) {
+      await check(new URL(poster, url).href);
+    }
     // Follow local stylesheet and module entrypoints, then all static imports.
     for (const match of text.matchAll(/(?:\b(?:src|href)=|\bfrom\s+|\bimport\s+)['"](\.{1,2}\/[^'"\s]+\.(?:js|css))['"]/g)) {
       await check(new URL(match[1], url).href);
@@ -594,7 +597,14 @@ test('a cold install below the GitHub Pages project path serves the real pages, 
   for (const page of ['', 'index.html', 'arcade.html?world=aura-earth', 'docs.html', 'remote.html']) {
     await check(new URL(page, scope).href, true);
   }
-  for (const rel of WASM_FILES) await check(new URL(rel, scope).href);
+  for (const rel of WASM_FILES) {
+    await check(new URL(rel, scope).href);
+    await check(new URL(rel.replace('./xr/', './assets/worlds/').replace('.wasm', '.webp'), scope).href);
+  }
+  await check(new URL('./js/world-player.js', scope).href);
+  for (const file of ['host/run.js', 'host/start-worker.js', 'dist/menu.wasm', 'assets/font/atlas.png']) {
+    await check(new URL('./xr/' + file, scope).href);
+  }
   const fallback = await dispatch(sw, 'fetch', { request: { url: `${scope}missing`, mode: 'navigate' } }).responded;
   assert.ok(readFileSync(join(SITE, 'index.html')).equals(fallback.body));
   for (const path of ['/other/index.html', '/blood-aura-next/app.js', '/xr/aura-beats.wasm']) {
@@ -648,5 +658,5 @@ test('two project paths on the same host keep separate offline caches across act
   await first.api.activate({});
   await second.api.activate({});
   assert.equal(caches.stores.size, 4);
-  assert.equal(caches.stores.get(second.api.WASM_CACHE).size, 12);
+  assert.equal(caches.stores.get(second.api.WASM_CACHE).size, 13);
 });

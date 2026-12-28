@@ -7,7 +7,7 @@
 //
 // Needs Linux with EGL, g++ and ImageMagick.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -42,12 +42,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     const program = buildPreview(work);
     const pitches = startPitches();
+    const sitePictures = path.join(ROOT, 'site/assets/worlds');
+    mkdirSync(sitePictures, { recursive: true });
     mkdirSync(PICTURES, { recursive: true });
     for (const { id } of WORLDS) {
       const raw = path.join(work, `${id}.ppm`);
       const out = path.join(PICTURES, pictureName(id));
       execFileSync(program, [path.join(worlds, libraryName(id)), raw, '240', '640', '304', String(pitches[id])]);
       execFileSync('magick', [raw, '-define', 'webp:method=6', '-quality', '82', out]);
+      copyFileSync(out, path.join(sitePictures, `${id}.webp`));
       console.log(`${pictureName(id)}  ${(statSync(out).size / 1024).toFixed(1)} KB`);
     }
   } finally {

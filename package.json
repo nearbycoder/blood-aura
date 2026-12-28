@@ -27,6 +27,7 @@
     "sideload": "node scripts/sideload-aura.mjs",
     "test:xr": "node --test tests/xr-engine.test.mjs tests/aura-pulse.test.mjs tests/aura-cinema.test.mjs",
     "test:protocol": "node --test tests/protocol.test.mjs tests/conformance.test.mjs",
+    "test:browser": "node tools/test-world-player.mjs",
     "test:site": "node --test tests/site.test.mjs",
     "test:labs": "node --test tests/spatial-audio.test.mjs tests/voice-studio.test.mjs tests/experience-demos.test.mjs tests/gesture-lab.test.mjs tests/architecture-explorer.test.mjs tests/showcase-extras.test.mjs tests/scripts.test.mjs",
     "test:ci": "node tools/run-tests.mjs --ci",

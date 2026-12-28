@@ -22,6 +22,8 @@ jobs:
           node tools/lighthouse-budget.mjs --strict
           node tools/security-audit-cli.mjs --strict
           node tools/bench-all-xr.mjs
+      - name: Play the twelve worlds offline in Chrome
+        run: npm run test:browser
 
   build-worlds:
     runs-on: ubuntu-latest

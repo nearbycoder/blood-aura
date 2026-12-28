@@ -36,13 +36,16 @@ export function normalizePrompt(text) {
     .trim();
 }
 
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-function findWordIndex(haystack, needle) {
-  if (!needle) return -1;
-  const match = new RegExp(`(^|[^a-z0-9])${escapeRegExp(needle)}(?=$|[^a-z0-9])`, 'i').exec(haystack);
-  if (!match) return -1;
-  return match.index + match[1].length;
+// Both strings are normalized once by the caller. Keep whole-word boundaries
+// without compiling a regular expression for every catalog alias on every turn.
+const wordChar = /[a-z0-9]/;
+function findWordIndex(text, word, from = 0) {
+  if (!word) return -1;
+  for (let i = text.indexOf(word, from); i !== -1; i = text.indexOf(word, i + 1)) {
+    const end = i + word.length;
+    if ((i === 0 || !wordChar.test(text[i - 1])) && (end === text.length || !wordChar.test(text[end]))) return i;
+  }
+  return -1;
 }
 
 const OFF_RE = /\b(off|disable[ds]?|hide[n]?|hidden|without|no|not|don't|dont|stop|deactivate|kill|remove|muted?)\b/;
@@ -104,12 +107,8 @@ export function findAppMentions(text) {
   const p = normalizePrompt(text).replace(/[^a-z0-9]+/g, (match) => ' '.repeat(match.length));
   const raw = [];
   for (const { app, alias } of APP_ALIAS_INDEX) {
-    const re = new RegExp(`(^|[^a-z0-9])(${escapeRegExp(alias)})(?=$|[^a-z0-9])`, 'g');
-    let match;
-    while ((match = re.exec(p))) {
-      const start = match.index + match[1].length;
+    for (let start = findWordIndex(p, alias); start >= 0; start = findWordIndex(p, alias, start + alias.length)) {
       raw.push({ app, alias, index: start, end: start + alias.length });
-      if (match[0].length === 0) re.lastIndex += 1;
     }
   }
   raw.sort((a, b) => b.alias.length - a.alias.length || a.index - b.index);
@@ -189,34 +188,27 @@ function scopeMentions(p, mentions) {
 
 // ── World launch detection ──────────────────────────────────────────────────
 
-function detectWorldLaunches(p) {
+function detectWorldLaunches(p, mentions) {
   const launches = [];
-  const usedWorlds = new Set();
-  for (const world of BLOOD_XR_WORLDS) {
-    const app = APP_BY_ID[world.appId];
-    const aliases = [world.title, world.id, ...(app?.aliases || [])]
-      .map((alias) => normalizePrompt(alias).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim())
-      .filter((alias) => alias.length >= 3)
-      .sort((a, b) => b.length - a.length);
-    let hit = null;
-    for (const alias of aliases) {
-      const index = findWordIndex(p, alias);
-      if (index >= 0 && (!hit || index < hit.index || (index === hit.index && alias.length > hit.alias.length))) {
-        hit = { index, end: index + alias.length, alias };
-      }
-    }
-    if (!hit || usedWorlds.has(world.id)) continue;
-    const before = p.slice(Math.max(0, hit.index - 56), hit.index);
-    const after = p.slice(hit.end, hit.end + 44);
-    const strongVerb = /\b(launch|enter|load|jump into|drop into|immerse(?: me)? in|take me (?:in)?to|fire up|teleport(?: me)? (?:in)?to)\b/.test(before);
-    const weakVerb = /\b(open|start|begin|go into|step into)\b/.test(before);
-    const explicitWorld = /\bworld\b/.test(after) || /\bworld\b/.test(before) || /\bblood xr\b/.test(before) || /\bblood xr\b/.test(after);
-    if (!(strongVerb || (weakVerb && explicitWorld))) continue;
-    const bounded = /\b(bounded|container|floating|windowed|panel|window)\b/.test(before + ' ' + after);
-    launches.push({ world, index: hit.index, end: hit.end, immersive: !bounded });
-    usedWorlds.add(world.id);
+  let previousEnd = 0;
+  let verb = '';
+  for (const { app, index, end, scope } of mentions) {
+    const before = p.slice(previousEnd, index);
+    previousEnd = end;
+    // A list of titles shares the leading verb until a new command appears.
+    const strong = /\b(launch|enter|load|step (?:inside|into)|jump into|drop into|immerse(?: me)? in|take me (?:in)?to|fire up|teleport(?: me)? (?:in)?to)\b/.test(before);
+    const weak = /\b(open|start|begin|go into)\b/.test(before);
+    if (strong || weak) verb = strong ? 'immersive' : 'bounded';
+    else if (lastAppVerb(before) || /[.!?;]/.test(before)) verb = '';
+    const world = WORLD_BY_ID[app.worldId];
+    if (!world || !verb || scope === 'close' || scope === 'focus') continue;
+    const after = p.slice(end, end + 44).split(/[.!?;]|\b(?:and|then|but|while)\b/)[0];
+    const context = before + ' ' + after;
+    const explicitWorld = /\b(world|blood xr)\b/.test(context);
+    if (verb === 'bounded' && !world.bundled && !explicitWorld) continue;
+    const bounded = /\b(bounded|container|floating|windowed|panel|window)\b/.test(context);
+    launches.push({ world, index, end, immersive: !bounded && (verb === 'immersive' || explicitWorld) });
   }
-  launches.sort((a, b) => a.index - b.index);
   return launches;
 }
 
@@ -450,6 +442,10 @@ const LANGUAGE_PATTERNS = [
   ['ja', /\b(japanese|nihongo|japan)\b/],
 ];
 
+const VOICE_ALIASES = VOICES.flatMap((voice) =>
+  [...new Set([normalizePrompt(voice.name), normalizePrompt(voice.id)])].map((alias) => ({ voice, alias })),
+);
+
 function detectVoice(p) {
   const args = {};
 
@@ -499,12 +495,9 @@ function detectVoice(p) {
 
   // Named NeuTTS Mini 1 voices.
   const voiceMentions = [];
-  for (const voice of VOICES) {
-    for (const aliasRaw of [voice.name, voice.id]) {
-      const alias = normalizePrompt(aliasRaw);
-      const index = findWordIndex(p, alias);
-      if (index >= 0) voiceMentions.push({ voice, index, end: index + alias.length });
-    }
+  for (const { voice, alias } of VOICE_ALIASES) {
+    const index = findWordIndex(p, alias);
+    if (index >= 0) voiceMentions.push({ voice, index, end: index + alias.length });
   }
   voiceMentions.sort((a, b) => a.index - b.index || b.end - b.index - (a.end - a.index));
   const acceptedVoice = voiceMentions.find((mention) => {
@@ -746,12 +739,10 @@ export function parseVoicePrompt(rawText) {
   const p = normalizePrompt(text);
   const add = (name, args = {}) => toolCalls.push({ name, arguments: args });
 
-  // 1. World launch requests ("Launch Blood Hunt world", "immerse me in Aura Hub").
-  const launches = detectWorldLaunches(p);
+  // Reuse the same longest-match results and per-clause verbs for apps and worlds.
+  const allMentions = scopeMentions(p, findAppMentions(p));
+  const launches = detectWorldLaunches(p, allMentions);
   const launchedApps = new Set(launches.map((launch) => launch.world.appId));
-
-  // 2. App mentions.
-  const allMentions = findAppMentions(p);
   const mentions = allMentions.filter((mention) => !launchedApps.has(mention.app.id));
 
   // 3. Non-app intents.
@@ -762,7 +753,10 @@ export function parseVoicePrompt(rawText) {
   const brightness = detectBrightness(p);
   const themeArgs = detectTheme(p);
   const hasPreset = Boolean(themeArgs.preset);
-  const sceneArgs = detectScene(p, { themeHasPreset: hasPreset });
+  // "Aura Cyberdeck" names a world. "Set the backdrop to cyber deck" edits the scene.
+  const sceneText = allMentions.some((m) => m.app.worldId === 'aura-cyberdeck')
+    ? p.replace(/\baura[\s-]+cyber[\s-]?deck\b|\bcyberdeck\b/g, ' ') : p;
+  const sceneArgs = detectScene(sceneText, { themeHasPreset: hasPreset });
   const audioArgs = detectAudio(p);
   const gamingArgs = detectGaming(p);
   const voiceResult = detectVoice(p);
@@ -778,7 +772,7 @@ export function parseVoicePrompt(rawText) {
   const transforms = detectPanelTransforms(p, mentions);
 
   // "Play Blood Hunt" opens the game without also firing media play unless a media noun is present.
-  const playTargetsApp = mentions.some((mention) => /\b(?:play|watch)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}$/.test(p.slice(Math.max(0, mention.index - 32), mention.index)));
+  const playTargetsApp = allMentions.some((mention) => /\b(?:play|watch)\s+(?:the\s+)?(?:[\w-]+\s+){0,2}$/.test(p.slice(Math.max(0, mention.index - 32), mention.index)));
   const mediaActions = detectMedia(p, { playTargetsApp });
 
   const hardBlockingIntents =
@@ -802,7 +796,7 @@ export function parseVoicePrompt(rawText) {
     Boolean(transforms.moveResize || transforms.pin);
 
   // 4. App interactions (open / close / focus), scoped per mention.
-  const scoped = scopeMentions(p, mentions);
+  const scoped = mentions;
   const closeAll = /\b(?:close|kill|dismiss|shut(?:\s+down)?|remove|exit|get rid of)\b[^.]*\b(?:all|everything|every\s+(?:app|window|panel|thing))\b|\bclose\s+(?:all|everything)\b/.test(p);
 
   const closeCalls = [];
@@ -823,7 +817,6 @@ export function parseVoicePrompt(rawText) {
 
   for (const item of scoped) {
     if (item.scope === 'focus') {
-      appOpenCalls.length; // no-op, keeps ordering explicit
       focusCalls.push({ name: 'focus_window', arguments: { titleMatch: item.app.title } });
     } else if (item.scope === 'open') {
       appOpenCalls.push({ name: 'open_app', arguments: { target: item.app.id, kind: item.app.kind, slot: 'auto' } });

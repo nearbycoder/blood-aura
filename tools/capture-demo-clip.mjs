@@ -149,8 +149,8 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function launchChrome({ width, height, userDataDir }) {
-  const chromeBin = findChromeBinary();
+export async function launchChrome({ width, height, userDataDir }) {
+  const chromeBin = process.env.CHROME_BIN || findChromeBinary();
   const args = [
     '--headless=new',
     '--remote-debugging-port=0',
@@ -219,7 +219,7 @@ async function launchChrome({ width, height, userDataDir }) {
   return { proc, pageWsUrl };
 }
 
-class CdpClient {
+export class CdpClient {
   constructor(wsUrl) {
     this.wsUrl = wsUrl;
     this.nextId = 1;

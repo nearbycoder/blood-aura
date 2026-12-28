@@ -319,6 +319,28 @@ export function voicesForLanguage(languageId) {
   return VOICES.filter((voice) => voiceLanguage(voice) === languageId);
 }
 
+// Shared by the drawer, simulator and voice parser. The parity test checks
+// these lightweight entries against both the Android catalog and the arcade.
+function bundledWorld(id, title, description, genre, color, glyph, backdrop, aliases) {
+  return { id, title, description, genre, color, glyph, backdrop, aliases,
+    appId: id, bundled: true, accent: color, tagline: description };
+}
+
+export const BUNDLED_XR_WORLDS = [
+  bundledWorld('blood-aura', 'Aura Stage', 'Panels around a glowing orb', 'stage', '#FF3B5C', 'ST', 'orbital_ring', ['aura stage', 'blood aura stage']),
+  bundledWorld('aura-solar', 'Aura Solar', 'The planets circling the sun', 'learn', '#F5B942', 'SO', 'orbital_ring', ['solar', 'solar system']),
+  bundledWorld('aura-zen', 'Aura Zen', 'A quiet sand garden with a pond', 'calm', '#FF8FB1', 'ZN', 'passthrough_clear', ['zen', 'zen garden']),
+  bundledWorld('aura-pulse', 'Aura Pulse', 'Catch the light as it flies at you', 'game', '#7C9CFF', 'PU', 'crimson_nebula', ['pulse', 'aurapulse']),
+  bundledWorld('aura-beats', 'Aura Beats', 'Tap pads to build a beat', 'music', '#A78BFA', 'BT', 'cyber_deck', ['beats', 'beat pads']),
+  bundledWorld('aura-synth', 'Aura Synth', 'Patch glowing modules together', 'music', '#5EEAD4', 'SY', 'cyber_deck', ['synth', 'modular synth', 'aura synth modular']),
+  bundledWorld('aura-tabletop', 'Aura Tabletop', 'A chessboard on the table', 'game', '#38BDF8', 'TT', 'passthrough_clear', ['tabletop', 'chess']),
+  bundledWorld('aura-whiteboard', 'Aura Whiteboard', 'Draw with light in the air', 'create', '#67E8F9', 'WB', 'passthrough_clear', ['whiteboard']),
+  bundledWorld('aura-studio3d', 'Aura Studio 3D', 'Build a figure out of blocks', 'create', '#60A5FA', '3D', 'passthrough_clear', ['studio 3d', 'studio3d', 'aura studio']),
+  bundledWorld('aura-earth', 'Aura Earth', 'A globe to turn and explore', 'learn', '#38BDF8', 'EA', 'orbital_ring', ['globe', 'aura earth globe']),
+  bundledWorld('aura-cinema', 'Aura Cinema', 'A screening room with lights to dim', 'watch', '#E7D9B0', 'CI', 'midnight_cinema', ['cinema world']),
+  bundledWorld('aura-cyberdeck', 'Aura Cyberdeck', 'A wall of moving charts', 'work', '#FF5C8A', 'CD', 'cyber_deck', ['cyberdeck', 'aura cyber deck']),
+];
+
 /**
  * The app catalog behind the dock, app drawer, parser and simulator renderer.
  * `screen` selects the bespoke canvas UI drawn for each app; `target` is what open_app receives.
@@ -484,6 +506,11 @@ export const APPS = [
     description: 'USB-C DP Alt Mode capture from Steam Deck, Switch, PS5 or a laptop.',
     aliases: ['dp-in', 'dp in', 'dp_in', 'dp-in console', 'dp in console', 'external display', 'capture feed', 'nintendo switch', 'ps5', 'steam deck', 'laptop feed'],
   },
+  ...BUNDLED_XR_WORLDS.map(({ id, title, glyph, color, description, aliases }) => ({
+    id, title, short: title, monogram: glyph, category: 'Blood XR Worlds', kind: 'blood_xr_world',
+    screen: 'bundled', color, width: 1.34, aspect: 16 / 9, curve: 18, dock: false,
+    worldId: id, description, aliases,
+  })),
   {
     id: 'bloodhunt',
     title: 'Blood Hunt',
@@ -629,6 +656,7 @@ export const APP_CATEGORIES = ['Media', 'Social', 'Web & Tools', 'Gaming & Input
 
 /** Blood XR titles that launch directly inside Blood Aura. */
 export const BLOOD_XR_WORLDS = [
+  ...BUNDLED_XR_WORLDS,
   {
     id: 'blood-hunt',
     appId: 'bloodhunt',

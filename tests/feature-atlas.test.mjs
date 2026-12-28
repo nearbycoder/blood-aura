@@ -78,3 +78,53 @@ test('mountDemoReelCinema and mountFeatureAtlas render and tear down cleanly', (
   atlasCtrl.destroy();
   assert.equal(atlasHost.innerHTML, '');
 });
+
+test('the reel suspends outside the viewport and honors pause, reduced motion and offline mode', () => {
+  const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'));
+  for (const reducedMotion of [false, true]) {
+    const win = new EventTarget();
+    const doc = new EventTarget();
+    const video = new EventTarget();
+    const toggle = new EventTarget();
+    let observer, disconnected = 0;
+    win.navigator = { onLine: true };
+    win.IntersectionObserver = class {
+      constructor(cb) { observer = (isIntersecting) => cb([{ isIntersecting }]); }
+      observe() {}
+      disconnect() { disconnected++; }
+    };
+    doc.defaultView = win;
+    video.paused = true;
+    video.play = async () => { video.paused = false; video.dispatchEvent(new Event('play')); };
+    video.pause = () => { video.paused = true; video.dispatchEvent(new Event('pause')); };
+    toggle.setAttribute = (key, value) => { toggle[key] = value; };
+    const host = {
+      ownerDocument: doc,
+      querySelector: (tag) => ({ '[data-reel-video]': video, '[data-reel-toggle]': toggle })[tag],
+      querySelectorAll: () => [],
+    };
+    const reel = mountDemoReelCinema(host, { manifest, reducedMotion });
+    assert.equal(video.paused, true);
+    observer(true);
+    assert.equal(video.paused, reducedMotion);
+    if (reducedMotion) toggle.dispatchEvent(new Event('click'));
+    assert.equal(toggle.textContent, 'Pause');
+    observer(false);
+    assert.equal(video.paused, true);
+    observer(true);
+    assert.equal(video.paused, false);
+    win.navigator.onLine = false;
+    win.dispatchEvent(new Event('offline'));
+    assert.equal(video.paused, true);
+    win.navigator.onLine = true;
+    win.dispatchEvent(new Event('online'));
+    assert.equal(video.paused, false);
+    toggle.dispatchEvent(new Event('click'));
+    observer(false);
+    observer(true);
+    assert.equal(video.paused, true);
+    assert.equal(toggle['aria-label'], 'Play demo reel');
+    reel.destroy();
+    assert.equal(disconnected, 1);
+  }
+});

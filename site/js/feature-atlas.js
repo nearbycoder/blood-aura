@@ -220,10 +220,14 @@ export function mountDemoReelCinema(containerEl, options = {}) {
     { id: '33-travel-3dof-horizon', label: '16 · Travel & Smart Home', startSec: 34.35 },
   ];
 
-  let chapters = options.chapters || fallbackChapters;
+  let chapters = options.manifest?.masterReel?.chapters || options.chapters || fallbackChapters;
+  let disposeVideo = () => {};
+  let destroyed = false;
   let activeIdx = 0;
 
   function render(reelMeta) {
+    if (destroyed) return;
+    disposeVideo();
     const videoSrc = reelMeta?.videoUrl || './media/blood-aura-demo-reel.mp4';
     const posterSrc = reelMeta?.posterUrl || './media/blood-aura-demo-reel-poster.webp';
     const duration = reelMeta?.durationSec ? `${Math.round(reelMeta.durationSec)}s · ${chapters.length} chapters` : '16-chapter live reel';
@@ -238,18 +242,18 @@ export function mountDemoReelCinema(containerEl, options = {}) {
           <span class="reel-chrome-meta">1280×720 HD</span>
         </div>
         <div class="reel-viewport">
-          <video class="reel-video" data-reel-video src="${escapeHtml(videoSrc)}" poster="${escapeHtml(posterSrc)}" muted autoplay loop playsinline preload="metadata" aria-label="Blood Aura v1.0.0 flagship interactive demo reel"></video>
+          <video class="reel-video" data-reel-video src="${escapeHtml(videoSrc)}" poster="${escapeHtml(posterSrc)}" muted loop playsinline preload="none" aria-label="Blood Aura demo reel"></video>
           <div class="reel-overlay-top">
             <span class="reel-badge"><i class="live-dot" aria-hidden="true"></i><span data-reel-chapter-name>${escapeHtml(chapters[0]?.label || 'Blood Aura v1.0.0 Demo Reel')}</span></span>
             <span class="reel-badge">${escapeHtml(duration)}</span>
           </div>
           <div class="reel-controls">
             <div class="reel-ctrl-group">
-              <button type="button" class="reel-btn" data-reel-toggle aria-label="Pause demo reel">Pause</button>
+              <button type="button" class="reel-btn" data-reel-toggle aria-label="Play demo reel">Play</button>
               <button type="button" class="reel-btn" data-reel-mute aria-label="Unmute ambient synth audio">Unmute</button>
             </div>
             <div class="reel-ctrl-group">
-              <a class="reel-btn" href="#feature-atlas" style="text-decoration:none">All 49 Clips ↓</a>
+              <a class="reel-btn" href="#video-library" style="text-decoration:none">All 49 Clips ↓</a>
             </div>
           </div>
         </div>
@@ -281,21 +285,52 @@ export function mountDemoReelCinema(containerEl, options = {}) {
       }
     };
 
-    toggleBtn?.addEventListener('click', () => {
+    const doc = containerEl.ownerDocument;
+    const win = doc?.defaultView;
+    let requested = !options.reducedMotion && !win?.navigator?.connection?.saveData;
+    let visible = !win?.IntersectionObserver;
+    const updateButton = () => {
+      if (!toggleBtn || !video) return;
+      const action = video.paused ? 'Play' : 'Pause';
+      toggleBtn.textContent = action;
+      toggleBtn.setAttribute('aria-label', action + ' demo reel');
+    };
+    const sync = () => {
       if (!video) return;
-      if (video.paused) {
-        video.play?.().catch?.(() => {});
-        toggleBtn.textContent = 'Pause';
-      } else {
-        video.pause?.();
-        toggleBtn.textContent = 'Play';
-      }
+      if (visible && requested && !doc?.hidden && win?.navigator?.onLine !== false) {
+        if (video.paused) video.play().catch(updateButton);
+      } else if (!video.paused) video.pause();
+    };
+    const observer = win?.IntersectionObserver && new win.IntersectionObserver((entries) => {
+      visible = entries.at(-1).isIntersecting;
+      sync();
+    });
+    if (video) {
+      video.addEventListener('play', updateButton);
+      video.addEventListener('pause', updateButton);
+      observer?.observe(video);
+      doc?.addEventListener('visibilitychange', sync);
+      win?.addEventListener('offline', sync);
+      win?.addEventListener('online', sync);
+      sync();
+      disposeVideo = () => {
+        observer?.disconnect();
+        doc?.removeEventListener('visibilitychange', sync);
+        win?.removeEventListener('offline', sync);
+        win?.removeEventListener('online', sync);
+        video.pause();
+      };
+    }
+    toggleBtn?.addEventListener('click', () => {
+      requested = video.paused;
+      sync();
     });
 
     muteBtn?.addEventListener('click', () => {
       if (!video) return;
       video.muted = !video.muted;
       muteBtn.textContent = video.muted ? 'Unmute' : 'Mute';
+      muteBtn.setAttribute('aria-label', muteBtn.textContent + ' demo reel');
     });
 
     pills.forEach((pill, i) => {
@@ -304,8 +339,8 @@ export function mountDemoReelCinema(containerEl, options = {}) {
         if (video) {
           try {
             video.currentTime = start;
-            video.play?.().catch?.(() => {});
-            if (toggleBtn) toggleBtn.textContent = 'Pause';
+            requested = true;
+            sync();
           } catch {
             // ignore seek error before metadata
           }
@@ -324,7 +359,7 @@ export function mountDemoReelCinema(containerEl, options = {}) {
     });
   }
 
-  render(options.masterReel || null);
+  render(options.manifest?.masterReel || options.masterReel || null);
 
   if (!options.manifest && typeof fetch === 'function') {
     fetch(manifestUrl)
@@ -336,14 +371,13 @@ export function mountDemoReelCinema(containerEl, options = {}) {
         }
       })
       .catch(() => {});
-  } else if (options.manifest?.masterReel) {
-    chapters = options.manifest.masterReel.chapters || chapters;
-    render(options.manifest.masterReel);
   }
 
   return {
     getChapters: () => chapters,
     destroy() {
+      destroyed = true;
+      disposeVideo();
       containerEl.innerHTML = '';
     },
   };
@@ -448,7 +482,7 @@ export function mountFeatureAtlas(containerEl, options = {}) {
       const idx = Number(card.dataset.clipIdx);
       const vid = card.querySelector('[data-hover-video]');
       card.addEventListener('mouseenter', () => {
-        if (!vid) return;
+        if (!vid || globalThis.navigator?.onLine === false || globalThis.navigator?.connection?.saveData) return;
         if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
         card.classList.add('is-playing');
         vid.play?.().catch?.(() => {});

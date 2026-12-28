@@ -2296,3 +2296,75 @@
     transform: rotate(var(--a)) translate(99px) rotate(calc(-1 * var(--a)));
   }
 }
+
+/* Native modal keeps keyboard focus in the player and restores it to the workspace. */
+html:has(#xr-dialog[open]) { overflow: hidden; }
+
+#xr-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(1080px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  color: #f6f7fc;
+  background: #0c0e17;
+  border: 1px solid #ffffff30;
+  border-radius: 20px;
+  overscroll-behavior: contain;
+}
+
+#xr-dialog::backdrop { background: #03040bd9; }
+
+.xr-player-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #0c0e17;
+  padding: 12px;
+}
+
+#xr-select {
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 8px 14px;
+  border: 1px solid #ffffff30;
+  border-radius: 10px;
+  color: inherit;
+  background: #191c29;
+}
+
+#xr-player { background: #000; }
+#xr-player > canvas { display: block; width: 100%; height: clamp(270px, 54vw, 70dvh); }
+#xr-player > canvas:focus-visible { outline-offset: -3px; }
+#xr-dialog [hidden],
+#xr-player .lwr-worlds,
+#xr-dialog[data-renderer="canvas"] :is(#xr-reset, #xr-sound) { display: none; }
+
+.xr-player-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  align-items: center;
+}
+
+#xr-status { flex: 1; font-size: 13px; color: #c1c6da; }
+
+@media (max-width: 660px) {
+  #xr-select { order: 3; flex: 1 0 100%; min-height: 42px; }
+  #xr-status { flex: 1 0 100%; text-align: center; }
+  .xr-player-bar .btn { padding-inline: 10px; }
+  .xr-player-tools { justify-content: center; }
+  #xr-dialog .btn { min-height: 42px; }
+  #xr-player > canvas { height: clamp(280px, 48dvh, 105vw); }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  #xr-player > canvas { height: 65dvh; min-height: 145px; }
+}

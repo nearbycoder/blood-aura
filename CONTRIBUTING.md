@@ -45,10 +45,12 @@ git checkout -b feat/short-description
 ### Install the Blood compiler (0.0.25)
 
 ```sh
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-sh install.sh
+curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.sh
+echo "274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3  install.sh" | sha256sum --check
+sh install.sh --version 0.0.25
 export PATH="$HOME/.blood/bin:$PATH"
 blood --version
+blood pkg fetch
 ```
 
 `workspace.blood` pins `toolchain: "0.0.25"`. Blood fetches the pinned version if you have another installed. The build scripts look for `blood` on `PATH` or via `BLOOD_BIN=/path/to/blood`.
@@ -83,7 +85,7 @@ node --test tests/build-all-xr.test.mjs tests/dev-bloodxr.test.mjs tests/bench-a
 ### Build the web showcase & Blood XR stage
 
 ```sh
-npm run build:xr          # tools/build-all-xr.mjs -> site/xr/*.wasm (9 worlds)
+npm run build:xr          # tools/build-all-xr.mjs -> site/xr/*.wasm (12 worlds)
 npm test                  # Node test suites (protocol, site, xr-engine, labs, gates, …)
 npm run build:site        # build:xr + node tools/verify-site.mjs
 npm run serve:site        # local preview at http://localhost:4173
@@ -119,7 +121,7 @@ adb logcat -s BloodAura BloodXrHost AuraVoice NeuTts
 
 > **Clean checkout behavior:** Gated NeuTTS Mini 1 weights and `neutts.aar` are **not** committed (NeuTTS Open License 1.1); the app compiles with a deterministic PCM fallback synthesizer. **Never commit** `android/native-neutts/libs/neutts.aar`, `.gguf` model files, `cloned_voices/`, or APKs (see `.gitignore`).
 
-The app's 3D worlds **are** committed, as `libworld_*.so` in `android/native-bloodxr`, because CI has no Blood compiler. After changing a world under `xr-engine/` or the engine, rebuild them and commit the result with your change; `tests/android-worlds.test.mjs` fails until you do:
+The app ships prebuilt `libworld_*.so` files in `android/native-bloodxr`. CI builds the desktop and web worlds from source and checks the Android libraries against the lockfile. After changing a world under `xr-engine/` or the engine, rebuild the Android libraries and commit them together with the updated lockfile.
 
 ```sh
 export ANDROID_NDK_HOME="$ANDROID_SDK/ndk/28.0.13004108"   # r27 or newer

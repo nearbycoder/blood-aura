@@ -45,6 +45,7 @@ jobs:
       - name: Build and exercise the web and native worlds
         run: |
           blood --version
+          blood pkg fetch
           npm run build:xr
           node --test --test-concurrency=2 tests/xr-engine.test.mjs tests/aura-*.test.mjs tests/*-wasm.test.mjs tests/android-worlds.test.mjs
 

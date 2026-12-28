@@ -274,7 +274,7 @@ class ShellBehaviorTest : ShellHarness() {
 
     @Test fun signingInLeadsToTheAccountPage() {
         show(ScriptedVoice(VoiceTelemetry()), voicePanel = { controls -> androidx.compose.material3.Text("ACCOUNT"); controls() })
-        rule.onNodeWithText("Sign in for voice").performClick()
+        rule.onNodeWithText("Connect ChatGPT").performClick()
         rule.onNodeWithText("ACCOUNT").assertExists()
         rule.onNodeWithText("How it talks").assertExists()
     }
@@ -306,7 +306,7 @@ class ShellBehaviorTest : ShellHarness() {
     @Test fun noVoiceEngineMeansNoVoiceButton() {
         show(voice = null)
         rule.onAllNodesWithContentDescription("Voice").assertCountEquals(0)
-        rule.onAllNodes(hasText("Sign in for voice")).assertCountEquals(0)
+        rule.onAllNodes(hasText("Connect ChatGPT")).assertCountEquals(0)
     }
 
     @Test fun watchAndPlayControlsReachTheWorkspace() {

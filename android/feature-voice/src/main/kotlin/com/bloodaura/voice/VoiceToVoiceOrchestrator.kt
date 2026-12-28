@@ -3,6 +3,11 @@ package com.bloodaura.voice
 import android.content.Context
 import android.net.Uri
 import com.bloodaura.core.protocol.AuraCommandBus
+import com.bloodaura.core.protocol.AuraCommandResult
+import com.bloodaura.core.protocol.BloodXrCatalog
+import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
+import com.bloodaura.core.protocol.RecenterSpaceCommand
+import com.bloodaura.core.protocol.SwitchModeCommand
 import com.bloodaura.core.voice.AuraVoiceBridge
 import com.bloodaura.core.voice.AuraVoiceCloning
 import com.bloodaura.core.voice.VoiceState
@@ -27,6 +32,7 @@ import com.bloodaura.openai.OpenAiSubscriptionAuth
 import com.bloodaura.openai.OpenAiTokenStore
 import com.bloodaura.openai.OpenAiTokenStores
 import com.bloodaura.openai.ToolCallOutcome
+import com.bloodaura.voice.nlu.OfflineSpatialNluEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -256,9 +263,27 @@ class VoiceToVoiceOrchestrator(
         startListeningSources()
     }
 
+    private val shortcutParser by lazy { OfflineSpatialNluEngine() }
+
+    /** A local request stays on the device even if the user signs in while it runs. */
+    internal suspend fun runLocalShortcut(text: String): AuraCommandResult {
+        val command = shortcutParser.workspaceShortcut(text)
+            ?: return AuraCommandResult(false, "Try “Open Solar”, “Focus mode” or “Recenter”.")
+        val result = commandBus.dispatch(command)
+        if (!result.success) return result
+        val reply = when (command) {
+            is LaunchBloodXrWorldCommand -> "Opened ${BloodXrCatalog.titleFor(command.worldId)}."
+            is SwitchModeCommand -> "Switched to ${command.mode.label}."
+            is RecenterSpaceCommand -> "Recentered your space."
+            else -> result.summary
+        }
+        return result.copy(summary = reply)
+    }
+
     override suspend fun submitTextPrompt(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        val localOnly = auth.authState.value == OpenAiAuthState.SignedOut
         if (_telemetry.value.state == VoiceState.CLONING) cancelVoiceClone()
         val gen = turnGeneration.incrementAndGet()
         spatialClient.cancelCurrentRequest()
@@ -270,7 +295,7 @@ class VoiceToVoiceOrchestrator(
         resetUtterance()
         transcribing = false
         supervisorScope {
-            val job = launch { runTurnSafely(trimmed, gen) }
+            val job = launch { runTurnSafely(trimmed, gen, localOnly) }
             activeTurnJob = job
             job.join()
             if (activeTurnJob === job) activeTurnJob = null
@@ -707,7 +732,8 @@ class VoiceToVoiceOrchestrator(
         val gen = turnGeneration.incrementAndGet()
         listeningGeneration++
         activeTurnJob?.cancel()
-        activeTurnJob = scope.launch { runTurnSafely(text, gen) }
+        val localOnly = auth.authState.value == OpenAiAuthState.SignedOut
+        activeTurnJob = scope.launch { runTurnSafely(text, gen, localOnly) }
     }
 
     private fun enterSpeakingState() {
@@ -725,9 +751,9 @@ class VoiceToVoiceOrchestrator(
         }
     }
 
-    private suspend fun runTurnSafely(userText: String, gen: Long) {
+    private suspend fun runTurnSafely(userText: String, gen: Long, localOnly: Boolean) {
         try {
-            runTurn(userText, gen)
+            runTurn(userText, gen, localOnly)
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
@@ -743,7 +769,8 @@ class VoiceToVoiceOrchestrator(
         }
     }
 
-    private suspend fun runTurn(userText: String, gen: Long) {
+    private suspend fun runTurn(userText: String, gen: Long, localOnly: Boolean) {
+        if (gen != turnGeneration.get()) return
         val useLocal = localSttBridge?.isAvailable == true
         stopListeningSources(keepLocalCapture = useLocal)
         resetUtterance()
@@ -767,9 +794,6 @@ class VoiceToVoiceOrchestrator(
         var speakingStarted = false
         var firstTtfaMs: Double? = null
         var errorMessage: String? = null
-        val historySnapshot = _history.value
-        val workspace = WorkspaceSummaryFormatter.summarize(commandBus.state.value)
-        val requestLanguage = currentLanguage
 
         try {
             coroutineScope {
@@ -827,12 +851,23 @@ class VoiceToVoiceOrchestrator(
                     }
                 }
 
-                spatialClient.streamConversation(
-                    history = historySnapshot,
-                    userMessage = userText,
-                    workspaceSummary = workspace,
-                    language = requestLanguage,
-                ).collect { event ->
+                val events = if (localOnly) {
+                    val result = runLocalShortcut(userText)
+                    val event = if (result.success) {
+                        OpenAiStreamEvent.ResponseCompleted(null, result.summary, emptyList())
+                    } else {
+                        OpenAiStreamEvent.Error(result.summary)
+                    }
+                    flowOf(event)
+                } else {
+                    spatialClient.streamConversation(
+                        history = _history.value,
+                        userMessage = userText,
+                        workspaceSummary = WorkspaceSummaryFormatter.summarize(commandBus.state.value),
+                        language = currentLanguage,
+                    )
+                }
+                events.collect { event ->
                     if (gen != turnGeneration.get()) throw CancellationException("superseded")
                     when (event) {
                         is OpenAiStreamEvent.TextDelta -> {
@@ -888,8 +923,7 @@ class VoiceToVoiceOrchestrator(
             }
             return
         }
-        val reply = assistantText.toString().trim()
-        appendHistory(userText, reply)
+        if (!localOnly) appendHistory(userText, assistantText.toString().trim())
         finishTurn()
     }
 

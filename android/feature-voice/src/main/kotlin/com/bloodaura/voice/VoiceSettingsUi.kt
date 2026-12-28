@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bloodaura.core.protocol.AuraCommandResult
 import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.neutts.NeuTtsCatalog
 import com.bloodaura.neutts.NeuTtsInstallState
@@ -123,6 +125,7 @@ fun VoiceSettingsPanel(
     }
     Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
         AccountSection(auth, telemetry.authConnected, actions)
+        WorkspaceShortcuts(orchestrator::runLocalShortcut)
         howItTalks()
         VoicePicker(NeuTtsCatalog.voices + cloned, telemetry.activeVoiceId, telemetry.language, actions)
         NaturalVoiceSection(install, actions)
@@ -198,8 +201,8 @@ fun AccountSection(state: OpenAiAuthState, connected: Boolean, actions: VoiceSet
                 }
                 else -> {
                     var useKey by remember { mutableStateOf(false) }
-                    Text("Sign in to talk", style = MaterialTheme.typography.titleMedium)
-                    Note("Voice uses your own ChatGPT plan. You sign in once, in your browser, and the sign-in is kept encrypted on this device.")
+                    Text("Ask ChatGPT", style = MaterialTheme.typography.titleMedium)
+                    Note("Sign in for conversation and more commands. You can use workspace shortcuts without an account.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AuraButton("Sign in with ChatGPT", actions::signIn, icon = AuraIcons.User, style = AuraButtonStyle.PRIMARY)
                         AuraButton(
@@ -211,6 +214,45 @@ fun AccountSection(state: OpenAiAuthState, connected: Boolean, actions: VoiceSet
             }
             if (state is OpenAiAuthState.Error) Problem(state.message)
         }
+    }
+}
+
+@Composable
+internal fun WorkspaceShortcuts(runCommand: suspend (String) -> AuraCommandResult) {
+    var text by remember { mutableStateOf("") }
+    var reply by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val submit = {
+        val command = text.trim()
+        if (!running && command.isNotEmpty()) {
+            running = true
+            focus.clearFocus()
+            scope.launch {
+                try {
+                    val result = runCommand(command)
+                    reply = result.summary
+                    if (result.success) text = ""
+                } finally {
+                    running = false
+                }
+            }
+        }
+    }
+    Card {
+        Text("Workspace shortcuts", style = MaterialTheme.typography.titleMedium)
+        Note("Try “Open Solar”, “Focus mode” or “Recenter”. Typed shortcuts run on this device without the microphone.")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AuraTextField(
+                text, { text = it; reply = "" }, "Type a shortcut", Modifier.weight(1f),
+                enabled = !running,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+            )
+            AuraButton("Run", submit, style = AuraButtonStyle.PRIMARY, enabled = !running && text.isNotBlank())
+        }
+        if (reply.isNotEmpty()) Note(reply)
     }
 }
 

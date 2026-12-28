@@ -91,6 +91,32 @@ class OfflineSpatialNluEngine(
     /** Alias for [parse] for callers that prefer "interpret" wording. */
     fun interpret(utterance: String): OfflineNluResult = parse(utterance)
 
+    /**
+     * Require a complete match before acting without a connected account. The general
+     * parser may extract just part of a longer, negated or multi-step request.
+     */
+    internal fun workspaceShortcut(utterance: String): AuraCommand? {
+        if (utterance.length > 160) return null
+        val text = stripWakeWord(utterance).lowercase(Locale.ROOT).trimEnd('.', '!', '?')
+            .replace(WHITESPACE_RE, " ").removePrefix("please ").removeSuffix(" please").trim()
+        if (text in RECENTER_PHRASES) return RecenterSpaceCommand()
+
+        val verb = LAUNCH_WORLD_VERBS.firstOrNull { text.startsWith("$it ") }
+        if (verb != null) {
+            val name = text.removePrefix("$verb ")
+            val id = WORLD_ALIASES.firstOrNull { it.phrase == name }?.worldId ?: BloodXrCatalog.idFor(name)
+            val world = BloodXrCatalog.included(id) ?: return null
+            return LaunchBloodXrWorldCommand(world.id)
+        }
+
+        val target = text.removePrefix("switch to ")
+        // Bare words such as "zen" are also world names.
+        if (target == text && !target.endsWith(" mode") && AuraMode.entries.none { it.label.equals(target, true) }) {
+            return null
+        }
+        return MODE_ALIASES.firstOrNull { it.phrase == target }?.let { SwitchModeCommand(it.value) }
+    }
+
     /** True: the engine never performs network I/O. */
     val isFullyOffline: Boolean get() = true
 

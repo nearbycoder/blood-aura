@@ -73,7 +73,7 @@ fun StatusBar(
             )
             Text(openSummary(state), style = MaterialTheme.typography.bodyMedium, color = AuraPalette.TextSecondary, maxLines = 1)
         }
-        if (showSignIn) AuraButton("Sign in for voice", onSignIn, icon = AuraIcons.User)
+        if (showSignIn) AuraButton("Connect ChatGPT", onSignIn, icon = AuraIcons.User)
         val hardware = state.hardware
         val volume = if (state.audio.muted) "muted" else "${state.audio.volumePercent}%"
         Row(

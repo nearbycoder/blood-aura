@@ -22,9 +22,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import com.bloodaura.core.protocol.AuraCommandResult
 import com.bloodaura.core.protocol.AuraThemePreset
 import com.bloodaura.core.protocol.NeuVoiceCatalog
 import com.bloodaura.neutts.NeuTtsCatalog
@@ -99,6 +101,26 @@ class VoiceSettingsUiTest {
             CloneSection("Blood Aura on XREAL Aura, this is my voice.", false, "", null, "en", actions)
         }
         shot("voice-1-signed-out")
+    }
+
+    @Test fun keyboardAndButtonRunLocalShortcutsWithVisibleFeedback() {
+        show {
+            WorkspaceShortcuts { command ->
+                calls += command
+                AuraCommandResult(true, "Ran $command")
+            }
+        }
+        val field = rule.onNodeWithContentDescription("Type a shortcut")
+        val button = rule.onNodeWithText("Run")
+        button.assertIsNotEnabled()
+        field.performTextInput("  Open Solar  ")
+        field.performImeAction()
+        rule.onNodeWithText("Ran Open Solar").assertExists()
+        button.assertIsNotEnabled()
+        field.performTextInput("Recenter")
+        button.performClick()
+        rule.onNodeWithText("Ran Recenter").assertExists()
+        assertEquals(listOf("Open Solar", "Recenter"), calls)
     }
 
     @Test fun wholePageBusy() {

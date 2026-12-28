@@ -245,7 +245,7 @@ test('manifest shortcuts cover arcade, remote, and docs pages', () => {
   assert.ok(byUrl.has('./arcade.html'), 'arcade shortcut missing');
   assert.ok(byUrl.has('./remote.html'), 'remote shortcut missing');
   assert.ok(byUrl.has('./docs.html'), 'docs shortcut missing');
-  assert.match(byUrl.get('./arcade.html').name, /9-World XR Arcade/i);
+  assert.match(byUrl.get('./arcade.html').name, /12-World XR Arcade/i);
   assert.match(byUrl.get('./remote.html').name, /Compute Puck LAN Remote/i);
   assert.match(byUrl.get('./docs.html').name, /Architecture Docs/i);
   for (const shortcut of manifest.shortcuts) {

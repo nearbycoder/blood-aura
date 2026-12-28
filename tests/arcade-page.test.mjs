@@ -224,7 +224,7 @@ test('exactly one inline module script and valid JSON-LD parse cleanly', () => {
   const ld = JSON.parse(jsonLdScript);
   assert.equal(ld['@type'], 'WebApplication');
   assert.equal(ld.name, 'Blood XR Arcade');
-  assert.match(ld.description, /837\.9 KB/);
+  assert.match(ld.description, /824 KB/);
   assert.match(ld.url, /\/arcade\.html$/);
   assert.match(JSON.stringify(ld), /assets\/og-card\.svg/);
 });
@@ -422,8 +422,8 @@ test('all twelve compiled .wasm binaries exist and have valid WebAssembly header
 test('hero and telemetry copy state the required Blood XR arcade statistics', () => {
   assert.match(source, /12\s+Compiled\s+Blood\s+0\.0\.25\s+WASM\s+XR\s+Worlds/i);
   assert.match(source, /Blood\s+0\.0\.25/);
-  assert.ok(source.includes('837.9 KB'), '837.9 KB gzipped total required');
-  assert.match(source, /837\.9 KB[\s\S]{0,80}gzipped total/i);
+  assert.ok(source.includes('824 KB'), '824 KB gzipped total required');
+  assert.match(source, /824 KB[\s\S]{0,80}gzipped total/i);
   assert.ok(source.includes('120 Hz / 90 Hz'), '120 Hz / 90 Hz required');
   assert.match(source, /<b>\+0<\/b>[\s\S]{0,120}WASM memory page growth/);
   assert.match(source, /bxr\.abi/i);

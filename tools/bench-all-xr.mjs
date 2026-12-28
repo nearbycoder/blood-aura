@@ -301,7 +301,7 @@ async function benchBinary(target, options) {
   }
   const rawBytes = readFileSync(target.path);
   const rawSize = statSync(target.path).size;
-  const gzipSize = gzipSync(rawBytes).length;
+  const gzipSize = gzipSync(rawBytes, { level: 9 }).length;
 
   let x = null;
   try {

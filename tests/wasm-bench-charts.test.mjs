@@ -4,6 +4,7 @@
 // and mock-DOM mount/interaction/destroy behaviour. Zero external deps.
 
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import {
@@ -44,19 +45,20 @@ import {
    Fixtures & helpers
    ───────────────────────────────────────────────────────────────────────────── */
 
+const manifest = JSON.parse(readFileSync(new URL('../site/assets/site-stats.json', import.meta.url)));
 const EXPECTED_WORLDS = [
-  { id: 'blood-aura', name: 'Blood Aura Stage', targetHz: 120, meanUs: 11.5, p99Us: 17.2, rawBytes: 273836, gzipKb: 102.5 },
-  { id: 'aura-pulse', name: 'Aura Pulse', targetHz: 120, meanUs: 7.7, p99Us: 14.2, rawBytes: 162312, gzipKb: 62.3 },
-  { id: 'aura-cinema', name: 'Aura Cinema', targetHz: 90, meanUs: 16.1, p99Us: 24.5, rawBytes: 263301, gzipKb: 98.1 },
-  { id: 'aura-zen', name: 'Aura Zen Garden', targetHz: 90, meanUs: 13.8, p99Us: 19.5, rawBytes: 179163, gzipKb: 70.9 },
-  { id: 'aura-solar', name: 'Aura Solar Orrery', targetHz: 120, meanUs: 7.6, p99Us: 15.0, rawBytes: 143776, gzipKb: 58.1 },
-  { id: 'aura-beats', name: 'Aura Beat Grid', targetHz: 120, meanUs: 8.9, p99Us: 16.8, rawBytes: 154247, gzipKb: 60.2 },
-  { id: 'aura-whiteboard', name: 'Aura Whiteboard 3D', targetHz: 120, meanUs: 7.2, p99Us: 11.5, rawBytes: 153629, gzipKb: 59.6 },
-  { id: 'aura-tabletop', name: 'Aura Tabletop Chess', targetHz: 90, meanUs: 6.5, p99Us: 9.4, rawBytes: 156425, gzipKb: 61.4 },
-  { id: 'aura-cyberdeck', name: 'Aura Cyber Deck', targetHz: 120, meanUs: 11.4, p99Us: 16.6, rawBytes: 189546, gzipKb: 69.2 },
-  { id: 'aura-earth', name: 'Aura Earth', targetHz: 90, meanUs: 13.8, p99Us: 31.7, rawBytes: 178166, gzipKb: 67.5 },
-  { id: 'aura-synth', name: 'Aura Synth', targetHz: 120, meanUs: 21.4, p99Us: 35.5, rawBytes: 159029, gzipKb: 62.3 },
-  { id: 'aura-studio3d', name: 'Aura Studio 3D', targetHz: 120, meanUs: 11.5, p99Us: 20.1, rawBytes: 167810, gzipKb: 65.8 },
+  { id: 'blood-aura', name: 'Blood Aura Stage', targetHz: 120, meanUs: 11.5, p99Us: 17.2, rawBytes: 273836 },
+  { id: 'aura-pulse', name: 'Aura Pulse', targetHz: 120, meanUs: 7.7, p99Us: 14.2, rawBytes: 162312 },
+  { id: 'aura-cinema', name: 'Aura Cinema', targetHz: 90, meanUs: 16.1, p99Us: 24.5, rawBytes: 263301 },
+  { id: 'aura-zen', name: 'Aura Zen Garden', targetHz: 90, meanUs: 13.8, p99Us: 19.5, rawBytes: 179163 },
+  { id: 'aura-solar', name: 'Aura Solar Orrery', targetHz: 120, meanUs: 7.6, p99Us: 15.0, rawBytes: 143776 },
+  { id: 'aura-beats', name: 'Aura Beat Grid', targetHz: 120, meanUs: 8.9, p99Us: 16.8, rawBytes: 154247 },
+  { id: 'aura-whiteboard', name: 'Aura Whiteboard 3D', targetHz: 120, meanUs: 7.2, p99Us: 11.5, rawBytes: 153629 },
+  { id: 'aura-tabletop', name: 'Aura Tabletop Chess', targetHz: 90, meanUs: 6.5, p99Us: 9.4, rawBytes: 156425 },
+  { id: 'aura-cyberdeck', name: 'Aura Cyber Deck', targetHz: 120, meanUs: 11.4, p99Us: 16.6, rawBytes: 189546 },
+  { id: 'aura-earth', name: 'Aura Earth', targetHz: 90, meanUs: 13.8, p99Us: 31.7, rawBytes: 178166 },
+  { id: 'aura-synth', name: 'Aura Synth', targetHz: 120, meanUs: 21.4, p99Us: 35.5, rawBytes: 159029 },
+  { id: 'aura-studio3d', name: 'Aura Studio 3D', targetHz: 120, meanUs: 11.5, p99Us: 20.1, rawBytes: 167810 },
 ];
 
 function assertWellFormedXml(xml, label = 'svg') {
@@ -224,7 +226,7 @@ test('module exports all required pure helpers, dataset, CSS and mount', () => {
     assert.equal(typeof fn, 'function', `${name} is exported as a function`);
   }
   assert.ok(Array.isArray(WASM_BENCHMARK_DATASET));
-  assert.equal(WASM_BENCHMARK_DATASET.length, 12);
+  assert.equal(WASM_BENCHMARK_DATASET.length, manifest.wasmWorldsCount);
   assert.equal(typeof WASM_BENCH_CSS, 'string');
   assert.equal(WASM_BENCH_STYLE_ID, 'wasm-bench-charts-styles');
 });
@@ -245,8 +247,10 @@ test('WASM_BENCHMARK_DATASET contains the exact 12 verified worlds and metrics',
     assert.equal(actual.meanUs, expected.meanUs);
     assert.equal(actual.p99Us, expected.p99Us);
     assert.equal(actual.rawBytes, expected.rawBytes);
-    assert.equal(actual.gzipKb, expected.gzipKb);
-    assert.equal(actual.gzipBytes, Math.round(expected.gzipKb * 1000));
+    const binary = manifest.wasmWorlds.find((entry) => entry.id === actual.id);
+    assert.equal(actual.rawBytes, binary.rawBytes);
+    assert.equal(actual.gzipBytes, binary.gzipBytes);
+    assert.equal(actual.gzipKb, binary.gzipBytes / 1000);
     assert.equal(actual.pageGrowth, 0);
     assert.equal(actual.pageGrowthPages, 0);
     assert.equal(actual.frameBudgetUs, expected.targetHz === 120 ? 8333.33 : 11111.11);
@@ -294,7 +298,7 @@ test('helper accessors and formatters handle dataset and edge values', () => {
   assert.equal(getBudgetUs({ targetHz: 120 }), 8333.33);
   assert.equal(getBudgetUs({ targetHz: 60 }), 1_000_000 / 60);
   assert.equal(getBudgetUs(null), 0);
-  assert.equal(getGzipBytes(blood), 102500);
+  assert.equal(getGzipBytes(blood), 100715);
   assert.equal(getGzipBytes({ gzipKb: 10 }), 10000);
   assert.equal(getGzipBytes(null), 0);
   assert.equal(getPageGrowth(blood), 0);
@@ -340,9 +344,9 @@ test('computeFleetSummary produces exact totals, extremes, headroom and zero-lea
   assert.equal(summary.count, 12);
   assert.equal(summary.totalRawBytes, 2181240);
   assert.equal(summary.totalRawMb, 2.08);
-  assert.equal(summary.totalGzipKb, 837.9);
-  assert.equal(summary.totalGzipKB, 837.9);
-  assert.equal(summary.totalGzipBytes, 837900);
+  assert.equal(summary.totalGzipKb, 824);
+  assert.equal(summary.totalGzipKB, 824);
+  assert.equal(summary.totalGzipBytes, 824000);
   assert.equal(summary.totalGrowthPages, 0);
   assert.equal(summary.zeroLeakCount, 12);
   assert.equal(summary.zeroLeakLabel, '12/12');
@@ -462,8 +466,8 @@ test('sortBenchmarkEntries supports all five metrics ascending and descending', 
       'aura-whiteboard',
       'aura-beats',
       'aura-tabletop',
-      'aura-pulse',
       'aura-synth',
+      'aura-pulse',
       'aura-studio3d',
       'aura-earth',
       'aura-cyberdeck',
@@ -722,7 +726,7 @@ test('buildSizeComparisonSvg renders raw vs gzip KB for all 12 WASMs and escapes
     assert.ok(svg.includes(`${entry.gzipKb.toFixed(1)} KB gz`), `${entry.id} gzip label`);
   }
   assert.ok(svg.includes('267.4 KB raw'));
-  assert.ok(svg.includes('102.5 KB gz'));
+  assert.ok(svg.includes('100.7 KB gz'));
 
   const custom = buildSizeComparisonSvg(WASM_BENCHMARK_DATASET, {
     width: 700,
@@ -934,12 +938,12 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   assert.ok(html.includes('wbc-size-svg'));
   assert.ok(html.includes('class="wbc-table"'));
   assert.ok(html.includes('2,181,240 B'));
-  assert.ok(html.includes('837.9 KB'));
+  assert.ok(html.includes('824.0 KB'));
   assert.ok(html.includes('12/12 zero-leak'));
   assert.ok(html.includes('data-wbc-selected-id="blood-aura"'));
   assert.ok(html.includes('Blood Aura Stage'));
   assert.ok(html.includes('17.2 µs'));
-  assert.ok(html.includes('102.5 KB'));
+  assert.ok(html.includes('100.7 KB'));
 
   const state = api.getState();
   assert.equal(state.metric, 'p99');
@@ -955,7 +959,7 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   assert.equal(state.lastProbe, null);
   assert.equal(state.destroyed, false);
   assert.equal(state.summary.totalRawBytes, 2181240);
-  assert.equal(state.summary.totalGzipKb, 837.9);
+  assert.equal(state.summary.totalGzipKb, 824);
   assert.equal(state.summary.zeroLeakLabel, '12/12');
 
   // Mutating the state snapshot must not mutate internal state.

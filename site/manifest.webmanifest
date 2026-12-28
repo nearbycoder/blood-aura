@@ -25,9 +25,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Playable 9-World XR Arcade",
+      "name": "Playable 12-World XR Arcade",
       "short_name": "XR Arcade",
-      "description": "Play all 9 compiled Blood 0.0.25 WASM XR worlds.",
+      "description": "Play all 12 compiled Blood 0.0.25 WASM XR worlds.",
       "url": "./arcade.html",
       "icons": [
         {

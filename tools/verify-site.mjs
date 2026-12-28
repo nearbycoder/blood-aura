@@ -188,7 +188,7 @@ export async function verifySite(options = {}) {
     );
     const worlds = data.BLOOD_XR_WORLDS || [];
     stats.worlds = REQUIRED_WORLDS.filter((id) => worlds.some((world) => world.id === id && world.appId && data.APPS.some((app) => app.id === world.appId && app.kind === 'blood_xr_world'))).length;
-    record(stats.worlds === REQUIRED_WORLDS.length, `All ${REQUIRED_WORLDS.length} Blood XR worlds are wired to apps & launch metadata`);
+    record(stats.worlds === REQUIRED_WORLDS.length, `All ${REQUIRED_WORLDS.length} simulator demos have app and launch metadata`);
     record((data.APPS || []).length >= 16 && new Set((data.APPS || []).map((app) => app.id)).size === data.APPS.length, `App catalog exposes ${data.APPS?.length || 0} unique spawnable apps`);
     record((data.VOICE_PROMPTS || []).length >= 4, `${data.VOICE_PROMPTS?.length || 0} demo voice prompts available`);
   }
@@ -340,9 +340,9 @@ export async function verifySite(options = {}) {
 
   // Native XR handshake strings
   const xrWasmRef = (html + allJs).includes('xr/blood-aura.wasm');
-  record(xrWasmRef, 'Load Native Blood XR button references ./xr/blood-aura.wasm');
-  record(allJs.includes("isSessionSupported('immersive-vr')"), 'Worker probes WebXR immersive-vr support before upgrading');
-  record(allJs.includes('WebAssembly.validate'), 'Worker validates the Blood XR WebAssembly module before linking');
+  record(xrWasmRef, 'The web player references the Blood Aura stage module');
+  record(allJs.includes("isSessionSupported('immersive-vr')"), 'The web player checks WebXR immersive-vr support');
+  record(allJs.includes('WebAssembly.validate'), 'The site validates WebAssembly modules before use');
   record(/speechSynthesis/.test(allJs), 'Optional Audio On mode uses local browser speech synthesis as a NeuTTS preview');
 
   // ── 8. Multi-page PWA & 12-world WASM fleet ─────────────────────────────
@@ -470,7 +470,7 @@ function finish(checks, stats, options) {
     console.log('');
     if (ok) {
       console.log(`✓ Blood Aura site verified — ${checks.length} checks passed.`);
-      console.log(`  ${stats.localRefs} local references · ${stats.cssRefs} CSS assets · ${stats.jsImports} JS imports · ${stats.commands} commands · ${stats.modes} modes · ${stats.voices} voices · ${stats.languages} languages · ${stats.worlds}/7 Blood XR worlds.`);
+      console.log(`  ${stats.localRefs} local references · ${stats.cssRefs} CSS assets · ${stats.jsImports} JS imports · ${stats.commands} commands · ${stats.modes} modes · ${stats.voices} voices · ${stats.languages} languages · ${stats.worlds}/${REQUIRED_WORLDS.length} simulator demos · ${stats.wasmBinaries} compiled Blood XR worlds.`);
       if (stats.optionalXrRefs) console.log(`  Note: ${stats.optionalXrRefs} optional site/xr artifact(s) not built yet (run: npm run build:xr).`);
     } else {
       console.log(`✗ Blood Aura site verification failed — ${errors.length} of ${checks.length} checks failed:`);

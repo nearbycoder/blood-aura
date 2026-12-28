@@ -32,7 +32,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 11.5,
       p99Us: 17.2,
       rawBytes: 273836,
-      gzipKb: 102.5,
+      gzipKb: 100.715,
       pageGrowth: 0,
     },
     {
@@ -43,7 +43,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 7.7,
       p99Us: 14.2,
       rawBytes: 162312,
-      gzipKb: 62.3,
+      gzipKb: 61.323,
       pageGrowth: 0,
     },
     {
@@ -54,7 +54,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 16.1,
       p99Us: 24.5,
       rawBytes: 263301,
-      gzipKb: 98.1,
+      gzipKb: 96.276,
       pageGrowth: 0,
     },
     {
@@ -65,7 +65,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 13.8,
       p99Us: 19.5,
       rawBytes: 179163,
-      gzipKb: 70.9,
+      gzipKb: 69.638,
       pageGrowth: 0,
     },
     {
@@ -76,7 +76,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 7.6,
       p99Us: 15.0,
       rawBytes: 143776,
-      gzipKb: 58.1,
+      gzipKb: 57.094,
       pageGrowth: 0,
     },
     {
@@ -87,7 +87,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 8.9,
       p99Us: 16.8,
       rawBytes: 154247,
-      gzipKb: 60.2,
+      gzipKb: 59.243,
       pageGrowth: 0,
     },
     {
@@ -98,7 +98,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 7.2,
       p99Us: 11.5,
       rawBytes: 153629,
-      gzipKb: 59.6,
+      gzipKb: 58.626,
       pageGrowth: 0,
     },
     {
@@ -109,7 +109,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 6.5,
       p99Us: 9.4,
       rawBytes: 156425,
-      gzipKb: 61.4,
+      gzipKb: 60.505,
       pageGrowth: 0,
     },
     {
@@ -120,7 +120,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 11.4,
       p99Us: 16.6,
       rawBytes: 189546,
-      gzipKb: 69.2,
+      gzipKb: 68.129,
       pageGrowth: 0,
     },
     {
@@ -131,7 +131,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 13.8,
       p99Us: 31.7,
       rawBytes: 178166,
-      gzipKb: 67.5,
+      gzipKb: 66.437,
       pageGrowth: 0,
     },
     {
@@ -142,7 +142,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 21.4,
       p99Us: 35.5,
       rawBytes: 159029,
-      gzipKb: 62.3,
+      gzipKb: 61.27,
       pageGrowth: 0,
     },
     {
@@ -153,7 +153,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       meanUs: 11.5,
       p99Us: 20.1,
       rawBytes: 167810,
-      gzipKb: 65.8,
+      gzipKb: 64.744,
       pageGrowth: 0,
     },
   ].map((entry) =>

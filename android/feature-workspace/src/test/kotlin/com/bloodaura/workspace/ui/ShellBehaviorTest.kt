@@ -195,10 +195,12 @@ class ShellBehaviorTest : ShellHarness() {
         settings(SettingsPage.SPACE)
         rule.onNodeWithContentDescription("Name this space").performScrollTo().performTextInput("Desk")
         rule.onNodeWithText("Save").performClick()
+        rule.waitUntil(timeoutMillis = 5_000) { state.snapshotNames == listOf("Desk") }
         rule.waitForIdle()
         assertEquals(listOf("Desk"), state.snapshotNames)
         run(com.bloodaura.core.protocol.CloseAppCommand(closeAll = true))
         rule.onNodeWithContentDescription("Open Desk").performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 5_000) { state.lastLoadedSnapshot == "Desk" }
         rule.waitForIdle()
         assertEquals(3, state.windows.size)
     }

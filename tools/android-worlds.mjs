@@ -69,12 +69,19 @@ function engineFiles(root) {
     .filter((name) => name.endsWith('.blood') && !name.endsWith('_tests.blood') && statSync(join(root, name)).isFile());
 }
 
-/** Changes whenever anything a world is built from does. */
-export function sourceHash(root, world) {
-  const hash = createHash('sha256');
-  const files = [...sourceFiles(root, world.source), ...engineFiles(root)].map((name) => name.split(sep).join('/')).sort();
+function hashSources(hash, root, names) {
+  const files = names.map((name) => name.split(sep).join('/')).sort();
   for (const name of files) hash.update(`${name}\0${sha256(readFileSync(join(root, name)))}\n`);
-  return hash.digest('hex');
+  return hash;
+}
+
+/** The sorted lock format puts vendor/ before xr-engine/. Share that prefix within a single check. */
+function engineHash(root) {
+  return hashSources(createHash('sha256'), root, engineFiles(root));
+}
+
+export function sourceHash(root, world, engine = engineHash(root)) {
+  return hashSources(engine.copy(), root, sourceFiles(root, world.source)).digest('hex');
 }
 
 export function readLock(root = ROOT) {
@@ -86,13 +93,14 @@ export function readLock(root = ROOT) {
 export function check(root = ROOT) {
   const lock = readLock(root);
   const problems = [];
+  const engine = engineHash(root);
   for (const world of WORLDS) {
     const entry = lock.worlds[world.id];
     if (!entry) {
       problems.push(`${world.id} has not been built for Android.`);
       continue;
     }
-    if (entry.source !== sourceHash(root, world)) problems.push(`${world.id} has changed since its Android libraries were built.`);
+    if (entry.source !== sourceHash(root, world, engine)) problems.push(`${world.id} has changed since its Android libraries were built.`);
     for (const abi of Object.keys(ABIS)) {
       const path = libraryPath(world.id, abi);
       if (!existsSync(join(root, path))) problems.push(`${path} is missing.`);

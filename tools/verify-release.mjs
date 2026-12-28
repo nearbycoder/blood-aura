@@ -1,7 +1,7 @@
-// Verify the actual APKs and web binaries before packaging. Requires Info-ZIP's unzip.
+// Verify the actual APKs and web binaries before packaging. Requires unzip and Android Build Tools.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { effectName } from './android-sounds.mjs';
@@ -18,6 +18,54 @@ function sameFiles(label, actual, expected) {
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
+function buildTool(name) {
+  const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+  if (!sdk) return name;
+  const tools = join(sdk, 'build-tools');
+  const candidates = readdirSync(tools).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+  for (const dir of candidates) {
+    const file = join(tools, dir, process.platform === 'win32' ? name + '.exe' : name);
+    if (existsSync(file)) return file;
+  }
+  return name;
+}
+
+// Verify the loader's PT_LOAD mappings, which are independent of the APK's ZIP alignment.
+export function verifyNativeLibrary(bytes, file) {
+  const [, abi] = file.split('/');
+  const machine = { 'arm64-v8a': 183, x86_64: 62 }[abi];
+  if (bytes.length < 64 || bytes.toString('latin1', 0, 6) !== '\x7fELF\x02\x01' ||
+      bytes.readUInt16LE(18) !== machine) throw new Error(`Invalid ${abi} ELF library: ${file}`);
+  const start = Number(bytes.readBigUInt64LE(32));
+  const size = bytes.readUInt16LE(54);
+  const count = bytes.readUInt16LE(56);
+  if (size < 56 || start + size * count > bytes.length) throw new Error(`Invalid ELF headers: ${file}`);
+  let loads = 0;
+  for (let i = 0; i < count; i++) {
+    const header = start + i * size;
+    if (bytes.readUInt32LE(header) !== 1) continue;
+    loads++;
+    const offset = bytes.readBigUInt64LE(header + 8);
+    const address = bytes.readBigUInt64LE(header + 16);
+    const alignment = bytes.readBigUInt64LE(header + 48);
+    if (alignment < 16384n || alignment % 16384n || (address - offset) % 16384n) {
+      throw new Error(`ELF segment ${i} requires 16 KB alignment: ${file}`);
+    }
+  }
+  if (!loads) throw new Error(`No loadable ELF segments: ${file}`);
+}
+
+export function verifyManifest(variant, badging, version) {
+  const pkg = badging.match(/^package: name='com\.bloodaura\.app' versionCode='(\d+)' versionName='([^']+)'/m);
+  if (!pkg || pkg[2] !== version || Number(pkg[1]) < 2) {
+    throw new Error(`${variant} APK must identify Blood Aura ${version} with an upgradeable version code`);
+  }
+  if (badging.includes('android.permission.QUERY_ALL_PACKAGES')) throw new Error(`${variant} requests visibility of all packages`);
+  if (badging.includes('application-debuggable') !== (variant === 'debug')) throw new Error(`${variant} debuggable flag is incorrect`);
+  if (!badging.includes("launchable-activity: name='com.bloodaura.app.MainActivity'")) throw new Error(`${variant} has no launcher`);
+  return pkg[1];
+}
+
 export function verifyWeb(root = ROOT) {
   const dir = join(root, 'site/xr');
   const files = readdirSync(dir).filter(file => file.endsWith('.wasm'));
@@ -33,6 +81,10 @@ export function verifyWeb(root = ROOT) {
 }
 
 export function verifyApk(variant, apk, lock = readLock(), root = ROOT) {
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const badging = execFileSync(buildTool('aapt2'), ['dump', 'badging', apk], { encoding: 'utf8' });
+  const versionCode = verifyManifest(variant, badging, version);
+  execFileSync(buildTool('zipalign'), ['-c', '-P', '16', '4', apk]);
   const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).trim().split(/\r?\n/);
   // R8 shortens resource paths, so identify the bank by its PCM bytes.
   const effects = new Set(entries.filter(file => file.endsWith('.wav')).map(file =>
@@ -53,12 +105,14 @@ export function verifyApk(variant, apk, lock = readLock(), root = ROOT) {
     }
     sameFiles(`${variant} ${abi} worlds`, libs.filter(file => file.startsWith(prefix + 'libworld_')),
       WORLDS.map(({ id }) => prefix + libraryName(id)));
-    for (const { id } of WORLDS) {
-      const file = prefix + libraryName(id);
-      const bytes = execFileSync('unzip', ['-p', apk, file], { maxBuffer: 16 * 1024 * 1024 });
-      if (digest(bytes) !== lock.worlds[id].libraries[abi]) throw new Error(`${variant} stale library: ${file}`);
+    const hashes = new Map(WORLDS.map(({ id }) => [prefix + libraryName(id), lock.worlds[id].libraries[abi]]));
+    for (const file of libs.filter(file => file.startsWith(prefix))) {
+      const bytes = execFileSync('unzip', ['-p', apk, file], { maxBuffer: 128 * 1024 * 1024 });
+      verifyNativeLibrary(bytes, file);
+      if (hashes.has(file) && digest(bytes) !== hashes.get(file)) throw new Error(`${variant} stale library: ${file}`);
     }
   }
+  return versionCode;
 }
 
 export function verifyRelease(root = ROOT) {
@@ -66,12 +120,15 @@ export function verifyRelease(root = ROOT) {
   if (problems.length) throw new Error(problems.join('\n'));
   verifyWeb(root);
   const lock = readLock(root);
+  let debugCode;
   for (const variant of ['debug', 'release']) {
     const dir = join(root, 'android/app/build/outputs/apk', variant);
     const files = readdirSync(dir).filter(file => file.endsWith('.apk'));
     if (files.length !== 1) throw new Error(`Expected one ${variant} APK, found ${files.length}`);
     const apk = join(dir, files[0]);
-    verifyApk(variant, apk, lock, root);
+    const code = verifyApk(variant, apk, lock, root);
+    if (variant === 'debug') debugCode = code;
+    else if (code !== debugCode) throw new Error('Debug and release APK version codes differ');
     console.log(`${files[0]}: ${statSync(apk).size} bytes, ${WORLDS.length} worlds and ${SOUNDS.length} effects verified`);
   }
 }

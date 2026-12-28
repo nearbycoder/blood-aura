@@ -13,8 +13,8 @@ android {
         applicationId = "com.bloodaura.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         // A dependency can supply libraries for ABIs that lack the renderer and worlds.
         ndk { abiFilters += "arm64-v8a" }
         vectorDrawables {

@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(neutts CONFIG QUIET)
 
 add_library(bloodaura_neutts SHARED neutts_jni.cpp)
+target_link_options(bloodaura_neutts PRIVATE "-Wl,-z,max-page-size=16384")
 
 target_compile_options(bloodaura_neutts PRIVATE -Wall -Wextra -Wno-unused-parameter)
 

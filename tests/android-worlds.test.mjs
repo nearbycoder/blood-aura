@@ -8,7 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { ABIS, ROOT, WORLDS, check, libraryName, libraryPath } from '../tools/android-worlds.mjs';
 import { HEADER, generate } from '../tools/android-shaders.mjs';
-import { verifyWeb } from '../tools/verify-release.mjs';
+import { verifyManifest, verifyNativeLibrary, verifyWeb } from '../tools/verify-release.mjs';
 import { PICTURES, buildPreview, pictureName, startPitches } from '../tools/android-world-pictures.mjs';
 import { START_PITCH } from '../site/js/world-player.js';
 
@@ -20,15 +20,39 @@ test('the Android libraries were built from the worlds as they are now', () => {
   assert.deepEqual(check(), []);
 });
 
-test('each library is for the processor its folder says', () => {
-  const machines = { 'arm64-v8a': 183, x86_64: 62 };
+test('each world library matches its processor and supports 16 KB pages', () => {
   for (const abi of Object.keys(ABIS)) {
     for (const id of ids) {
-      const head = readFileSync(path.join(ROOT, libraryPath(id, abi))).subarray(0, 20);
-      assert.equal(head.toString('latin1', 0, 4), '\x7fELF');
-      assert.equal(head.readUInt16LE(18), machines[abi], `${id} for ${abi}`);
+      const bytes = readFileSync(path.join(ROOT, libraryPath(id, abi)));
+      verifyNativeLibrary(bytes, `lib/${abi}/${id}.so`);
     }
   }
+});
+
+test('release checks reject a single misaligned ELF load segment or incorrect ABI', () => {
+  const bytes = readFileSync(path.join(ROOT, libraryPath(ids[0], 'arm64-v8a')));
+  assert.throws(() => verifyNativeLibrary(bytes, 'lib/x86_64/test.so'), /Invalid x86_64 ELF/);
+  const file = 'lib/arm64-v8a/test.so';
+  assert.throws(() => verifyNativeLibrary(bytes.subarray(0, 66), file), /Invalid ELF headers/);
+  const size = bytes.readUInt16LE(54);
+  const start = Number(bytes.readBigUInt64LE(32));
+  const headers = Array.from({ length: bytes.readUInt16LE(56) }, (_, i) => start + i * size);
+  const last = headers.filter(offset => bytes.readUInt32LE(offset) === 1).at(-1);
+  bytes.writeBigUInt64LE(4096n, last + 48);
+  assert.throws(() => verifyNativeLibrary(bytes, file), /16 KB alignment/);
+});
+
+test('release checks enforce the APK identity, app drawer privacy and build type', () => {
+  const badge = [
+    "package: name='com.bloodaura.app' versionCode='2' versionName='1.1.0'",
+    "launchable-activity: name='com.bloodaura.app.MainActivity'",
+  ].join('\n');
+  assert.equal(verifyManifest('release', badge, '1.1.0'), '2');
+  assert.equal(verifyManifest('debug', badge + '\napplication-debuggable', '1.1.0'), '2');
+  assert.throws(() => verifyManifest('release', badge, '1.2.0'), /version code/);
+  assert.throws(() => verifyManifest('release', badge + '\nandroid.permission.QUERY_ALL_PACKAGES', '1.1.0'), /visibility/);
+  assert.throws(() => verifyManifest('debug', badge, '1.1.0'), /debuggable/);
+  assert.throws(() => verifyManifest('release', badge.replace('MainActivity', 'Missing'), '1.1.0'), /launcher/);
 });
 
 test('the Android shaders are the engine\'s', () => {

@@ -7,13 +7,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.bloodaura.app.xr.BloodAuraXrShell
 import com.bloodaura.app.xr.XrSessionController
@@ -22,15 +22,12 @@ import com.bloodaura.core.protocol.SetVoicePersonaCommand
 import com.bloodaura.voice.VoiceSettingsPanel
 import com.bloodaura.voice.VoiceToVoiceOrchestrator
 import com.bloodaura.workspace.ui.AuraSpatialRoot
-import com.bloodaura.workspace.ui.InstalledAppInfo
 import com.bloodaura.workspace.ui.LocalAppIcons
 import com.bloodaura.workspace.ui.LocalWorldViews
 import com.bloodaura.workspace.ui.VoicePanel
 import com.bloodaura.workspace.ui.rememberGameControllerName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Blood Aura's Android XR entry point for the XREAL Aura.
@@ -69,10 +66,8 @@ class MainActivity : ComponentActivity() {
         runtime.handleDeepLink(intent?.data)
 
         setContent {
-            val apps by produceState(emptyList<InstalledAppInfo>()) {
-                value = withContext(Dispatchers.IO) { runtime.installedApps() }
-            }
-            val icons = remember { runtime::appIcon }
+            val launcher by runtime.platform.launcher.snapshots.collectAsStateWithLifecycle(initialValue = null)
+            val icons = launcher?.icon ?: remember { { _: String -> null } }
             val scope = rememberCoroutineScope()
             val voicePanel = remember { voicePanelFor(scope) }
             BloodAuraXrShell {
@@ -80,7 +75,7 @@ class MainActivity : ComponentActivity() {
                     AuraSpatialRoot(
                         bus = runtime.commandBus,
                         voiceBridge = runtime.voiceBridge,
-                        installedApps = apps,
+                        installedApps = launcher?.apps.orEmpty(),
                         palmMenu = runtime.palmMenu,
                         controllerName = rememberGameControllerName(),
                         voicePanel = voicePanel,

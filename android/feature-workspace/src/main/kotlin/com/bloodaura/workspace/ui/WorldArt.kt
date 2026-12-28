@@ -88,7 +88,7 @@ fun AppIcon(target: String, label: String, size: Dp, modifier: Modifier = Modifi
     if (loaded != null) {
         Image(loaded, contentDescription = null, modifier = modifier.size(size).clip(shape))
     } else {
-        val tint = LetterTints[(label.hashCode().absoluteValue) % LetterTints.size]
+        val tint = LetterTints[(label.hashCode() % LetterTints.size).absoluteValue]
         Box(modifier.size(size).clip(shape).background(lerp(AuraPalette.Surface, tint, 0.24f)), contentAlignment = Alignment.Center) {
             Text(
                 label.trim().take(1).uppercase().ifEmpty { "?" },

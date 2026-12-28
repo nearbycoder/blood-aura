@@ -28,6 +28,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class AndroidAuraPlatformActions(private val appContext: Context) : AuraPlatformActions {
 
+    internal val launcher = InstalledAppCatalog(appContext)
+
     @Volatile
     private var activityRef: WeakReference<Activity>? = null
 
@@ -91,21 +93,7 @@ class AndroidAuraPlatformActions(private val appContext: Context) : AuraPlatform
         }
         val pm = appContext.packageManager
         pm.getLaunchIntentForPackage(trimmed)?.let { return it }
-        if (!trimmed.contains('.')) {
-            // Resolve a human app name (e.g. "Chrome") from the launcher activities.
-            runCatching {
-                val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                val resolved = pm.queryIntentActivities(query, 0)
-                val match = resolved.firstOrNull { info ->
-                    val label = runCatching { info.loadLabel(pm)?.toString() }.getOrNull()
-                    label != null && (label.equals(trimmed, ignoreCase = true) ||
-                        label.contains(trimmed, ignoreCase = true))
-                }
-                val pkg = match?.activityInfo?.packageName
-                if (pkg != null) return pm.getLaunchIntentForPackage(pkg)
-            }.onFailure { Log.w(TAG, "Launcher lookup failed for '$target'", it) }
-        }
-        return null
+        return launcher.packageForLabel(trimmed)?.let { pm.getLaunchIntentForPackage(it) }
     }
 
     override fun closeWindow(windowId: String, target: String, kind: WindowKind) {

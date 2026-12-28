@@ -1,11 +1,7 @@
 package com.bloodaura.app
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import com.bloodaura.bloodxr.render.WorldHost
 import com.bloodaura.core.hardware.AuraHandGestureEngine
 import com.bloodaura.core.hardware.FlickDirection
@@ -23,8 +19,6 @@ import com.bloodaura.voice.VoiceToVoiceOrchestrator
 import com.bloodaura.workspace.AuraCommandDispatcher
 import com.bloodaura.workspace.FileSnapshotStorage
 import com.bloodaura.workspace.WorkspaceSnapshotStore
-import com.bloodaura.workspace.ui.AuraLauncherDefaults
-import com.bloodaura.workspace.ui.InstalledAppInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,8 +29,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.Optional
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -79,39 +71,28 @@ class BloodAuraRuntime private constructor(
     /** True when a palm turns up to ask for the quick wheel, false when it turns away again. */
     val palmMenu: SharedFlow<Boolean> = _palmMenu
 
-    private val installedAppsCache: List<InstalledAppInfo> by lazy { loadInstalledApps() }
-
-    fun installedApps(): List<InstalledAppInfo> = installedAppsCache
-
-    /** An installed app's launcher icon. Slow the first time, so call it off the main thread. */
-    fun appIcon(packageName: String): ImageBitmap? = iconCache.getOrPut(packageName) {
-        Optional.ofNullable(
-            runCatching { appContext.packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX).asImageBitmap() }.getOrNull(),
-        )
-    }.orElse(null)
-
-    private val iconCache = ConcurrentHashMap<String, Optional<ImageBitmap>>()
-
     fun addOAuthCallbackListener(listener: (OAuthCallbackParser.Callback) -> Unit) {
         oauthListeners += listener
     }
 
     fun onHandFrame(frame: HandFrame) {
         val events = runCatching { handGestureEngine.process(frame) }.getOrDefault(emptyList())
-        if (events.isEmpty()) return
         _lastGestureEvents.value = events
-        events.forEach { event ->
+        if (events.isEmpty()) return
+        var flick: GestureEvent.WristFlick? = null
+        for (event in events) {
             when (event) {
+                is GestureEvent.WristFlick -> flick = event
                 is GestureEvent.PalmMenuOpened -> _palmMenu.tryEmit(true)
                 is GestureEvent.PalmMenuClosed -> _palmMenu.tryEmit(false)
                 else -> Unit
             }
         }
         // Quick wrist flick: right closes the focused panel, left parks it on the shelf.
-        val flick = events.filterIsInstance<GestureEvent.WristFlick>().lastOrNull() ?: return
+        val direction = flick?.direction ?: return
         val focused = dispatcher.state.value.focusedWindow ?: return
         runtimeScope.launch {
-            when (flick.direction) {
+            when (direction) {
                 FlickDirection.RIGHT -> dispatcher.dispatch(CloseAppCommand(windowId = focused.id))
                 FlickDirection.LEFT -> dispatcher.minimizeWindow(focused.id)
                 else -> Unit
@@ -138,28 +119,7 @@ class BloodAuraRuntime private constructor(
         oauthListeners.forEach { runCatching { it(callback) } }
     }
 
-    private fun loadInstalledApps(): List<InstalledAppInfo> = runCatching {
-        val pm = appContext.packageManager
-        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolved = pm.queryIntentActivities(query, 0)
-        resolved.asSequence().mapNotNull { info ->
-            val activityInfo = info.activityInfo ?: return@mapNotNull null
-            val pkg = activityInfo.packageName ?: return@mapNotNull null
-            if (pkg == appContext.packageName) return@mapNotNull null
-            val label = runCatching { info.loadLabel(pm)?.toString() }.getOrNull()
-                ?.takeIf { it.isNotBlank() } ?: pkg
-            InstalledAppInfo(
-                packageName = pkg,
-                label = label,
-            )
-        }.distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
-            .take(48)
-            .toList()
-    }.getOrNull()?.takeIf { it.isNotEmpty() } ?: AuraLauncherDefaults.installedApps
-
     companion object {
-        private const val ICON_PX = 192
         private const val SNAPSHOT_FILE = "workspace_snapshots.json"
 
         fun create(context: Context): BloodAuraRuntime {

@@ -157,7 +157,7 @@ fun AppLauncher(
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Nothing matches “${query.trim()}”",
+                    if (query.isBlank()) "No apps available" else "Nothing matches “${query.trim()}”",
                     style = MaterialTheme.typography.bodyLarge,
                     color = AuraPalette.TextSecondary,
                 )

@@ -132,6 +132,7 @@ private class RecordingPlatformActions : AuraPlatformActions {
 }
 
 private class RecordingVoiceBridge : AuraVoiceBridge, AuraVoiceCloning {
+    override var supportsVoiceCloning = true
     private val _telemetry = MutableStateFlow(VoiceTelemetry())
     override val telemetry: StateFlow<VoiceTelemetry> = _telemetry
     val personaCalls = mutableListOf<Triple<String, String, Float>>()
@@ -799,6 +800,12 @@ class AuraCommandDispatcherTest {
         assertEquals(1.5f, voice.personaCalls.last().third, 0.001f)
 
         assertFalse(h.send(SetVoicePersonaCommand()).success)
+
+        voice.supportsVoiceCloning = false
+        assertFalse(h.send(StartVoiceCloneCommand("Unavailable", "en")).success)
+        assertNull(h.state().voiceClone)
+        assertTrue(voice.cloneCalls.isEmpty())
+        voice.supportsVoiceCloning = true
 
         h.tick(250)
         val clone = h.send(StartVoiceCloneCommand(voiceName = "My Custom Voice", language = "ja"))

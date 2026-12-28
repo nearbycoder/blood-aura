@@ -70,6 +70,8 @@ interface AuraVoiceBridge {
  * NeuTTS Mini 1 voice cloning from a 5–8 second 4-mic sample.
  */
 interface AuraVoiceCloning {
+    val supportsVoiceCloning: Boolean get() = true
+
     fun startVoiceClone(voiceName: String, language: String)
 
     fun cancelVoiceClone()

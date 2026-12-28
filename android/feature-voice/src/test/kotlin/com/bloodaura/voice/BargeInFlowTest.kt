@@ -3,19 +3,50 @@ package com.bloodaura.voice
 import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.openai.OpenAiStreamEvent
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 class BargeInFlowTest {
+
+    @Test
+    fun interruptionDuringTheFirstCallbackCanCancelTheRegisteredTurn() = runBlocking {
+        // Force a callback before launch() returns, independent of scheduler timing.
+        val immediate = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        lateinit var voice: VoiceToVoiceOrchestrator
+        val cloud = ScriptedSpatialClient {
+            kotlinx.coroutines.flow.flow {
+                voice.bargeIn()
+                awaitCancellation()
+            }
+        }
+        voice = buildTestOrchestrator(scope, FakeVoiceTtsEngine(), cloud)
+        try {
+            withTimeout(2_000) {
+                withContext(immediate) { voice.submitTextPrompt("Interrupt right away") }
+            }
+            assertEquals(VoiceState.LISTENING, voice.telemetry.value.state)
+            assertTrue(voice.conversationHistory.value.isEmpty())
+        } finally {
+            voice.close()
+            scope.cancel()
+        }
+    }
 
     @Test
     fun leavingTheAppStopsSpokenRepliesAndCancelsTheTurn() = runBlocking {

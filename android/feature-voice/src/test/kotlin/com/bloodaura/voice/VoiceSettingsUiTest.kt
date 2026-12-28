@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.bloodaura.core.protocol.AuraCommandResult
 import com.bloodaura.core.protocol.AuraThemePreset
 import com.bloodaura.core.protocol.NeuVoiceCatalog
+import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.neutts.NeuTtsCatalog
 import com.bloodaura.neutts.NeuTtsInstallState
 import com.bloodaura.neutts.NeuTtsVoice
@@ -37,6 +38,7 @@ import com.bloodaura.openai.OpenAiAuthSession
 import com.bloodaura.openai.OpenAiAuthState
 import com.bloodaura.ui.AuraPalette
 import com.bloodaura.ui.AuraTheme
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -121,6 +123,44 @@ class VoiceSettingsUiTest {
         button.performClick()
         rule.onNodeWithText("Ran Recenter").assertExists()
         assertEquals(listOf("Open Solar", "Recenter"), calls)
+    }
+
+    @Test fun unavailableDeviceSpeechCanBeRetriedAndLanguageSelectionClearsFeedback() {
+        show {
+            DeviceVoiceSection("en", VoiceState.IDLE, actions) {
+                calls += "sample"
+                false
+            }
+        }
+        tap("Play sample")
+        rule.onNodeWithText("No sample played", substring = true).assertExists()
+        tap("Play sample")
+        rule.waitForIdle()
+        assertEquals(listOf("sample", "sample"), calls)
+        tap("French")
+        rule.onNodeWithText("No sample played", substring = true).assertDoesNotExist()
+        assertTrue(calls.last().startsWith("voice:"))
+    }
+
+    @Test fun holdingASampleOpenAndStoppingItCancelsPlayback() {
+        show {
+            DeviceVoiceSection("en", VoiceState.IDLE, actions) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    calls += "cancelled"
+                }
+            }
+        }
+        tap("Play sample")
+        tap("Stop sample")
+        rule.onNodeWithText("Play sample").assertIsEnabled()
+        assertEquals(listOf("cancelled"), calls)
+    }
+
+    @Test fun sampleCannotInterruptAnActiveVoiceTurn() {
+        show { DeviceVoiceSection("en", VoiceState.SPEAKING, actions) { error("should not play") } }
+        rule.onNodeWithText("Play sample").assertIsNotEnabled()
     }
 
     @Test fun wholePageBusy() {

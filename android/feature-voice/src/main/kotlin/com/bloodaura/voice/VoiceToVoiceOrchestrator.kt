@@ -21,6 +21,7 @@ import com.bloodaura.neutts.NeuTtsEngineState
 import com.bloodaura.neutts.NeuTtsEvent
 import com.bloodaura.neutts.NeuTtsInstallState
 import com.bloodaura.neutts.NeuTtsModelManager
+import com.bloodaura.neutts.NeuTtsNativeBridge
 import com.bloodaura.neutts.NeuTtsSynthesisRequest
 import com.bloodaura.neutts.NeuTtsVoice
 import com.bloodaura.openai.OpenAiAuthState
@@ -35,6 +36,7 @@ import com.bloodaura.openai.ToolCallOutcome
 import com.bloodaura.voice.nlu.OfflineSpatialNluEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -142,7 +144,8 @@ class VoiceToVoiceOrchestrator(
     private var systemListening = false
 
     private val turnGeneration = AtomicLong(0L)
-    @Volatile private var activeTurnJob: Job? = null
+    private val turnLock = Any()
+    private var activeTurnJob: Job? = null
     private var cloneJob: Job? = null
 
     @Volatile
@@ -209,19 +212,20 @@ class VoiceToVoiceOrchestrator(
         startListeningSources()
     }
 
-    private fun interruptTurn(): Long {
+    private fun interruptTurn(): Long = synchronized(turnLock) {
         val generation = turnGeneration.incrementAndGet()
         activeTurnJob?.cancel()
         activeTurnJob = null
         spatialClient.cancelCurrentRequest()
         runCatching { tts.stopAndFlush() }
-        return generation
+        generation
     }
 
     override fun stopListening() {
         wantListening = false
         listeningGeneration++
         interruptTurn()
+        (tts as? AndroidDeviceSpeech)?.releaseService()
         resetUtterance()
         transcribing = false
         stopListeningSources(releaseRecognizer = true)
@@ -264,6 +268,28 @@ class VoiceToVoiceOrchestrator(
         startListeningSources()
     }
 
+    internal suspend fun previewDeviceVoice(): Boolean {
+        if (tts !is AndroidDeviceSpeech || _telemetry.value.state !in listOf(VoiceState.IDLE, VoiceState.ERROR)) {
+            return false
+        }
+        val language = currentLanguage
+        val sample = when (NeuTtsCatalog.baseLanguage(language)) {
+            "de" -> "Dein Arbeitsbereich ist bereit. Du kannst jetzt Aura Solar öffnen."
+            "es" -> "Tu espacio está listo. Ya puedes abrir Aura Solar."
+            "fr" -> "Votre espace est prêt. Vous pouvez ouvrir Aura Solar."
+            "it" -> "Il tuo spazio è pronto. Ora puoi aprire Aura Solar."
+            "ja" -> "作業スペースの準備ができました。Aura Solar を開けます。"
+            "ko" -> "작업 공간이 준비되었습니다. 이제 Aura Solar를 열 수 있습니다."
+            "pt" -> "Seu espaço está pronto. Você já pode abrir o Aura Solar."
+            "zh" -> "你的工作空间已就绪。现在可以打开 Aura Solar。"
+            else -> "Your workspace is ready. Try saying open Solar or switch to Focus mode."
+        }
+        val request = NeuTtsSynthesisRequest(text = sample, language = language, speechRate = currentSpeechRate)
+        var played = false
+        tts.speak(request).collect { if (it is NeuTtsEvent.Completed) played = true }
+        return played
+    }
+
     private val shortcutParser by lazy { OfflineSpatialNluEngine() }
 
     /** A local request stays on the device even if the user signs in while it runs. */
@@ -292,10 +318,7 @@ class VoiceToVoiceOrchestrator(
         resetUtterance()
         transcribing = false
         supervisorScope {
-            val job = launch { runTurnSafely(trimmed, gen, localOnly) }
-            activeTurnJob = job
-            job.join()
-            if (activeTurnJob === job) activeTurnJob = null
+            startTurn(trimmed, gen, localOnly).join()
         }
     }
 
@@ -353,6 +376,8 @@ class VoiceToVoiceOrchestrator(
 
     // --------------------------- AuraVoiceCloning ---------------------------
 
+    override val supportsVoiceCloning: Boolean get() = tts !is AndroidDeviceSpeech
+
     override fun startVoiceClone(voiceName: String, language: String) {
         startVoiceClone(voiceName, language, config.cloneTranscript)
     }
@@ -360,6 +385,10 @@ class VoiceToVoiceOrchestrator(
     /** Voice cloning with an explicit transcript of the 5–8 s recording. */
     fun startVoiceClone(voiceName: String, language: String, transcript: String) {
         if (_telemetry.value.state == VoiceState.CLONING) return
+        if (!supportsVoiceCloning) {
+            _lastError.value = "Voice cloning requires the native NeuTTS library."
+            return
+        }
         val cap = capture
         if (cap == null || !cap.hasPermission()) {
             val message = if (cap == null) "Microphone capture unavailable" else "Microphone permission is required"
@@ -726,11 +755,30 @@ class VoiceToVoiceOrchestrator(
     // ------------------------------ turn loop ------------------------------
 
     private fun launchTurn(text: String) {
-        val gen = turnGeneration.incrementAndGet()
-        listeningGeneration++
-        activeTurnJob?.cancel()
         val localOnly = auth.authState.value == OpenAiAuthState.SignedOut
-        activeTurnJob = scope.launch { runTurnSafely(text, gen, localOnly) }
+        val gen = interruptTurn()
+        listeningGeneration++
+        scope.startTurn(text, gen, localOnly)
+    }
+
+    // An immediate dispatcher can call back before launch returns. Publish the
+    // cancellable job first, including when a typed turn runs in the caller's scope.
+    private fun CoroutineScope.startTurn(text: String, gen: Long, localOnly: Boolean): Job {
+        val job = launch(start = CoroutineStart.LAZY) { runTurnSafely(text, gen, localOnly) }
+        synchronized(turnLock) {
+            if (gen != turnGeneration.get()) {
+                job.cancel()
+                return job
+            }
+            activeTurnJob = job
+        }
+        job.invokeOnCompletion {
+            synchronized(turnLock) {
+                if (activeTurnJob === job) activeTurnJob = null
+            }
+        }
+        job.start()
+        return job
     }
 
     private fun enterSpeakingState() {
@@ -1027,7 +1075,11 @@ class VoiceToVoiceOrchestrator(
             config: OrchestratorConfig = OrchestratorConfig(),
         ): VoiceToVoiceOrchestrator {
             val modelManager = NeuTtsModelManager(context, httpClient ?: NeuTtsModelManager.defaultHttpClient())
-            val engine = NeuTtsEngine(modelManager)
+            val speech = if (NeuTtsNativeBridge.isNativeEngineAvailable) {
+                NeuTtsVoiceEngineAdapter(NeuTtsEngine(modelManager))
+            } else {
+                AndroidDeviceSpeech(context)
+            }
             val auth = OpenAiSubscriptionAuth(tokenStore, httpClient ?: OpenAiSubscriptionAuth.defaultHttpClient())
             val spatialClient = OpenAiSpatialClient(
                 toolExecutor = AuraCommandBusToolExecutor(commandBus),
@@ -1043,7 +1095,7 @@ class VoiceToVoiceOrchestrator(
                 modelManager = modelManager,
                 auth = auth,
                 tokenStore = tokenStore,
-                tts = NeuTtsVoiceEngineAdapter(engine),
+                tts = speech,
                 spatialClient = OpenAiSpatialConversationClient(spatialClient),
                 capture = capture,
                 systemStt = systemStt,

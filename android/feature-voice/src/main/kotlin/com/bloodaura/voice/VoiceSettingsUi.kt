@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,16 +128,22 @@ fun VoiceSettingsPanel(
         AccountSection(auth, telemetry.authConnected, actions)
         WorkspaceShortcuts(orchestrator::runLocalShortcut)
         howItTalks()
-        VoicePicker(NeuTtsCatalog.voices + cloned, telemetry.activeVoiceId, telemetry.language, actions)
-        NaturalVoiceSection(install, actions)
-        CloneSection(
-            prompt = orchestrator.clonePromptSentence,
-            recording = cloning,
-            status = telemetry.partialTranscript,
-            problem = telemetry.assistantCaption.takeIf { askedToClone && telemetry.state == VoiceState.ERROR },
-            language = telemetry.language,
-            actions = actions,
-        )
+        if (orchestrator.tts is AndroidDeviceSpeech) {
+            DeviceVoiceSection(
+                telemetry.language, telemetry.state, actions, orchestrator::previewDeviceVoice,
+            )
+        } else {
+            VoicePicker(NeuTtsCatalog.voices + cloned, telemetry.activeVoiceId, telemetry.language, actions)
+            NaturalVoiceSection(install, actions)
+            CloneSection(
+                prompt = orchestrator.clonePromptSentence,
+                recording = cloning,
+                status = telemetry.partialTranscript,
+                problem = telemetry.assistantCaption.takeIf { askedToClone && telemetry.state == VoiceState.ERROR },
+                language = telemetry.language,
+                actions = actions,
+            )
+        }
     }
 }
 
@@ -213,6 +220,50 @@ fun AccountSection(state: OpenAiAuthState, connected: Boolean, actions: VoiceSet
                 }
             }
             if (state is OpenAiAuthState.Error) Problem(state.message)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DeviceVoiceSection(
+    language: String,
+    state: VoiceState,
+    actions: VoiceSettingsActions,
+    preview: suspend () -> Boolean,
+) {
+    var playing by remember(language) { mutableStateOf(false) }
+    var message by remember(language) { mutableStateOf("") }
+    LaunchedEffect(language, playing) {
+        if (playing) {
+            message = ""
+            if (!preview()) message = "No sample played. Check your offline voices in Android settings."
+            playing = false
+        }
+    }
+    AuraSection("Device voice") {
+        Card {
+            Note("Replies use an installed Android voice. If there’s no offline voice for this language, you’ll see captions.")
+            FlowRow(
+                Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NeuTtsCatalog.baseLanguageCodes.forEach { code ->
+                    AuraSelectablePill(languageName(code), NeuTtsCatalog.baseLanguage(language) == code, Aura.colors.primary) {
+                        playing = false
+                        message = ""
+                        actions.selectVoice(NeuTtsCatalog.resolveVoice(null, code))
+                    }
+                }
+            }
+            AuraButton(
+                if (playing) "Stop sample" else "Play sample",
+                { playing = !playing },
+                enabled = playing || state == VoiceState.IDLE || state == VoiceState.ERROR,
+            )
+            if (message.isNotBlank()) Note(message)
+            Note("Custom voices and recording require a build with the NeuTTS library and model.", AuraPalette.TextMuted)
         }
     }
 }
@@ -355,7 +406,7 @@ private fun VoiceCard(voice: NeuTtsVoice, selected: Boolean, actions: VoiceSetti
 /** The line under "Natural voice" for each stage of the install. */
 internal fun installSummary(state: NeuTtsInstallState): String = when (state) {
     is NeuTtsInstallState.Ready ->
-        if (state.usingFallback) "This build speaks with a simple built-in voice. Natural voices need the NeuTTS library, which it was built without."
+        if (state.usingFallback) "This build uses an installed Android voice where available."
         else "Installed and ready."
     is NeuTtsInstallState.NotInstalled ->
         "About 240 MB. It’s free, but you need a Hugging Face account: accept the license there, then paste a read token. The token is used once and never saved."

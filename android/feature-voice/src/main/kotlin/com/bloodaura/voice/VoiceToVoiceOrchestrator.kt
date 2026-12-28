@@ -142,7 +142,7 @@ class VoiceToVoiceOrchestrator(
     private var systemListening = false
 
     private val turnGeneration = AtomicLong(0L)
-    private var activeTurnJob: Job? = null
+    @Volatile private var activeTurnJob: Job? = null
     private var cloneJob: Job? = null
 
     @Volatile
@@ -209,24 +209,29 @@ class VoiceToVoiceOrchestrator(
         startListeningSources()
     }
 
+    private fun interruptTurn(): Long {
+        val generation = turnGeneration.incrementAndGet()
+        activeTurnJob?.cancel()
+        activeTurnJob = null
+        spatialClient.cancelCurrentRequest()
+        runCatching { tts.stopAndFlush() }
+        return generation
+    }
+
     override fun stopListening() {
         wantListening = false
         listeningGeneration++
+        interruptTurn()
         resetUtterance()
         transcribing = false
         stopListeningSources(releaseRecognizer = true)
-        val st = _telemetry.value.state
-        if (st == VoiceState.LISTENING || st == VoiceState.ERROR) {
-            updateTelemetry {
-                it.copy(
-                    state = VoiceState.IDLE,
-                    partialTranscript = "",
-                    activeWordIndex = -1,
-                    waveformRms = 0f,
-                )
-            }
-        } else {
-            updateTelemetry { it.copy(partialTranscript = "", waveformRms = 0f) }
+        updateTelemetry {
+            it.copy(
+                state = if (it.state == VoiceState.CLONING) VoiceState.CLONING else VoiceState.IDLE,
+                partialTranscript = "",
+                activeWordIndex = -1,
+                waveformRms = 0f,
+            )
         }
     }
 
@@ -237,11 +242,7 @@ class VoiceToVoiceOrchestrator(
      */
     override fun bargeIn() {
         if (_telemetry.value.state == VoiceState.CLONING) return
-        turnGeneration.incrementAndGet()
-        activeTurnJob?.cancel()
-        activeTurnJob = null
-        spatialClient.cancelCurrentRequest()
-        tts.stopAndFlush()
+        interruptTurn()
         listeningGeneration++
         resetUtterance()
         transcribing = false
@@ -285,11 +286,7 @@ class VoiceToVoiceOrchestrator(
         if (trimmed.isEmpty()) return
         val localOnly = auth.authState.value == OpenAiAuthState.SignedOut
         if (_telemetry.value.state == VoiceState.CLONING) cancelVoiceClone()
-        val gen = turnGeneration.incrementAndGet()
-        spatialClient.cancelCurrentRequest()
-        runCatching { tts.stopAndFlush() }
-        activeTurnJob?.cancel()
-        activeTurnJob = null
+        val gen = interruptTurn()
         listeningGeneration++
         stopListeningSources(keepLocalCapture = false)
         resetUtterance()
@@ -372,11 +369,7 @@ class VoiceToVoiceOrchestrator(
         }
         val name = voiceName.trim().ifEmpty { "My Voice" }
         val normalizedLanguage = NeuTtsCatalog.normalizeLanguage(language)
-        turnGeneration.incrementAndGet()
-        activeTurnJob?.cancel()
-        activeTurnJob = null
-        spatialClient.cancelCurrentRequest()
-        runCatching { tts.stopAndFlush() }
+        interruptTurn()
         listeningGeneration++
         stopListeningSources(keepLocalCapture = false)
         resetUtterance()
@@ -491,8 +484,12 @@ class VoiceToVoiceOrchestrator(
     }
 
     fun signOut() {
+        stopListening()
         auth.signOut()
-        updateTelemetry { it.copy(authConnected = false) }
+        clearConversation()
+        _wordTimings.value = emptyList()
+        _lastError.value = null
+        updateTelemetry { it.copy(authConnected = false, assistantCaption = "", ttfaMs = 0.0) }
     }
 
     suspend fun downloadNeuTtsModel(
@@ -757,6 +754,7 @@ class VoiceToVoiceOrchestrator(
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
+            if (gen != turnGeneration.get()) return
             _lastError.value = t.message ?: "Voice pipeline failure"
             updateTelemetry {
                 it.copy(
@@ -923,7 +921,7 @@ class VoiceToVoiceOrchestrator(
             }
             return
         }
-        if (!localOnly) appendHistory(userText, assistantText.toString().trim())
+        if (!localOnly) appendHistory(userText, assistantText.toString().trim(), gen)
         finishTurn()
     }
 
@@ -955,12 +953,13 @@ class VoiceToVoiceOrchestrator(
         }
     }
 
-    private fun appendHistory(userText: String, assistantText: String) {
+    private fun appendHistory(userText: String, assistantText: String, gen: Long) {
         val added = buildList {
             add(OpenAiConversationTurn.user(userText))
             if (assistantText.isNotBlank()) add(OpenAiConversationTurn.assistant(assistantText))
         }
         _history.update { previous ->
+            if (gen != turnGeneration.get()) return@update previous
             (previous + added).takeLast(config.maxConversationTurns.coerceAtLeast(2))
         }
     }
@@ -992,14 +991,10 @@ class VoiceToVoiceOrchestrator(
 
     override fun close() {
         wantListening = false
-        turnGeneration.incrementAndGet()
+        interruptTurn()
         listeningGeneration++
-        activeTurnJob?.cancel()
-        activeTurnJob = null
         cloneJob?.cancel()
         cloneJob = null
-        spatialClient.cancelCurrentRequest()
-        runCatching { tts.stopAndFlush() }
         stopListeningSources(releaseRecognizer = true)
         runCatching { capture?.close() }
         runCatching { localSttBridge?.release() }

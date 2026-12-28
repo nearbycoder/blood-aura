@@ -18,6 +18,54 @@ import org.junit.Test
 class BargeInFlowTest {
 
     @Test
+    fun leavingTheAppStopsSpokenRepliesAndCancelsTheTurn() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val started = CompletableDeferred<Unit>()
+        val tts = FakeVoiceTtsEngine().apply {
+            slowSpeak = true
+            onSpeakStarted = { started.complete(Unit) }
+        }
+        val cloud = ScriptedSpatialClient { flowOf(OpenAiStreamEvent.TextDelta("Still speaking.")) }
+        val voice = buildTestOrchestrator(scope, tts, cloud)
+        try {
+            val job = scope.launch { voice.submitTextPrompt("Read this aloud") }
+            withTimeout(5_000) { started.await() }
+            val flushes = tts.stopAndFlushCalls
+            val cancels = cloud.cancelCount
+            voice.stopListening()
+            assertEquals(VoiceState.IDLE, voice.telemetry.value.state)
+            assertTrue(tts.stopAndFlushCalls > flushes)
+            assertTrue(cloud.cancelCount > cancels)
+            withTimeout(5_000) { job.join() }
+            assertTrue(voice.conversationHistory.value.isEmpty())
+        } finally {
+            voice.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun signOutClearsTheLastReplyAndHistoryBeforeSwitchingAccounts() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val cloud = ScriptedSpatialClient { flowOf(OpenAiStreamEvent.TextDelta("A private reply.")) }
+        val voice = buildTestOrchestrator(scope, FakeVoiceTtsEngine(), cloud)
+        try {
+            voice.submitTextPrompt("A private request")
+            assertEquals(2, voice.conversationHistory.value.size)
+            voice.signOut()
+            assertTrue(voice.conversationHistory.value.isEmpty())
+            assertTrue(voice.wordTimings.value.isEmpty())
+            assertEquals("", voice.telemetry.value.assistantCaption)
+            voice.signInWithApiKey("sk-test")
+            voice.submitTextPrompt("Fresh request")
+            assertTrue(cloud.lastHistory.isEmpty())
+        } finally {
+            voice.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun bargeInCancelsTtsAndOpenAiStreamAndResumesListening() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {

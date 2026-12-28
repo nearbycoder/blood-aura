@@ -101,7 +101,7 @@ test('CLI --json emits valid JSON and exits zero', () => {
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   });
-  assert.equal(result.status, 0, `CLI should exit 0, stderr: ${result.stderr}`);
+  assert.equal(result.status, 0, `CLI failed\n${result.stderr}\n${result.stdout}`);
   const parsed = JSON.parse(result.stdout);
   assert.equal(parsed.benchmark, 'blood-aura-xr-unified-benchmark');
   assert.equal(parsed.pass, true);
@@ -121,7 +121,7 @@ test('CLI human mode prints the markdown summary table', () => {
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   });
-  assert.equal(result.status, 0, `CLI should exit 0, stderr: ${result.stderr}`);
+  assert.equal(result.status, 0, `CLI failed\n${result.stderr}\n${result.stdout}`);
   assert.match(result.stdout, /\| Binary \| Target \| Raw \(bytes\) \| Gzip \(bytes\) \|/);
   assert.match(result.stdout, /Verdict: PASS/);
   for (const name of expectedBinaries) {

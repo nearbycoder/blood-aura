@@ -173,7 +173,7 @@ test('CLI --json --strict emits valid structured JSON and exits zero on pass', (
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
   });
-  assert.equal(result.status, 0, `CLI should exit 0, stderr: ${result.stderr}`);
+  assert.equal(result.status, 0, `CLI failed\n${result.stderr}\n${result.stdout}`);
   const parsed = JSON.parse(result.stdout);
   assert.equal(parsed.gate, 'blood-aura-perf-regression-gate');
   assert.equal(parsed.pass, true);

@@ -1108,4 +1108,27 @@ export function createSpatialAudio(options = {}) {
   return new AuraSpatialAudio(options);
 }
 
+// SpatialWorld emits a command followed by a change. Only the command plays a cue.
+export function connectSpatialAudio(world, audio) {
+  const applySettings = () => {
+    const { volumePercent, muted, eqPreset } = world.audio;
+    audio.setVolume(volumePercent / 100);
+    audio.setMuted(muted);
+    if (audio.eqPreset !== eqPreset) audio.setEqPreset(eqPreset);
+  };
+  applySettings();
+  return world.subscribe(({ type, ok, name, args }) => {
+    if (type !== 'command' || !ok) return;
+    if (name === 'audio_control' || name === 'load_workspace_snapshot') return applySettings();
+    if (audio.muted || !audio.volume) return;
+    if (name === 'switch_mode') audio.playModeShift(world.mode);
+    else if (name === 'set_electrochromic_dimming') audio.playDimmingSweep(world.dimming);
+    else if (name === 'move_resize_window' && args.curveDeg != null) audio.playCurveBend(args.curveDeg);
+    else if (name === 'open_app' || name === 'focus_window' || name === 'launch_blood_xr_world') {
+      const win = world.audio.spatialAnchorAudio && world.windows.find((w) => w.id === world.focusId);
+      audio.playGlassTap(win ? { x: win.x, y: win.y, z: win.z } : null);
+    } else if (name === 'set_voice_persona' || name === 'start_voice_clone') audio.playVoiceOrbPulse('speaking');
+  });
+}
+
 export default AuraSpatialAudio;

@@ -6,12 +6,7 @@ import { SpatialWorld } from './world.js';
 import { SpatialStage, PlaygroundUI } from './simulator.js';
 import { VoiceConsole } from './voice-console.js';
 import { mountHero, mountExplorer, mountBenches, mountTitlesRail, mountJumpLinks, settleOn, whenNear } from './home.js';
-import { createSpatialAudio } from './spatial-audio.js';
-import { mountExperienceDemos } from './experience-demos.js';
-import { mountGestureLab } from './gesture-lab.js';
-import { mountVoiceStudio } from './voice-studio.js';
-import { mountArchitectureExplorer } from './architecture-explorer.js';
-import { mountShowcaseExtras } from './showcase-extras.js';
+import { connectSpatialAudio, createSpatialAudio } from './spatial-audio.js';
 import {
   VOICES,
   LANGUAGES,
@@ -358,42 +353,20 @@ function boot() {
   // ── Procedural Bose-inspired spatial UI audio (unlocks gently on first user gesture) ──
   const spatialAudio = createSpatialAudio();
   window.addEventListener('pointerdown', () => spatialAudio.unlock(), { once: true, passive: true });
-  world.subscribe((event) => {
-    if (event.type !== 'command' || !event.command?.ok) return;
-    const { name, args } = event.command;
-    const focused = world.windows.find((w) => w.id === world.focusedId);
-    const pos = focused ? { x: focused.x, y: focused.y, z: focused.z } : { x: 0, y: 0, z: -2 };
-    if (name === 'switch_mode') spatialAudio.playModeShift(world.mode);
-    else if (name === 'set_electrochromic_dimming') spatialAudio.playDimmingSweep(world.dimming);
-    else if (name === 'audio_control' && args?.eqPreset) spatialAudio.setEqPreset(args.eqPreset);
-    else if (name === 'move_resize_window' && args?.curveDeg != null) spatialAudio.playCurveBend(args.curveDeg);
-    else if (name === 'open_app' || name === 'focus_window') spatialAudio.playGlassTap(pos);
-    else if (name === 'set_voice_persona' || name === 'start_voice_clone') spatialAudio.playVoiceOrbPulse('speaking');
-  });
+  connectSpatialAudio(world, spatialAudio);
 
-  // ── Mount Wave 2 Interactive Labs (connected live to the shared SpatialWorld) ──
+  // Keep the six interactive benches out of the initial module graph.
   const mountedLabs = {};
-  const safeMount = (key, id, fn) => {
+  const bench = (key, id, load, options = { world }) => async () => {
     const el = $(id);
     if (!el) return;
-    try {
-      mountedLabs[key] = fn(el);
-    } catch (err) {
-      console.warn(`[Blood Aura] failed to mount ${key}`, err);
-    }
+    const mount = await load();
+    mountedLabs[key] = mount(el, options);
   };
-  const mountBenchCharts = () => {
-    const el = $('bench-charts-home-mount');
-    if (!el) return;
-    import('./wasm-bench-charts.js')
-      .then(({ mountWasmBenchCharts: mount }) => {
-        const controller = mount(el, {});
-        if (controller) mountedLabs.wasmBenchCharts = controller;
-      })
-      .catch((err) => console.warn('[Blood Aura] failed to mount wasmBenchCharts', err));
-  };
-  const mountStudio = () => safeMount('voiceStudio', 'voice-studio-mount', (el) =>
-    mountVoiceStudio(el, {
+  mountBenches({
+    labs: bench('experienceDemos', 'experience-demos-mount', async () => (await import('./experience-demos.js')).mountExperienceDemos),
+    gestures: bench('gestureLab', 'gesture-lab-mount', async () => (await import('./gesture-lab.js')).mountGestureLab),
+    'voice-studio': bench('voiceStudio', 'voice-studio-mount', async () => (await import('./voice-studio.js')).mountVoiceStudio, {
       world,
       onVoiceSelect: (voice) => {
         if (voice?.id) world.execute('set_voice_persona', { voiceId: voice.id, language: voice.language }, { source: 'studio' });
@@ -402,14 +375,9 @@ function boot() {
         if (cloned?.name) ui.toast(`Cloned local NeuTTS voice “${cloned.name}” (.mtv ready)`);
       },
     }),
-  );
-  mountBenches({
-    labs: () => safeMount('experienceDemos', 'experience-demos-mount', (el) => mountExperienceDemos(el, { world })),
-    gestures: () => safeMount('gestureLab', 'gesture-lab-mount', (el) => mountGestureLab(el, { world })),
-    'voice-studio': mountStudio,
-    architecture: () => safeMount('architectureExplorer', 'architecture-explorer-mount', (el) => mountArchitectureExplorer(el, { world })),
-    benchmarks: mountBenchCharts,
-    compare: () => safeMount('showcaseExtras', 'showcase-extras-mount', (el) => mountShowcaseExtras(el)),
+    architecture: bench('architectureExplorer', 'architecture-explorer-mount', async () => (await import('./architecture-explorer.js')).mountArchitectureExplorer),
+    benchmarks: bench('wasmBenchCharts', 'bench-charts-home-mount', async () => (await import('./wasm-bench-charts.js')).mountWasmBenchCharts, {}),
+    compare: bench('showcaseExtras', 'showcase-extras-mount', async () => (await import('./showcase-extras.js')).mountShowcaseExtras, {}),
   });
 
   // ── Progressive-enhancement mounts (Wave 12 integrations) ────────────────

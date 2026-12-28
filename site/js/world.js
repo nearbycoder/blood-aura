@@ -1127,29 +1127,31 @@ export class SpatialWorld {
   // ── 12. audio_control ─────────────────────────────────────────────────────
 
   _cmd_audio_control(args) {
+    const audio = { ...this.audio };
     const parts = [];
     if (args.volumePercent != null) {
       const v = num(args.volumePercent);
       if (!Number.isFinite(v)) throw new Error('volumePercent must be a number from 0 to 100.');
-      this.audio.volumePercent = clamp(Math.round(v), 0, 100);
-      parts.push(`volume ${this.audio.volumePercent}%`);
+      audio.volumePercent = clamp(Math.round(v), 0, 100);
+      parts.push(`volume ${audio.volumePercent}%`);
     }
     if (args.mute != null) {
       if (typeof args.mute !== 'boolean') throw new Error('mute must be a boolean.');
-      this.audio.muted = args.mute;
+      audio.muted = args.mute;
       parts.push(args.mute ? 'muted' : 'unmuted');
     }
     if (args.eqPreset != null) {
       if (!EQ_PRESETS.includes(args.eqPreset)) throw new Error(`Unknown eqPreset "${args.eqPreset}". Use: ${EQ_PRESETS.join(', ')}.`);
-      this.audio.eqPreset = args.eqPreset;
+      audio.eqPreset = args.eqPreset;
       parts.push(`${EQ_LABELS[args.eqPreset]} EQ`);
     }
     if (args.spatialAnchorAudio != null) {
       if (typeof args.spatialAnchorAudio !== 'boolean') throw new Error('spatialAnchorAudio must be a boolean.');
-      this.audio.spatialAnchorAudio = args.spatialAnchorAudio;
+      audio.spatialAnchorAudio = args.spatialAnchorAudio;
       parts.push(args.spatialAnchorAudio ? 'per-window spatial anchors on' : 'spatial anchors off');
     }
     if (!parts.length) throw new Error('audio_control needs volumePercent, mute, eqPreset or spatialAnchorAudio.');
+    this.audio = audio;
     return {
       message: `Bose open-ear spatial audio → ${parts.join(' · ')}.`,
       result: { ...this.audio },

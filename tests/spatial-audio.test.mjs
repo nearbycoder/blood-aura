@@ -461,3 +461,43 @@ test('factory and class default export behave identically', () => {
   assert.equal(a.close(), undefined);
   assert.equal(a.dispose(), undefined);
 });
+
+test('spatial cues follow successful simulator commands, focus, mute and workspace restores', async () => {
+  const { SpatialWorld } = await import('../site/js/world.js');
+  const { connectSpatialAudio } = await import('../site/js/spatial-audio.js');
+  const world = new SpatialWorld();
+  const audio = createSpatialAudio({ audioContext: makeMockAudioContext() });
+  const positions = [];
+  audio.playGlassTap = (position) => positions.push(position);
+  const disconnect = connectSpatialAudio(world, audio);
+  assert.equal(audio.volume, 0.7);
+  world.execute('open_app', { target: 'YouTube' });
+  const { x, y, z } = world.windows.find((win) => win.id === world.focusId);
+  assert.deepEqual(positions, [{ x, y, z }]);
+  world.execute('save_workspace_snapshot', { name: 'sound' });
+  world.execute('audio_control', { mute: true, volumePercent: 23, eqPreset: 'cinema_bass' });
+  assert.equal(audio.muted, true);
+  assert.equal(audio.volume, 0.23);
+  assert.equal(audio.eqPreset, 'cinema_bass');
+  world.execute('open_app', { target: 'Maps' });
+  assert.equal(positions.length, 1);
+  world.execute('audio_control', { mute: false, spatialAnchorAudio: false });
+  world.execute('focus_window', { windowId: world.focusId });
+  assert.deepEqual(positions.at(-1), null);
+  world.execute('load_workspace_snapshot', { name: 'sound' });
+  assert.equal(audio.eqPreset, 'bose_spatial');
+  assert.equal(audio.volume, 0.7);
+  world.execute('focus_window', { windowId: 'missing' });
+  disconnect();
+  world.execute('open_app', { target: 'Maps' });
+  assert.equal(positions.length, 2);
+});
+
+test('invalid audio commands leave all settings untouched', async () => {
+  const { SpatialWorld } = await import('../site/js/world.js');
+  const world = new SpatialWorld();
+  const before = { ...world.audio };
+  const result = world.execute('audio_control', { volumePercent: 18, mute: true, eqPreset: 'missing' });
+  assert.equal(result.ok, false);
+  assert.deepEqual(world.audio, before);
+});

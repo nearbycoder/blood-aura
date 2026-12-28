@@ -207,10 +207,30 @@ export function mountBenches(mounters) {
   const done = new Set();
   let near = false;
   let active = list.querySelector('[aria-selected="true"]')?.getAttribute('aria-controls');
-  const build = () => {
-    if (!near || !active || done.has(active)) return;
-    done.add(active);
-    mounters[active]?.();
+  const build = async () => {
+    const id = active;
+    if (!near || !id || done.has(id)) return;
+    const panel = document.getElementById(id);
+    done.add(id);
+    panel?.querySelector('[data-bench-retry]')?.remove();
+    panel?.setAttribute('aria-busy', 'true');
+    try {
+      await mounters[id]?.();
+    } catch (error) {
+      done.delete(id);
+      console.warn(`[Blood Aura] failed to load ${id}`, error);
+      if (panel) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-glass';
+        retry.dataset.benchRetry = '';
+        retry.textContent = 'Couldn’t load this lab. Try again';
+        retry.addEventListener('click', build);
+        panel.append(retry);
+      }
+    } finally {
+      panel?.removeAttribute('aria-busy');
+    }
   };
   const tabs = mountTabs(list, (id) => {
     active = id;

@@ -37,13 +37,10 @@ internal class WorldSession(
     private val mutableStatus = MutableStateFlow(WorldStatus.STARTING)
     val status: StateFlow<WorldStatus> = mutableStatus.asStateFlow()
 
-    /** Called on the world's thread when it asks for a buzz, with how strong. */
-    @Volatile
-    var onHaptic: ((Float) -> Unit)? = null
-
     @Volatile
     private var released = false
-    private val ended = CountDownLatch(1)
+    @Volatile
+    private var closed = false
 
     // Everything below belongs to the world's thread.
     private var world = 0L
@@ -62,7 +59,9 @@ internal class WorldSession(
     private var dpHeight = 1f
     private var visible = false
     private var ticking = false
-    private var last = 0L
+    private var interactive = false
+    private var onHaptic: ((Float) -> Unit)? = null
+    private val clock = WorldFrameClock()
 
     /** Set while the world is around the person. The view then waits. */
     private var headset = 0L
@@ -73,9 +72,21 @@ internal class WorldSession(
     // ── Called from the UI thread ───────────────────────────────────────────────────────────────
 
     /** Draws to [texture] from now on, and no longer to whatever it drew to before. */
-    fun attach(texture: SurfaceTexture, width: Int, height: Int, density: Float) = post {
+    fun attach(
+        texture: SurfaceTexture,
+        width: Int,
+        height: Int,
+        density: Float,
+        visible: Boolean,
+        interactive: Boolean,
+        haptic: (Float) -> Unit,
+    ) = post {
         dropSurface()
+        if (world != 0L) WorldNative.letGo(world)
         this.texture = texture
+        this.visible = visible
+        this.interactive = interactive
+        onHaptic = if (interactive) haptic else null
         measure(width, height, density)
         begin()
     }
@@ -84,26 +95,35 @@ internal class WorldSession(
         if (texture === this.texture) measure(width, height, density)
     }
 
-    /** Returns once nothing draws to [texture] any more, because its owner is about to free it. */
-    fun detach(texture: SurfaceTexture) {
-        val done = CountDownLatch(1)
-        val asked = post {
+    /**
+     * A true result transfers ownership from TextureView. Finish any in-flight EGL work before freeing
+     * the texture, without blocking the UI. A late detach must never tear down a replacement view.
+     * Queue cleanup even during release, until closeAll has finished on the render thread.
+     */
+    fun takeForRelease(texture: SurfaceTexture): Boolean = !closed && handler.post {
+        try {
             if (texture === this.texture) {
                 dropSurface()
                 this.texture = null
+                onHaptic = null
+                visible = false
                 if (world != 0L) WorldNative.letGo(world)
             }
-            done.countDown()
+        } finally {
+            texture.release()
         }
-        // Once released, the world's thread puts everything away by itself.
-        (if (asked) done else ended).await(1, TimeUnit.SECONDS)
     }
 
     /** Whether the view with [texture] can be seen. One that has been replaced has no say any more. */
     fun show(texture: SurfaceTexture, visible: Boolean) = post {
         if (texture !== this.texture) return@post
         this.visible = visible
-        if (visible) begin() else if (world != 0L) WorldNative.letGo(world)
+        if (visible) {
+            begin()
+        } else {
+            stopFrames()
+            if (world != 0L) WorldNative.letGo(world)
+        }
     }
 
     /** Runs [action] with the world's handle, unless there is no world just now. */
@@ -127,6 +147,7 @@ internal class WorldSession(
                 begin()
                 return@post ended(why)
             }
+            stopFrames()
             onHeadsetEnd = ended
             handler.post(headsetTick)
         }
@@ -148,17 +169,22 @@ internal class WorldSession(
         begin()
     }
 
+    @Synchronized
     fun release() {
         if (released) return
         released = true
         handler.post {
+            visible = false
+            onHaptic = null
             closeAll()
-            ended.countDown()
+            texture = null
+            closed = true
         }
         // Later, because a display refresh the thread asked for may still be on its way.
         handler.postDelayed({ thread.quitSafely() }, LAST_REFRESH_MS)
     }
 
+    @Synchronized
     private fun post(action: () -> Unit): Boolean = !released && handler.post(action)
 
     // ── On the world's thread ───────────────────────────────────────────────────────────────────
@@ -173,13 +199,18 @@ internal class WorldSession(
 
     /** Opens whatever isn't open yet, and starts the frames. */
     private fun begin() {
-        if (!visible || texture == null || headset != 0L || mutableStatus.value == WorldStatus.FAILED) return
+        if (released || !visible || texture == null || headset != 0L || mutableStatus.value == WorldStatus.FAILED) return
         if (!openWorld()) return
         if (surface == EGL14.EGL_NO_SURFACE && !openSurface()) return
         if (ticking) return
         ticking = true
-        last = 0
+        clock.reset()
         Choreographer.getInstance().postFrameCallback(tick)
+    }
+
+    private fun stopFrames() {
+        if (ticking) Choreographer.getInstance().removeFrameCallback(tick)
+        ticking = false
     }
 
     /** Makes sure there is a world and something to draw it with. */
@@ -228,14 +259,15 @@ internal class WorldSession(
     private fun frame(now: Long) {
         ticking = false
         if (headset != 0L || !visible || surface == EGL14.EGL_NO_SURFACE || world == 0L) return
-        // After a pause no time has passed for the world, so nothing in it leaps.
-        val dt = if (last == 0L) 0.0 else ((now - last) / 1e9).coerceIn(0.0, LONGEST_STEP)
-        last = now
-        if (!WorldNative.frame(world, width, height, dt)) return fail(WorldNative.error(world))
-        val buzz = WorldNative.haptic(world)
-        if (buzz > 0) onHaptic?.invoke(buzz)
-        if (!EGL14.eglSwapBuffers(display, surface)) return recover(EGL14.eglGetError())
-        mutableStatus.value = WorldStatus.RUNNING
+        if (clock.advance(now, interactive)) {
+            if (!WorldNative.frame(world, width, height, clock.deltaSeconds)) return fail(WorldNative.error(world))
+            if (interactive) {
+                val buzz = WorldNative.haptic(world)
+                if (buzz > 0) onHaptic?.invoke(buzz)
+            }
+            if (!EGL14.eglSwapBuffers(display, surface)) return recover(EGL14.eglGetError())
+            mutableStatus.value = WorldStatus.RUNNING
+        }
         ticking = true
         Choreographer.getInstance().postFrameCallback(tick)
     }
@@ -308,6 +340,7 @@ internal class WorldSession(
     }
 
     private fun dropSurface() {
+        stopFrames()
         if (surface == EGL14.EGL_NO_SURFACE) return
         EGL14.eglMakeCurrent(display, nowhere, nowhere, context)
         EGL14.eglDestroySurface(display, surface)
@@ -327,8 +360,6 @@ internal class WorldSession(
     private companion object {
         const val TAG = "WorldSession"
 
-        /** In seconds. A frame that took longer must not become one giant step. */
-        const val LONGEST_STEP = 0.1
         const val HEADSET_WAIT_MS = 10L
         const val LAST_REFRESH_MS = 200L
         const val EGL_OPENGL_ES3_BIT = 0x40

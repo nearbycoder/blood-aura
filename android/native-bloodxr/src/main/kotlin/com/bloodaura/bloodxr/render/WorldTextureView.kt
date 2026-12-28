@@ -46,7 +46,6 @@ internal class WorldTextureView(
     init {
         isOpaque = true
         surfaceTextureListener = this
-        if (touchable) session.onHaptic = { strength -> post { buzz(strength) } }
     }
 
     override fun recenter() {
@@ -67,24 +66,23 @@ internal class WorldTextureView(
     // ── Coming and going ────────────────────────────────────────────────────────────────────────
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-        session.attach(texture, width, height, density)
-        session.show(texture, isShown)
+        session.attach(texture, width, height, density, isShown && windowVisibility == VISIBLE, touchable) { strength ->
+            post { if (surfaceTexture === texture && isShown) buzz(strength) }
+        }
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
         session.resize(texture, width, height, density)
     }
 
-    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-        session.detach(texture)
-        return true
-    }
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean =
+        !session.takeForRelease(texture)
 
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
 
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        surfaceTexture?.let { session.show(it, visibility == VISIBLE) }
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        surfaceTexture?.let { session.show(it, isVisible) }
         listenForTilt()
     }
 
@@ -164,7 +162,7 @@ internal class WorldTextureView(
     private fun listenForTilt() {
         sensors?.unregisterListener(this)
         gaze.forget()
-        if (tilt && windowVisibility == VISIBLE) turning?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        if (tilt && isShown && windowVisibility == VISIBLE) turning?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     }
 
     override fun onSensorChanged(event: SensorEvent) {

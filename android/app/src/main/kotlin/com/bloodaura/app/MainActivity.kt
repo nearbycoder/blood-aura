@@ -1,24 +1,23 @@
 package com.bloodaura.app
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.bloodaura.app.xr.BloodAuraXrShell
 import com.bloodaura.app.xr.XrSessionController
+import com.bloodaura.app.xr.missingAuraPermissions
 import com.bloodaura.core.protocol.SetVoicePersonaCommand
 import com.bloodaura.voice.VoiceSettingsPanel
 import com.bloodaura.voice.VoiceToVoiceOrchestrator
@@ -49,6 +48,9 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var runtime: BloodAuraRuntime
     private lateinit var xrController: XrSessionController
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) xrController.start(runtime::onHandFrame)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,11 +64,8 @@ class MainActivity : ComponentActivity() {
         }
 
         xrController = XrSessionController(this, lifecycleScope)
-        xrController.start { frame ->
-            runtime.onHandFrame(frame)
-        }
-
-        requestAuraPermissions()
+        val needed = missingAuraPermissions()
+        if (needed.isNotEmpty()) permissions.launch(needed.toTypedArray())
         runtime.handleDeepLink(intent?.data)
 
         setContent {
@@ -110,30 +109,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         runtime.platform.attach(this)
+        xrController.start(runtime::onHandFrame)
+    }
+
+    override fun onPause() {
+        xrController.stop()
+        super.onPause()
     }
 
     override fun onDestroy() {
-        runCatching { xrController.stop() }
         runtime.platform.detach(this)
         super.onDestroy()
-    }
-
-    private fun requestAuraPermissions() {
-        val needed = listOfNotNull(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA,
-            "android.permission.HAND_TRACKING",
-        ).filter { permission ->
-            ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED
-        }
-        if (needed.isNotEmpty()) {
-            runCatching {
-                ActivityCompat.requestPermissions(this, needed.toTypedArray(), REQUEST_AURA_PERMISSIONS)
-            }
-        }
-    }
-
-    companion object {
-        private const val REQUEST_AURA_PERMISSIONS = 0xA0A
     }
 }

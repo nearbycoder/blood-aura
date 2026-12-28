@@ -1,25 +1,54 @@
 package com.bloodaura.app.xr
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
 import androidx.xr.arcore.Hand
+import androidx.xr.arcore.HandJointType as XrJoint
 import androidx.xr.arcore.TrackingState
 import androidx.xr.runtime.Config
 import androidx.xr.runtime.HandTrackingMode
 import androidx.xr.runtime.Session
+import androidx.xr.runtime.SessionConfigureSuccess
+import androidx.xr.runtime.SessionCreateResult
 import androidx.xr.runtime.SessionCreateSuccess
+import androidx.xr.runtime.manifest.FEATURE_XR_API_OPENXR
+import androidx.xr.runtime.manifest.FEATURE_XR_API_SPATIAL
+import androidx.xr.runtime.manifest.HAND_TRACKING
 import androidx.xr.scenecore.scene
 import com.bloodaura.core.hardware.HandFrame
 import com.bloodaura.core.hardware.HandJointType
 import com.bloodaura.core.hardware.HandSide
 import com.bloodaura.core.hardware.HandSnapshot
 import com.bloodaura.core.hardware.Vec3
+import java.util.EnumMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+private fun ComponentActivity.supportsXr(): Boolean =
+    packageManager.hasSystemFeature(FEATURE_XR_API_SPATIAL) ||
+        packageManager.hasSystemFeature(FEATURE_XR_API_OPENXR)
+
+private fun ComponentActivity.granted(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+internal fun ComponentActivity.missingAuraPermissions(): List<String> = buildList {
+    if (!granted(Manifest.permission.RECORD_AUDIO)) add(Manifest.permission.RECORD_AUDIO)
+    if (supportsXr() && !granted(HAND_TRACKING)) add(HAND_TRACKING)
+}
+
+// PALM and WRIST have different positions in the two enums. Match once, outside the frame loop.
+private val jointTypes = XrJoint.entries.map { HandJointType.fromOpenXrName(it.name) }
+internal fun XrJoint.toAuraJoint(): HandJointType? = jointTypes[ordinal]
 
 /**
  * Owns the Jetpack XR runtime [Session] used by Blood Aura:
@@ -36,6 +65,7 @@ import kotlinx.coroutines.launch
 class XrSessionController(
     private val activity: ComponentActivity,
     private val scope: CoroutineScope,
+    private val createSession: suspend (ComponentActivity) -> SessionCreateResult = { Session.create(context = it) },
 ) {
     @Volatile
     var session: Session? = null
@@ -45,84 +75,74 @@ class XrSessionController(
     var lastError: String? = null
         private set
 
-    private var handTrackingJob: Job? = null
-    private var started = false
+    private var tracking: Job? = null
 
     fun start(onFrame: (HandFrame) -> Unit) {
-        if (started) return
-        started = true
-        scope.launch {
-            val result = runCatching { Session.create(context = activity) }
-                .onFailure { Log.w(TAG, "Creating the XR session failed", it) }
-                .getOrNull()
-            when (result) {
-                is SessionCreateSuccess -> {
-                    val created = result.session
-                    session = created
-                    configureHandTracking(created)
-                    // Ensure the SceneCore scene graph (ActivitySpace) is attached.
-                    runCatching { created.scene }
-                        .onFailure { Log.w(TAG, "SceneCore scene unavailable", it) }
-                    startHandTracking(created, onFrame)
+        if (tracking?.isActive == true || !activity.supportsXr() || !activity.granted(HAND_TRACKING)) return
+        lastError = null
+        // Creation and both streams share one lifetime, including a stop during a suspended create().
+        tracking = scope.launch {
+            try {
+                val result = createSession(activity)
+                ensureActive()
+                if (result !is SessionCreateSuccess) {
+                    unavailable("Jetpack XR session unavailable: $result")
+                    return@launch
                 }
-                null -> {
-                    lastError = "Jetpack XR session creation failed"
+                val created = result.session
+                session = created
+                if (created.config.handTracking != HandTrackingMode.BOTH) {
+                    val config = Config.Builder(created.config).setHandTracking(HandTrackingMode.BOTH).build()
+                    val configured = created.configure(config)
+                    if (configured !is SessionConfigureSuccess) {
+                        unavailable("Hand tracking unavailable: $configured")
+                        return@launch
+                    }
                 }
-                else -> {
-                    lastError = result.toString()
-                    Log.w(TAG, "Jetpack XR session unavailable: $lastError")
+                runCatching { created.scene }.onFailure { Log.w(TAG, "SceneCore scene unavailable", it) }
+                val left = runCatching { Hand.left(created).state }.getOrNull()
+                val right = runCatching { Hand.right(created).state }.getOrNull()
+                if (left == null && right == null) {
+                    unavailable("The XR session has no hand streams")
+                    return@launch
                 }
+                // Convert only the hand that changed. The other snapshot is immutable and can be reused.
+                combine(left.snapshots(HandSide.LEFT), right.snapshots(HandSide.RIGHT)) { l, r ->
+                    HandFrame(timestampMillis = System.currentTimeMillis(), hands = buildList(2) {
+                        if (l != null) add(l)
+                        if (r != null) add(r)
+                    })
+                }.collect(onFrame)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                unavailable("XR hand tracking failed", error)
+            } catch (error: LinkageError) {
+                unavailable("XR runtime unavailable", error)
             }
         }
     }
 
     fun stop() {
-        started = false
-        handTrackingJob?.cancel()
-        handTrackingJob = null
+        tracking?.cancel()
+        tracking = null
+        // Jetpack XR ties the shared Session to the activity's lifecycle.
         session = null
     }
 
-    private fun configureHandTracking(session: Session) {
-        runCatching {
-            val config = Config.Builder(session.config)
-                .setHandTracking(HandTrackingMode.BOTH)
-                .build()
-            session.configure(config)
-        }.onFailure { Log.w(TAG, "Hand tracking configuration failed", it) }
+    private fun unavailable(message: String, error: Throwable? = null) {
+        lastError = message
+        Log.w(TAG, message, error)
     }
 
-    private fun startHandTracking(session: Session, onFrame: (HandFrame) -> Unit) {
-        handTrackingJob?.cancel()
-        handTrackingJob = scope.launch {
-            runCatching {
-                val left = runCatching { Hand.left(session).state }.getOrNull()
-                val right = runCatching { Hand.right(session).state }.getOrNull()
-                if (left == null && right == null) return@launch
-                val leftFlow: Flow<Hand.State?> = left ?: MutableStateFlow<Hand.State?>(null)
-                val rightFlow: Flow<Hand.State?> = right ?: MutableStateFlow<Hand.State?>(null)
-                combine(leftFlow, rightFlow) { leftState, rightState ->
-                    val snapshots = buildList {
-                        leftState?.toSnapshot(HandSide.LEFT)?.let { add(it) }
-                        rightState?.toSnapshot(HandSide.RIGHT)?.let { add(it) }
-                    }
-                    HandFrame(
-                        timestampMillis = System.currentTimeMillis(),
-                        hands = snapshots,
-                    )
-                }.collect { frame ->
-                    onFrame(frame)
-                }
-            }.onFailure { Log.w(TAG, "Hand tracking stream ended", it) }
-        }
-    }
+    private fun Flow<Hand.State>?.snapshots(side: HandSide): Flow<HandSnapshot?> =
+        this?.map { it.toSnapshot(side) } ?: flowOf(null)
 
     private fun Hand.State.toSnapshot(side: HandSide): HandSnapshot? {
         if (trackingState != TrackingState.TRACKING) return null
-        val joints = HashMap<HandJointType, Vec3>()
+        val joints = EnumMap<HandJointType, Vec3>(HandJointType::class.java)
         for ((joint, pose) in handJoints) {
-            val jointName = joint.toString().substringAfterLast('.').uppercase()
-            val type = HandJointType.fromOpenXrName(jointName) ?: continue
+            val type = joint.toAuraJoint() ?: continue
             val translation = pose.translation
             joints[type] = Vec3(translation.x, translation.y, -translation.z)
         }

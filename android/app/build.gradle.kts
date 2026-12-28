@@ -93,6 +93,7 @@ dependencies {
 
     // Jetpack XR: Compose for XR UI, SceneCore entities, runtime Session, ARCore hand tracking.
     implementation(libs.xr.runtime)
+    implementation(libs.xr.manifest)
     implementation(libs.xr.scenecore)
     implementation(libs.xr.arcore)
     implementation(libs.xr.compose)

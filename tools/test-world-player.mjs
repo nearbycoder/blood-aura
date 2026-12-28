@@ -2,15 +2,15 @@
 // Requires Node 22+ and Chrome/Chromium on PATH (or CHROME_BIN). No npm dependencies.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CdpClient, launchChrome } from './capture-demo-clip.mjs';
+import { CdpClient, closeChrome, launchChrome } from './capture-demo-clip.mjs';
 import { createStaticServer } from './serve-site.mjs';
 import { BUNDLED_XR_WORLDS } from '../site/js/protocol-data.js';
 
-const profile = mkdtempSync(join(tmpdir(), 'aura-player-'));
+const profile = await mkdtemp(join(tmpdir(), 'aura-player-'));
 const base = '/blood-aura/';
 const files = createStaticServer();
 let offline = false;
@@ -111,13 +111,8 @@ try {
   assert.deepEqual(errors, []);
   console.log('Voice, switching, and workspace resume passed.');
 } finally {
-  cdp?.close();
-  if (chrome?.proc.exitCode === null) {
-    const exited = once(chrome.proc, 'exit');
-    chrome.proc.kill();
-    await exited;
-  }
+  await closeChrome(chrome?.proc, cdp);
   server.close();
   server.closeAllConnections();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
+  await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
 }

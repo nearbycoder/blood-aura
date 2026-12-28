@@ -28,10 +28,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { once } from 'node:events';
+import { rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -182,17 +183,24 @@ export async function launchChrome({ width, height, userDataDir }) {
     }, 20000);
 
     proc.stderr.on('data', (chunk) => {
-      stderrBuf += chunk.toString('utf8');
+      stderrBuf = (stderrBuf + chunk.toString('utf8')).slice(-4096);
       const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderrBuf);
       if (match) {
         clearTimeout(timer);
         resolvePromise(match[1]);
       }
     });
-    proc.on('exit', (code) => {
+    proc.once('error', (error) => {
+      clearTimeout(timer);
+      rejectPromise(error);
+    });
+    proc.once('exit', (code) => {
       clearTimeout(timer);
       rejectPromise(new Error(`Chrome exited early (${code}). stderr:\n${stderrBuf.slice(-1500)}`));
     });
+  }).catch(async (error) => {
+    await closeChrome(proc);
+    throw error;
   });
 
   // Fetch page target WS URL from DevTools HTTP endpoint
@@ -200,7 +208,7 @@ export async function launchChrome({ width, height, userDataDir }) {
   let pageWsUrl = null;
   for (let attempt = 0; attempt < 25; attempt += 1) {
     try {
-      const resp = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+      const resp = await fetch(`http://127.0.0.1:${debugPort}/json/list`, { signal: AbortSignal.timeout(1500) });
       const targets = await resp.json();
       const pageTarget = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (pageTarget) {
@@ -213,10 +221,32 @@ export async function launchChrome({ width, height, userDataDir }) {
     await sleep(100);
   }
   if (!pageWsUrl) {
-    proc.kill('SIGKILL');
+    await closeChrome(proc);
     throw new Error('Could not acquire Chrome page WebSocket URL');
   }
   return { proc, pageWsUrl };
+}
+
+// A SIGTERM can leave Chrome helpers writing into Default after the parent exits.
+// Let the browser flush the profile first, with a bounded fallback for broken CDP.
+export async function closeChrome(proc, cdp) {
+  try {
+    if (!proc?.pid || proc.exitCode !== null || proc.signalCode !== null) return;
+    const exited = once(proc, 'exit');
+    const force = setTimeout(() => proc.kill('SIGKILL'), 5000);
+    try {
+      if (cdp?.ws && cdp.ws.readyState === WebSocket.OPEN) {
+        cdp.send('Browser.close').catch(() => proc.kill());
+      } else {
+        proc.kill();
+      }
+      await exited;
+    } finally {
+      clearTimeout(force);
+    }
+  } finally {
+    cdp?.close();
+  }
 }
 
 export class CdpClient {
@@ -229,6 +259,10 @@ export class CdpClient {
 
   async connect() {
     this.ws = new WebSocket(this.wsUrl);
+    this.ws.addEventListener('close', () => {
+      for (const request of this.pending.values()) request.reject(new Error('Chrome disconnected'));
+      this.pending.clear();
+    }, { once: true });
     await new Promise((res, rej) => {
       this.ws.addEventListener('open', res, { once: true });
       this.ws.addEventListener('error', (e) => rej(new Error(`WS error: ${e.message || e}`)), { once: true });
@@ -462,22 +496,9 @@ export async function captureDemoClip(spec, options = {}) {
       consoleErrors,
     };
   } finally {
-    cdp?.close();
-    if (chromeProc) {
-      try {
-        chromeProc.kill('SIGTERM');
-        await sleep(150);
-        if (!chromeProc.killed) chromeProc.kill('SIGKILL');
-      } catch {
-        // ignore
-      }
-    }
+    await closeChrome(chromeProc, cdp);
     await new Promise((r) => server.close(r));
-    try {
-      rmSync(workDir, { recursive: true, force: true });
-    } catch {
-      // ignore
-    }
+    await rm(workDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   }
 }
 

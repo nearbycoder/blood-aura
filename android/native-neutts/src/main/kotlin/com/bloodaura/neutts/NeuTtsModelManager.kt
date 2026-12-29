@@ -3,18 +3,26 @@ package com.bloodaura.neutts
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -105,6 +113,8 @@ class NeuTtsModelManager private constructor(
     val decoderFile: File = File(rootDir, NeuTtsCatalog.FILE_DECODER)
     val encoderFile: File = File(rootDir, NeuTtsCatalog.FILE_VOICE_ENCODER)
 
+    // Voice-only and full installs share destinations, progress, and staging files.
+    private val installLock = Mutex()
     private val _state = MutableStateFlow<NeuTtsInstallState>(NeuTtsInstallState.Preparing("Checking local model files"))
     val state: StateFlow<NeuTtsInstallState> = _state.asStateFlow()
 
@@ -140,13 +150,16 @@ class NeuTtsModelManager private constructor(
 
     fun inspectInstall(): NeuTtsInstallState {
         val missing = buildList {
-            if (!backboneFile.isFile || backboneFile.length() == 0L) add(NeuTtsCatalog.FILE_BACKBONE)
-            if (!decoderFile.isFile || decoderFile.length() == 0L) add(NeuTtsCatalog.FILE_DECODER)
+            if (!isGgufFile(backboneFile)) add(NeuTtsCatalog.FILE_BACKBONE)
+            if (!isGgufFile(decoderFile)) add(NeuTtsCatalog.FILE_DECODER)
         }
         val modelPresent = missing.isEmpty()
         val voiceFiles = voicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty().size
-        val hasEncoder = encoderFile.isFile && encoderFile.length() > 0L
-        val hasJapanese = File(japaneseDir, "sys.dic").isFile && File(japaneseDir, "sys.dic").length() > 0L
+        val hasEncoder = isGgufFile(encoderFile)
+        val hasJapanese = NeuTtsCatalog.JAPANESE_DICTIONARY_FILES.all { name ->
+            val file = File(japaneseDir, name)
+            file.isFile && file.length() > 0L
+        }
         val usingFallback = !NeuTtsNativeBridge.isNativeEngineAvailable
         if (!modelPresent && !usingFallback) {
             return NeuTtsInstallState.NotInstalled(
@@ -179,7 +192,11 @@ class NeuTtsModelManager private constructor(
      * from the APK assets into `filesDir/neutts`. Android assets are not files, so
      * the native library needs this one-time copy.
      */
-    suspend fun ensureBundledAssets(force: Boolean = false): File = withContext(Dispatchers.IO) {
+    suspend fun ensureBundledAssets(force: Boolean = false): File = installLock.withLock {
+        withContext(Dispatchers.IO) { copyBundledAssets(force) }
+    }
+
+    private fun copyBundledAssets(force: Boolean): File {
         rootDir.mkdirs()
         copyAssetEntry(NeuTtsCatalog.ASSET_DATA_DIR, dataDir, force)
         copyAssetEntry(NeuTtsCatalog.ASSET_JAPANESE_DIR, japaneseDir, force)
@@ -194,7 +211,7 @@ class NeuTtsModelManager private constructor(
         assetLister?.invoke("neutts/voices").orEmpty()
             .filter { it.endsWith(".mtv") }
             .forEach { name -> copyAssetEntry("neutts/voices/$name", File(voicesDir, name), force) }
-        rootDir
+        return rootDir
     }
 
     private fun copyAssetEntry(assetPath: String, target: File, overwrite: Boolean) {
@@ -214,10 +231,10 @@ class NeuTtsModelManager private constructor(
             input.use { stream ->
                 target.parentFile?.mkdirs()
                 val temp = File(target.parentFile, "${target.name}.part")
-                temp.outputStream().use { output -> stream.copyTo(output) }
-                if (target.exists()) target.delete()
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
+                try {
+                    temp.outputStream().use { output -> stream.copyTo(output) }
+                    replaceFile(temp, target)
+                } finally {
                     temp.delete()
                 }
             }
@@ -235,80 +252,37 @@ class NeuTtsModelManager private constructor(
     suspend fun downloadModel(
         hfToken: String,
         options: NeuTtsDownloadOptions = NeuTtsDownloadOptions(),
-    ): Result<NeuTtsInstallState.Ready> {
-        if (hfToken.isBlank()) {
-            val message = "A Hugging Face read token is required. Accept the license at https://huggingface.co/${NeuTtsCatalog.HF_REPO_ID} first."
-            _state.value = NeuTtsInstallState.Error(message)
-            return Result.failure(IllegalArgumentException(message))
+    ): Result<NeuTtsInstallState.Ready> = install("NeuTTS model download failed") {
+        require(hfToken.isNotBlank()) {
+            "A Hugging Face read token is required. Accept the license at https://huggingface.co/${NeuTtsCatalog.HF_REPO_ID} first."
         }
-        return withContext(Dispatchers.IO) {
-            try {
-                _state.value = NeuTtsInstallState.Preparing("Checking Hugging Face license access")
-                val manifest = fetchShaManifest(hfToken)
+        _state.value = NeuTtsInstallState.Preparing("Checking Hugging Face license access")
+        val manifest = fetchShaManifest(hfToken)
 
-            val specs = buildList {
-                add(FileSpec(NeuTtsCatalog.FILE_BACKBONE, NeuTtsCatalog.FILE_BACKBONE, backboneFile, NeuTtsCatalog.APPROX_BACKBONE_BYTES, Source.HUGGING_FACE, FileKind.GGUF))
-                add(FileSpec(NeuTtsCatalog.FILE_DECODER, NeuTtsCatalog.FILE_DECODER, decoderFile, NeuTtsCatalog.APPROX_DECODER_BYTES, Source.HUGGING_FACE, FileKind.GGUF))
-                if (options.includeVoiceEncoder) {
-                    add(FileSpec(NeuTtsCatalog.FILE_VOICE_ENCODER, NeuTtsCatalog.FILE_VOICE_ENCODER, encoderFile, NeuTtsCatalog.APPROX_ENCODER_BYTES, Source.HUGGING_FACE, FileKind.GGUF))
-                }
-                if (options.includeJapaneseDictionary) {
-                    val perFile = NeuTtsCatalog.APPROX_JAPANESE_BYTES / NeuTtsCatalog.JAPANESE_DICTIONARY_FILES.size
-                    NeuTtsCatalog.JAPANESE_DICTIONARY_FILES.forEach { name ->
-                        add(
-                            FileSpec(
-                                "japanese/$name",
-                                "japanese/$name",
-                                File(japaneseDir, name),
-                                perFile,
-                                Source.HUGGING_FACE,
-                                if (name.endsWith(".dic") || name.endsWith(".bin")) FileKind.BINARY else FileKind.TEXT,
-                            ),
-                        )
-                    }
-                }
-                options.voiceIds.distinct().forEach { rawId ->
-                    val voice = NeuTtsCatalog.voice(rawId) ?: return@forEach
+        val specs = buildList {
+            add(FileSpec(NeuTtsCatalog.FILE_BACKBONE, NeuTtsCatalog.FILE_BACKBONE, backboneFile, NeuTtsCatalog.APPROX_BACKBONE_BYTES, Source.HUGGING_FACE, FileKind.GGUF))
+            add(FileSpec(NeuTtsCatalog.FILE_DECODER, NeuTtsCatalog.FILE_DECODER, decoderFile, NeuTtsCatalog.APPROX_DECODER_BYTES, Source.HUGGING_FACE, FileKind.GGUF))
+            if (options.includeVoiceEncoder) {
+                add(FileSpec(NeuTtsCatalog.FILE_VOICE_ENCODER, NeuTtsCatalog.FILE_VOICE_ENCODER, encoderFile, NeuTtsCatalog.APPROX_ENCODER_BYTES, Source.HUGGING_FACE, FileKind.GGUF))
+            }
+            if (options.includeJapaneseDictionary) {
+                val perFile = NeuTtsCatalog.APPROX_JAPANESE_BYTES / NeuTtsCatalog.JAPANESE_DICTIONARY_FILES.size
+                NeuTtsCatalog.JAPANESE_DICTIONARY_FILES.forEach { name ->
                     add(
                         FileSpec(
-                            voice.fileName,
-                            "${NeuTtsCatalog.VOICE_DOWNLOAD_BASE}/${voice.fileName}",
-                            stockVoiceFile(voice.id),
-                            NeuTtsCatalog.APPROX_VOICE_BYTES,
-                            Source.GITHUB,
-                            FileKind.VOICE_MTV,
+                            "japanese/$name",
+                            "japanese/$name",
+                            File(japaneseDir, name),
+                            perFile,
+                            Source.HUGGING_FACE,
+                            if (name.endsWith(".dic") || name.endsWith(".bin")) FileKind.BINARY else FileKind.TEXT,
                         ),
                     )
                 }
             }
-                downloadSpecs(specs, hfToken, manifest, options.overwriteExisting)
-                ensureBundledAssets()
-                val ready = refreshState()
-                if (ready is NeuTtsInstallState.Ready) {
-                    Result.success(ready)
-                } else {
-                    val message = "Model download finished but required files are still missing"
-                    _state.value = NeuTtsInstallState.Error(message)
-                    Result.failure(IOException(message))
-                }
-            } catch (c: CancellationException) {
-                _progress.value = null
-                throw c
-            } catch (t: Throwable) {
-                _progress.value = null
-                val message = t.message ?: "NeuTTS model download failed"
-                _state.value = NeuTtsInstallState.Error(message)
-                Result.failure(t)
-            }
-        }
-    }
-
-    /** Downloads stock `.mtv` voices from Neuphonic's public GitHub repository (no token needed). */
-    suspend fun downloadVoices(voiceIds: List<String> = NeuTtsCatalog.voices.map { it.id }, overwrite: Boolean = false): Result<Int> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val specs = voiceIds.distinct().mapNotNull { rawId ->
-                    val voice = NeuTtsCatalog.voice(rawId) ?: return@mapNotNull null
+            options.voiceIds.distinct().forEach { rawId ->
+                val voice = NeuTtsCatalog.voice(rawId) ?: return@forEach
+                add(
                     FileSpec(
                         voice.fileName,
                         "${NeuTtsCatalog.VOICE_DOWNLOAD_BASE}/${voice.fileName}",
@@ -316,19 +290,66 @@ class NeuTtsModelManager private constructor(
                         NeuTtsCatalog.APPROX_VOICE_BYTES,
                         Source.GITHUB,
                         FileKind.VOICE_MTV,
-                    )
-                }
-                downloadSpecs(specs, hfToken = null, manifest = emptyMap(), overwrite = overwrite)
-                Result.success(specs.size)
-            } catch (c: CancellationException) {
-                _progress.value = null
-                throw c
-            } catch (t: Throwable) {
-                _progress.value = null
-                _state.value = NeuTtsInstallState.Error(t.message ?: "Voice download failed")
-                Result.failure(t)
+                    ),
+                )
             }
         }
+        downloadSpecs(specs, hfToken, manifest, options.overwriteExisting)
+        copyBundledAssets(force = false)
+        refreshState() as? NeuTtsInstallState.Ready
+            ?: throw IOException("Model download finished but required files are still missing")
+    }
+
+    /** Downloads stock `.mtv` voices from Neuphonic's public GitHub repository (no token needed). */
+    suspend fun downloadVoices(
+        voiceIds: List<String> = NeuTtsCatalog.voices.map { it.id },
+        overwrite: Boolean = false,
+    ): Result<Int> = install("Voice download failed") {
+        val specs = voiceIds.distinct().mapNotNull { rawId ->
+            val voice = NeuTtsCatalog.voice(rawId) ?: return@mapNotNull null
+            FileSpec(
+                voice.fileName,
+                "${NeuTtsCatalog.VOICE_DOWNLOAD_BASE}/${voice.fileName}",
+                stockVoiceFile(voice.id),
+                NeuTtsCatalog.APPROX_VOICE_BYTES,
+                Source.GITHUB,
+                FileKind.VOICE_MTV,
+            )
+        }
+        downloadSpecs(specs, hfToken = null, manifest = emptyMap(), overwrite = overwrite)
+        refreshState()
+        specs.size
+    }
+
+    private suspend fun <T> install(message: String, block: suspend () -> T): Result<T> = installLock.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                Result.success(block())
+            } catch (c: CancellationException) {
+                refreshState()
+                throw c
+            } catch (e: Exception) {
+                _state.value = NeuTtsInstallState.Error(e.message ?: message)
+                Result.failure(e)
+            } finally {
+                _progress.value = null
+            }
+        }
+    }
+
+    // Cancellation must interrupt a blocked socket as well as stop the file copy.
+    private suspend fun <T> Call.readCancellable(read: suspend (Response) -> T): T = supervisorScope {
+        val request = async(Dispatchers.IO) { execute().use { read(it) } }
+        try {
+            request.await()
+        } finally {
+            if (!request.isCompleted) this@readCancellable.cancel()
+        }
+    }
+
+    private fun replaceFile(temp: File, target: File) {
+        // Both files are in the same directory. Never delete a working install first.
+        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
     private suspend fun downloadSpecs(
@@ -355,7 +376,7 @@ class NeuTtsModelManager private constructor(
                 val hashOk = expected == null || sha256Hex(spec.targetFile).equals(expected, ignoreCase = true)
                 val structureOk = when (spec.kind) {
                     FileKind.GGUF -> isGgufFile(spec.targetFile)
-                    FileKind.VOICE_MTV -> spec.targetFile.length() > 512L
+                    FileKind.VOICE_MTV -> spec.targetFile.length() >= 512L
                     else -> true
                 }
                 if (hashOk && structureOk) {
@@ -389,7 +410,9 @@ class NeuTtsModelManager private constructor(
             if (temp.exists()) temp.delete()
 
             try {
-                httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                val expected = expectedSha(spec, manifest)
+                val digest = expected?.let { MessageDigest.getInstance("SHA-256") }
+                httpClient.newCall(requestBuilder.build()).readCancellable { response ->
                     if (!response.isSuccessful) {
                         val code = response.code
                         val hint = when {
@@ -404,7 +427,8 @@ class NeuTtsModelManager private constructor(
                         throw IOException(hint)
                     }
                     val body = response.body ?: throw IOException("Empty response for ${spec.fileName}")
-                    val contentLength = body.contentLength().takeIf { it > 0L } ?: spec.approxBytes
+                    val declaredLength = body.contentLength()
+                    val contentLength = declaredLength.takeIf { it > 0L } ?: spec.approxBytes
                     val buffer = ByteArray(64 * 1024)
                     var downloaded = 0L
                     var lastUiUpdate = 0L
@@ -415,9 +439,10 @@ class NeuTtsModelManager private constructor(
                                 val read = input.read(buffer)
                                 if (read < 0) break
                                 output.write(buffer, 0, read)
+                                digest?.update(buffer, 0, read)
                                 downloaded += read
                                 val now = System.currentTimeMillis()
-                                if (now - lastUiUpdate >= 120L || downloaded >= contentLength) {
+                                if (now - lastUiUpdate >= 120L || downloaded == declaredLength) {
                                     lastUiUpdate = now
                                     val fileFraction = (downloaded.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
                                     val overall = (fractionBase + weight * fileFraction).coerceIn(0f, 1f)
@@ -432,6 +457,11 @@ class NeuTtsModelManager private constructor(
                             }
                             output.flush()
                         }
+                    }
+                    if (declaredLength > 0L && downloaded != declaredLength) {
+                        throw IOException(
+                            "Download of ${spec.fileName} was interrupted: expected $declaredLength bytes, got $downloaded",
+                        )
                     }
                 }
 
@@ -448,21 +478,17 @@ class NeuTtsModelManager private constructor(
                     }
                 }
 
-                // SHA-256 verification via the repo's SHA256SUMS when available.
-                val expected = expectedSha(spec, manifest)
-                if (expected != null) {
+                // Hash in the copy loop to avoid rereading each file from storage.
+                if (digest != null) {
                     _state.value = NeuTtsInstallState.Verifying(spec.fileName, fractionBase + weight)
-                    val actual = sha256Hex(temp)
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!actual.equals(expected, ignoreCase = true)) {
                         throw IOException("SHA-256 mismatch for ${spec.fileName}: expected $expected, got $actual")
                     }
                 }
 
-                if (spec.targetFile.exists()) spec.targetFile.delete()
-                if (!temp.renameTo(spec.targetFile)) {
-                    temp.copyTo(spec.targetFile, overwrite = true)
-                    temp.delete()
-                }
+                currentCoroutineContext().ensureActive()
+                replaceFile(temp, spec.targetFile)
                 completedApprox += spec.approxBytes
                 val overall = (completedApprox.toFloat() / totalApprox.toFloat()).coerceIn(0f, 1f)
                 _progress.value = NeuTtsDownloadProgress(
@@ -479,18 +505,20 @@ class NeuTtsModelManager private constructor(
     private fun expectedSha(spec: FileSpec, manifest: Map<String, String>): String? =
         manifest[spec.remotePath] ?: manifest[spec.fileName] ?: manifest[spec.fileName.substringAfterLast('/')]
 
-    private fun fetchShaManifest(hfToken: String): Map<String, String> {
-        return runCatching {
+    private suspend fun fetchShaManifest(hfToken: String): Map<String, String> {
+        return try {
             val request = Request.Builder()
                 .url("${NeuTtsCatalog.HF_RESOLVE_BASE}/${NeuTtsCatalog.FILE_SHA256SUMS}")
                 .header("Authorization", "Bearer ${hfToken.trim()}")
                 .header("User-Agent", "BloodAura/1.0 (Android XR NeuTTS)")
                 .build()
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching emptyMap()
-                parseSha256Sums(response.body?.string().orEmpty())
+            httpClient.newCall(request).readCancellable { response ->
+                if (response.isSuccessful) parseSha256Sums(response.body?.string().orEmpty()) else emptyMap()
             }
-        }.getOrDefault(emptyMap())
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            emptyMap()
+        }
     }
 
     /** Verifies downloaded files against SHA256SUMS if reachable, plus structural checks. Returns problems found. */

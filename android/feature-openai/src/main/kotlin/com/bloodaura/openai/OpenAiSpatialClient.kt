@@ -5,12 +5,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +21,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -71,11 +73,11 @@ class OpenAiSpatialClient(
         config = config,
     )
 
-    private val activeCall = AtomicReference<Call?>(null)
+    private val activeTurn = AtomicReference<Job?>(null)
 
     /** Cancels the in-flight HTTP stream immediately (voice barge-in). */
     fun cancelCurrentRequest() {
-        activeCall.getAndSet(null)?.let { runCatching { it.cancel() } }
+        activeTurn.getAndSet(null)?.cancel()
     }
 
     /**
@@ -90,14 +92,12 @@ class OpenAiSpatialClient(
         language: String = "en",
     ): Flow<OpenAiStreamEvent> = channelFlow {
         launch(Dispatchers.IO) {
-            val currentJob = currentCoroutineContext()[Job]
-            val cancellationHandle = currentJob?.invokeOnCompletion { cause ->
-                if (cause != null) activeCall.getAndSet(null)?.cancel()
-            }
+            val currentJob = currentCoroutineContext().job
+            activeTurn.set(currentJob)
             try {
                 var session = credentialsProvider()
                 if (session == null || !session.hasCredentials) {
-                    trySend(
+                    send(
                         OpenAiStreamEvent.Error(
                             "Not signed in to OpenAI. Connect a ChatGPT subscription or API key in Voice Studio.",
                         ),
@@ -152,7 +152,7 @@ class OpenAiSpatialClient(
                                 accumulator = accumulator,
                                 emit = { event ->
                                     if (event is OpenAiStreamEvent.TextDelta) allText.append(event.delta)
-                                    trySend(event)
+                                    send(event)
                                 },
                             )
                             break
@@ -168,7 +168,7 @@ class OpenAiSpatialClient(
                                 }
                             }
                             val message = e.message ?: "OpenAI request failed (HTTP ${e.code})"
-                            trySend(
+                            send(
                                 OpenAiStreamEvent.Error(
                                     message = message,
                                     retryable = e.code == 429 || e.code >= 500,
@@ -176,41 +176,54 @@ class OpenAiSpatialClient(
                                 ),
                             )
                             return@launch
-                        } catch (_: OpenAiRequestCancelledException) {
-                            return@launch
                         } catch (t: Throwable) {
-                            trySend(OpenAiStreamEvent.Error(t.message ?: "OpenAI streaming failed"))
+                            send(OpenAiStreamEvent.Error(t.message ?: "OpenAI streaming failed"))
                             return@launch
                         }
                     }
 
                     accumulator.responseId?.let { lastResponseId = it }
                     accumulator.errorMessage?.let { error ->
-                        trySend(OpenAiStreamEvent.Error(error))
+                        send(OpenAiStreamEvent.Error(error))
+                        return@launch
+                    }
+
+                    if (!accumulator.completed || accumulator.incomplete) {
+                        send(OpenAiStreamEvent.Error("OpenAI did not finish the response. Please try again."))
                         return@launch
                     }
 
                     val toolCalls = accumulator.toolCalls()
                     if (toolCalls.isEmpty()) break
 
+                    // Validate the entire round before dispatching any action. An invalid
+                    // JSON fragment is not a request to run a command with defaults.
+                    val arguments = toolCalls.map { call ->
+                        val args = runCatching { Json.parseToJsonElement(call.argumentsJson).jsonObject }.getOrNull()
+                        if (args == null || call.name.isBlank()) {
+                            send(OpenAiStreamEvent.Error("OpenAI returned an invalid workspace command."))
+                            return@launch
+                        }
+                        args
+                    }
+                    currentCoroutineContext().ensureActive()
                     toolCalls.forEach { call ->
                         inputItems.add(AuraToolDefinitions.functionCallItem(call.callId, call.name, call.argumentsJson))
                     }
                     val outcomes = coroutineScope {
-                        toolCalls.map { call -> async { executeToolCall(call) } }.awaitAll()
+                        toolCalls.mapIndexed { i, call -> async { executeToolCall(call, arguments[i]) } }.awaitAll()
                     }
                     outcomes.forEach { outcome ->
                         allOutcomes.add(outcome)
-                        trySend(OpenAiStreamEvent.ToolCallCompleted(outcome))
+                        send(OpenAiStreamEvent.ToolCallCompleted(outcome))
                         inputItems.add(AuraToolDefinitions.functionCallOutputItem(outcome.callId, outcome.output))
                     }
                     if (round == maxRounds - 1) break
                 }
 
-                trySend(OpenAiStreamEvent.ResponseCompleted(lastResponseId, allText.toString(), allOutcomes))
+                send(OpenAiStreamEvent.ResponseCompleted(lastResponseId, allText.toString(), allOutcomes))
             } finally {
-                cancellationHandle?.dispose()
-                activeCall.set(null)
+                activeTurn.compareAndSet(currentJob, null)
             }
         }
     }
@@ -222,29 +235,27 @@ class OpenAiSpatialClient(
         workspaceSummary: String? = null,
         language: String = "en",
     ): OpenAiSpatialResult {
-        var text = ""
+        val text = StringBuilder()
         val outcomes = mutableListOf<ToolCallOutcome>()
         var responseId: String? = null
         var error: String? = null
         streamConversation(history, userMessage, workspaceSummary, language).collect { event ->
             when (event) {
-                is OpenAiStreamEvent.TextDelta -> text += event.delta
+                is OpenAiStreamEvent.TextDelta -> text.append(event.delta)
                 is OpenAiStreamEvent.ToolCallCompleted -> outcomes.add(event.outcome)
                 is OpenAiStreamEvent.ResponseCompleted -> {
-                    text = event.text
+                    text.setLength(0)
+                    text.append(event.text)
                     responseId = event.responseId
                 }
                 is OpenAiStreamEvent.Error -> error = event.message
                 else -> Unit
             }
         }
-        return OpenAiSpatialResult(text, outcomes, responseId, error)
+        return OpenAiSpatialResult(text.toString(), outcomes, responseId, error)
     }
 
-    private suspend fun executeToolCall(call: ToolCallRequest): ToolCallOutcome {
-        val args = runCatching {
-            Json.parseToJsonElement(call.argumentsJson.ifBlank { "{}" }).jsonObject
-        }.getOrElse { JsonObject(emptyMap()) }
+    private suspend fun executeToolCall(call: ToolCallRequest, args: JsonObject): ToolCallOutcome {
         return try {
             val result = toolExecutor.execute(call.name, args)
             ToolCallOutcome(call.callId, call.name, args, result.ok, result.output)
@@ -259,12 +270,12 @@ class OpenAiSpatialClient(
         }
     }
 
-    private fun streamRound(
+    private suspend fun streamRound(
         session: OpenAiAuthSession,
         sessionId: String,
         body: JsonObject,
         accumulator: ResponsesStreamAccumulator,
-        emit: (OpenAiStreamEvent) -> Unit,
+        emit: suspend (OpenAiStreamEvent) -> Unit,
     ) {
         val requestBuilder = Request.Builder()
             .url(responsesEndpoint(session))
@@ -298,36 +309,43 @@ class OpenAiSpatialClient(
         }
 
         val call = httpClient.newCall(requestBuilder.build())
-        activeCall.set(call)
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    val errorBody = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
-                    val detail = parseApiErrorMessage(errorBody)
-                    val message = when (response.code) {
-                        401 -> "OpenAI rejected the session (401). ${detail ?: "Sign in again in Voice Studio."}"
-                        403 -> "OpenAI denied access (403). ${detail ?: "Your ChatGPT plan may not include Codex access."}"
-                        429 -> "OpenAI rate limit reached (429). ${detail ?: "Try again in a moment."}"
-                        else -> "OpenAI request failed (HTTP ${response.code})${detail?.let { ": $it" } ?: ""}"
+        // OkHttp may block waiting for the next byte. The awaiting coroutine can
+        // still cancel this call when the collector leaves or the user interrupts.
+        supervisorScope {
+            val request = async(Dispatchers.IO) {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val errorBody = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
+                        val detail = parseApiErrorMessage(errorBody)
+                        val message = when (response.code) {
+                            401 -> "OpenAI rejected the session (401). ${detail ?: "Sign in again in Voice Studio."}"
+                            403 -> "OpenAI denied access (403). ${detail ?: "Your ChatGPT plan may not include Codex access."}"
+                            429 -> "OpenAI rate limit reached (429). ${detail ?: "Try again in a moment."}"
+                            else -> "OpenAI request failed (HTTP ${response.code})${detail?.let { ": $it" } ?: ""}"
+                        }
+                        throw OpenAiHttpException(response.code, message)
                     }
-                    throw OpenAiHttpException(response.code, message)
-                }
-                val bodySource = response.body?.source() ?: throw IOException("OpenAI returned an empty response body")
-                val parser = SseFrameParser()
-                bodySource.use { source ->
-                    while (true) {
-                        val line = source.readUtf8Line() ?: break
-                        parser.feedLine(line) { frame -> handleFrame(frame, accumulator, emit) }
+                    val reader = response.body?.charStream() ?: throw IOException("OpenAI returned an empty response body")
+                    val parser = SseFrameParser()
+                    val buffer = CharArray(4096)
+                    val events = mutableListOf<OpenAiStreamEvent>()
+                    val accept: (SseFrame) -> Unit = { frame -> handleFrame(frame, accumulator, events::add) }
+                    while (!accumulator.completed) {
+                        currentCoroutineContext().ensureActive()
+                        val count = reader.read(buffer)
+                        if (count == -1) parser.finish(accept) else parser.feed(String(buffer, 0, count), accept)
+                        // Backpressure matters here. Dropped deltas are missing words in speech.
+                        for (event in events) emit(event)
+                        events.clear()
+                        if (count == -1) break
                     }
                 }
-                parser.finish { frame -> handleFrame(frame, accumulator, emit) }
             }
-        } catch (e: OpenAiHttpException) {
-            throw e
-        } catch (e: IOException) {
-            if (call.isCanceled()) throw OpenAiRequestCancelledException() else throw e
-        } finally {
-            activeCall.compareAndSet(call, null)
+            try {
+                request.await()
+            } finally {
+                if (!request.isCompleted) call.cancel()
+            }
         }
     }
 
@@ -337,8 +355,10 @@ class OpenAiSpatialClient(
         emit: (OpenAiStreamEvent) -> Unit,
     ) {
         val data = frame.data.trim()
-        if (data.isEmpty() || data == "[DONE]") return
-        val payload = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return
+        if (data.isEmpty() || accumulator.completed) return
+        if (data == "[DONE]") throw IOException("OpenAI ended the stream before completing the response.")
+        val payload = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull()
+            ?: throw IOException("OpenAI returned an unreadable stream event.")
         accumulator.onEvent(frame.event, payload, emit)
     }
 

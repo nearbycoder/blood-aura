@@ -6,6 +6,17 @@ import android.media.AudioTrack
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicLong
 
+/** Internal playback sink seam so the player's framing/cancellation logic can be tested deterministically. */
+internal interface NeuTtsAudioOutput {
+    val playState: Int
+    fun play()
+    fun pause()
+    fun flush()
+    fun writeFloat(samples: FloatArray, offset: Int, size: Int, blocking: Boolean): Int
+    fun setSpeed(speed: Float)
+    fun release()
+}
+
 /**
  * Ultra-low-latency 24 kHz mono float PCM player for NeuTTS Mini 1.
  *
@@ -15,12 +26,20 @@ import java.util.concurrent.atomic.AtomicLong
  * most a few tens of milliseconds are ever queued — which is what makes
  * [stopAndFlush] (voice barge-in) effectively instantaneous.
  */
-class NeuTtsAudioPlayer(
-    val sampleRate: Int = NeuTtsNativeBridge.SAMPLE_RATE,
+class NeuTtsAudioPlayer internal constructor(
+    val sampleRate: Int,
+    private val outputFactory: () -> NeuTtsAudioOutput,
 ) : Closeable {
 
+    constructor(sampleRate: Int = NeuTtsNativeBridge.SAMPLE_RATE) : this(
+        sampleRate,
+        { AudioTrackOutput(createTrack(sampleRate)) },
+    )
+
     private val lock = Any()
-    private var track: AudioTrack? = null
+    private val writeGate = Any()
+    private var output: NeuTtsAudioOutput? = null
+    @Volatile
     private var released = false
     private var appliedSpeed = 1f
 
@@ -29,6 +48,9 @@ class NeuTtsAudioPlayer(
 
     @Volatile
     private var playbackSpeed = 1f
+
+    @Volatile
+    private var playbackEpoch = 0L
 
     private val flushCounter = AtomicLong(0L)
 
@@ -47,7 +69,7 @@ class NeuTtsAudioPlayer(
         get() = flushCounter.get()
 
     fun setSpeed(speed: Float) {
-        playbackSpeed = speed.coerceIn(0.5f, 2.0f)
+        playbackSpeed = if (speed.isFinite()) speed.coerceIn(0.5f, 2.0f) else 1f
     }
 
     /**
@@ -55,46 +77,59 @@ class NeuTtsAudioPlayer(
      * hardware buffer is full. Returns frames written or a negative AudioTrack error.
      */
     fun write(samples: FloatArray, offset: Int = 0, size: Int = samples.size - offset): Int {
-        if (size <= 0) return 0
-        var trackRef: AudioTrack? = null
-        synchronized(lock) {
-            if (released) return -1
-            val existing = track
-            val current = if (existing == null) {
-                val created = createTrack()
-                track = created
-                appliedSpeed = Float.NaN
-                created
-            } else {
-                existing
-            }
-            trackRef = current
-            if (!playing) {
+        if (offset < 0 || size < 0 || offset > samples.size - size) return AudioTrack.ERROR_BAD_VALUE
+        if (size == 0) return 0
+        // Snapshot before queuing behind another writer. Flush must cancel both
+        // a write already inside AudioTrack and PCM waiting for the same output.
+        val epoch = playbackEpoch
+        synchronized(writeGate) {
+            val out = synchronized(lock) {
+                if (released) return -1
+                if (epoch != playbackEpoch) return 0
+                val current = output ?: createOutputLocked()
                 applySpeedLocked(current)
-                runCatching {
-                    if (current.playState != AudioTrack.PLAYSTATE_PLAYING) current.play()
+                if (!playing) {
+                    try {
+                        if (current.playState != AudioTrack.PLAYSTATE_PLAYING) current.play()
+                    } catch (_: IllegalStateException) {
+                        output = null
+                        runCatching { current.release() }
+                        return AudioTrack.ERROR_INVALID_OPERATION
+                    }
+                    playing = true
                 }
-                playing = true
+                current
             }
-        }
-        val t = trackRef ?: return -1
-
-        var written = 0
-        try {
-            while (written < size) {
-                if (!playing || released) break
-                val n = t.write(samples, offset + written, size - written, AudioTrack.WRITE_BLOCKING)
-                if (n < 0) {
-                    return if (written > 0) written else n
+            var written = 0
+            var errorCode: Int? = null
+            var writeFailed = false
+            try {
+                while (written < size) {
+                    if (released || !playing || playbackEpoch != epoch) break
+                    val n = out.writeFloat(samples, offset + written, size - written, blocking = true)
+                    if (n < 0) {
+                        errorCode = n
+                        break
+                    }
+                    if (n == 0) break
+                    written += n
                 }
-                if (n == 0) break
-                written += n
+            } catch (_: IllegalStateException) {
+                // Barge-in paused/flushed/released the track mid-write.
+                writeFailed = true
             }
-        } catch (_: IllegalStateException) {
-            // Barge-in paused/flushed/released the track mid-write.
-            return if (written > 0) written else -1
+            if (playbackEpoch != epoch) {
+                // Cancelled while a blocking write was in flight. The track was paused and
+                // flushed by stopAndFlush, but this write may have landed afterwards; discard
+                // those late frames before releasing the gate for the next utterance.
+                discardCancelledTail(out, epoch)
+                return 0
+            }
+            if (released) return 0
+            if (errorCode != null) return if (written > 0) written else errorCode
+            if (writeFailed) return if (written > 0) written else -1
+            return written
         }
-        return written
     }
 
     /**
@@ -105,12 +140,11 @@ class NeuTtsAudioPlayer(
         val started = System.nanoTime()
         synchronized(lock) {
             playing = false
-            val t = track
+            playbackEpoch++
+            val t = output
             if (t != null && !released) {
-                runCatching {
-                    if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.pause()
-                    t.flush()
-                }
+                runCatching { if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.pause() }
+                runCatching { t.flush() }
             }
         }
         val elapsedUs = ((System.nanoTime() - started) / 1000L).coerceAtLeast(0L)
@@ -123,7 +157,7 @@ class NeuTtsAudioPlayer(
     fun pause() {
         synchronized(lock) {
             playing = false
-            track?.let { t -> runCatching { if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.pause() } }
+            output?.let { t -> runCatching { if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.pause() } }
         }
     }
 
@@ -137,66 +171,107 @@ class NeuTtsAudioPlayer(
             if (released) return
             released = true
             playing = false
-            val t = track
-            track = null
-            t?.let { tr ->
-                runCatching { tr.pause() }
-                runCatching { tr.flush() }
-                runCatching { tr.release() }
+            playbackEpoch++
+            val t = output
+            output = null
+            t?.let { out ->
+                runCatching { out.pause() }
+                runCatching { out.flush() }
+                runCatching { out.release() }
             }
         }
     }
 
-    private fun applySpeedLocked(t: AudioTrack) {
+    private fun createOutputLocked(): NeuTtsAudioOutput =
+        outputFactory().also {
+            output = it
+            appliedSpeed = Float.NaN
+        }
+
+    private fun discardCancelledTail(out: NeuTtsAudioOutput, epoch: Long) {
+        synchronized(lock) {
+            if (released || playbackEpoch == epoch) return
+            if (output === out) {
+                runCatching { out.flush() }
+            }
+        }
+    }
+
+    private fun applySpeedLocked(t: NeuTtsAudioOutput) {
         val speed = playbackSpeed
         if (!appliedSpeed.isNaN() && kotlin.math.abs(appliedSpeed - speed) < 0.001f) return
         appliedSpeed = speed
-        if (kotlin.math.abs(speed - 1f) < 0.001f) {
-            runCatching { t.playbackParams = AudioTrackPlaybackParams.speed(t, 1f) }
-            return
-        }
-        runCatching { t.playbackParams = AudioTrackPlaybackParams.speed(t, speed) }
+        runCatching { t.setSpeed(speed) }
     }
 
-    private fun createTrack(): AudioTrack {
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-            .setSampleRate(sampleRate)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-            .build()
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANT)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
-        val minBufferBytes = AudioTrack.getMinBufferSize(
-            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT,
-        ).let { if (it > 0) it else 4 * 1280 }
-        // Keep the buffer around 40-50 ms so barge-in discards almost nothing.
-        val bufferBytes = maxOf(minBufferBytes, 4 * 1200)
-        val builder = AudioTrack.Builder()
-            .setAudioAttributes(attributes)
-            .setAudioFormat(format)
-            .setBufferSizeInBytes(bufferBytes)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-        return try {
-            builder.build()
-        } catch (_: Throwable) {
-            // Some emulators/devices reject the low-latency flag; retry standard path.
-            AudioTrack.Builder()
+    private companion object {
+        fun createTrack(sampleRate: Int): AudioTrack {
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val minBufferBytes = AudioTrack.getMinBufferSize(
+                sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT,
+            ).let { if (it > 0) it else 4 * 1280 }
+            // Keep the buffer around 40-50 ms so barge-in discards almost nothing.
+            val bufferBytes = maxOf(minBufferBytes, 4 * 1200)
+            val builder = AudioTrack.Builder()
                 .setAudioAttributes(attributes)
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferBytes)
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            return try {
+                builder.build()
+            } catch (_: Throwable) {
+                // Some emulators/devices reject the low-latency flag; retry standard path.
+                AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+            }
         }
     }
+}
 
-    private object AudioTrackPlaybackParams {
-        fun speed(track: AudioTrack, speed: Float): android.media.PlaybackParams {
-            val params = runCatching { track.playbackParams }.getOrNull() ?: android.media.PlaybackParams()
-            params.setSpeed(speed)
-            return params
-        }
+private class AudioTrackOutput(private val track: AudioTrack) : NeuTtsAudioOutput {
+    override val playState: Int
+        get() = track.playState
+
+    override fun play() {
+        track.play()
+    }
+
+    override fun pause() {
+        track.pause()
+    }
+
+    override fun flush() {
+        track.flush()
+    }
+
+    override fun writeFloat(samples: FloatArray, offset: Int, size: Int, blocking: Boolean): Int =
+        track.write(
+            samples,
+            offset,
+            size,
+            if (blocking) AudioTrack.WRITE_BLOCKING else AudioTrack.WRITE_NON_BLOCKING,
+        )
+
+    override fun setSpeed(speed: Float) {
+        val params = runCatching { track.playbackParams }.getOrNull() ?: android.media.PlaybackParams()
+        params.setSpeed(speed)
+        track.playbackParams = params
+    }
+
+    override fun release() {
+        track.release()
     }
 }

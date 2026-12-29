@@ -80,5 +80,3 @@ data class OpenAiSpatialResult(
 )
 
 class OpenAiHttpException(val code: Int, message: String) : IOException(message)
-
-internal class OpenAiRequestCancelledException : IOException("OpenAI request cancelled")

@@ -8,7 +8,10 @@ import androidx.browser.customtabs.CustomTabsIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +25,7 @@ import okhttp3.Request
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -70,7 +74,7 @@ class OpenAiSubscriptionAuth(
     private var accountRevision = 0L
     private var pendingLogin: PendingLogin? = null
     private var pendingDeferred: CompletableDeferred<OpenAiLoginResult>? = null
-    private val activeServer = AtomicReference<ServerSocket?>(null)
+    private val activeServer = AtomicReference<LoopbackListener?>(null)
 
 
     val isSignedIn: Boolean
@@ -113,11 +117,7 @@ class OpenAiSubscriptionAuth(
         launchBrowser: (String) -> Unit,
     ): OpenAiLoginResult = coroutineScope {
         val server = try {
-            ServerSocket().apply {
-                reuseAddress = true
-                bind(InetSocketAddress(OpenAiAuthConfig.LOOPBACK_HOST, callbackPort), 1)
-                soTimeout = loginTimeoutMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            }
+            LoopbackListener(callbackPort, loginTimeoutMs)
         } catch (t: Throwable) {
             return@coroutineScope finishLogin(
                 pending,
@@ -129,8 +129,10 @@ class OpenAiSubscriptionAuth(
                 if (pendingLogin !== pending) return@coroutineScope OpenAiLoginResult.Cancelled
                 activeServer.set(server)
             }
+            currentCoroutineContext().ensureActive()
             launchBrowser(authorizeUrl)
-            val callback = withContext(Dispatchers.IO) { awaitLoopbackCallback(server) }
+            val callback = awaitLoopbackCallbackOrCancel(server)
+            currentCoroutineContext().ensureActive()
             val result = when {
                 !callback.error.isNullOrBlank() -> OpenAiLoginResult.Failure(
                     callback.errorDescription?.takeIf { it.isNotBlank() } ?: "OpenAI authorization failed: ${callback.error}",
@@ -150,7 +152,22 @@ class OpenAiSubscriptionAuth(
             finishLogin(pending, OpenAiLoginResult.Failure(t.message ?: "OpenAI login failed", t))
         } finally {
             activeServer.compareAndSet(server, null)
-            runCatching { server.close() }
+            server.close()
+        }
+    }
+
+    /**
+     * Runs the blocking accept on an IO worker while keeping cancellation prompt for
+     * the caller. Closing the listener unblocks accept instead of leaving the login
+     * pending until the socket timeout.
+     */
+    private suspend fun awaitLoopbackCallbackOrCancel(server: LoopbackListener): CallbackParams = coroutineScope {
+        val result = async(Dispatchers.IO) { awaitLoopbackCallback(server) }
+        try {
+            result.await()
+        } finally {
+            // Wake either accept or readLine, and release the port before exchanging tokens.
+            server.close()
         }
     }
 
@@ -165,6 +182,7 @@ class OpenAiSubscriptionAuth(
             pendingDeferred = deferred
         }
         return try {
+            currentCoroutineContext().ensureActive()
             launchBrowser(authorizeUrl)
             withTimeoutOrNull(loginTimeoutMs) { deferred.await() }
                 ?: finishLogin(pending, OpenAiLoginResult.Cancelled)
@@ -229,11 +247,15 @@ class OpenAiSubscriptionAuth(
     }
 
     private fun cancelPendingLogin() {
-        activeServer.getAndSet(null)?.let { server -> runCatching { server.close() } }
+        closeActiveServer()
         pendingLogin = null
         val waiting = pendingDeferred
         pendingDeferred = null
         waiting?.complete(OpenAiLoginResult.Cancelled)
+    }
+
+    private fun closeActiveServer() {
+        activeServer.getAndSet(null)?.close()
     }
 
     private fun finishLogin(pending: PendingLogin, result: OpenAiLoginResult): OpenAiLoginResult = synchronized(lock) {
@@ -248,6 +270,7 @@ class OpenAiSubscriptionAuth(
             is OpenAiLoginResult.Failure -> _authState.value = OpenAiAuthState.Error(result.message)
         }
         pendingLogin = null
+        closeActiveServer()
         val waiting = pendingDeferred
         pendingDeferred = null
         waiting?.complete(result)
@@ -334,15 +357,33 @@ class OpenAiSubscriptionAuth(
         }
 
         return refreshGate.withLock {
-            synchronized(lock) {
+            val toRefresh = synchronized(lock) {
                 if (revision != accountRevision) return@withLock null
                 // Another caller may have already rotated this refresh token.
                 val latest = tokenStore.load()
-                if (latest != original) return@withLock latest?.takeIf { it.hasCredentials && !it.isExpired(clock()) }
-                _authState.value = OpenAiAuthState.Refreshing(original.accountId)
+                if (latest == null || !latest.hasCredentials) {
+                    _authState.value = OpenAiAuthState.SignedOut
+                    return@withLock null
+                }
+                if (latest != original) {
+                    if (refreshOnly && latest.isApiKey) return@withLock null
+                    if (latest.isApiKey || !latest.isExpired(clock())) {
+                        _authState.value = OpenAiAuthState.SignedIn(latest)
+                        return@withLock latest
+                    }
+                }
+                if (refreshOnly && latest.isApiKey) return@withLock null
+                if (latest.refreshToken.isNullOrBlank()) {
+                    tokenStore.clear()
+                    accountRevision++
+                    _authState.value = OpenAiAuthState.SignedOut
+                    return@withLock null
+                }
+                _authState.value = OpenAiAuthState.Refreshing(latest.accountId)
+                latest
             }
             val response = try {
-                refreshTokensInternal(original)
+                refreshTokensInternal(toRefresh)
             } catch (c: CancellationException) {
                 synchronized(lock) {
                     if (revision == accountRevision) _authState.value = initialState()
@@ -350,7 +391,13 @@ class OpenAiSubscriptionAuth(
                 throw c
             }
             synchronized(lock) {
-                if (revision != accountRevision || tokenStore.load() != original) return@withLock null
+                if (revision != accountRevision) return@withLock null
+                val stored = tokenStore.load()
+                if (stored != toRefresh) {
+                    // The stored account changed while the request was in flight.
+                    _authState.value = initialState()
+                    return@withLock stored?.takeIf { it.hasCredentials && !it.isExpired(clock()) }
+                }
                 val updated = response?.session
                 when {
                     updated != null -> {
@@ -460,7 +507,35 @@ class OpenAiSubscriptionAuth(
         val errorDescription: String? = null,
     )
 
-    private fun awaitLoopbackCallback(server: ServerSocket): CallbackParams {
+    /** The listening socket and the single accepted browser connection share one lifetime. */
+    private class LoopbackListener(port: Int, timeoutMs: Long) {
+        private val listener = ServerSocket()
+        private val peer = AtomicReference<Socket?>(null)
+
+        init {
+            try {
+                listener.reuseAddress = true
+                listener.bind(InetSocketAddress(OpenAiAuthConfig.LOOPBACK_HOST, port), 1)
+                listener.soTimeout = timeoutMs.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+            } catch (failure: Throwable) {
+                close()
+                throw failure
+            }
+        }
+
+        fun accept(): Socket = listener.accept().also { socket ->
+            peer.set(socket)
+            // Cancellation can race the handoff between accept and publication.
+            if (listener.isClosed) socket.close()
+        }
+
+        fun close() {
+            runCatching { listener.close() }
+            peer.getAndSet(null)?.let { socket -> runCatching { socket.close() } }
+        }
+    }
+
+    private fun awaitLoopbackCallback(server: LoopbackListener): CallbackParams {
         try {
             server.accept().use { socket ->
                 socket.soTimeout = 10_000
@@ -496,7 +571,7 @@ class OpenAiSubscriptionAuth(
         }
     }
 
-    private fun writeHtmlResponse(socket: java.net.Socket, success: Boolean, params: Map<String, String>) {
+    private fun writeHtmlResponse(socket: Socket, success: Boolean, params: Map<String, String>) {
         val title = if (success) "Blood Aura — Finishing sign-in" else "Blood Aura — Sign-in failed"
         val heading = if (success) "Finishing sign-in" else "Sign-in was not completed"
         val detail = if (success) {

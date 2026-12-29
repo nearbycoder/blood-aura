@@ -16,7 +16,7 @@ data class SseFrame(
  * Incremental SSE parser implementing the WHATWG event-stream framing rules:
  * `event:`, `data:` (multi-line joined with `\n`), `id:`, `retry:`, comments
  * starting with `:`, and blank-line dispatch. Handles arbitrary network chunk
- * boundaries and CRLF/LF line endings.
+ * boundaries and CR/CRLF/LF line endings.
  */
 class SseFrameParser {
     private val data = StringBuilder()
@@ -24,9 +24,11 @@ class SseFrameParser {
     private var lastEventId: String? = null
     private var hasData = false
     private val lineBuffer = StringBuilder()
+    private var skipNextLf = false
 
     /** Feeds a single line (without trailing newline). */
     fun feedLine(rawLine: String, onFrame: (SseFrame) -> Unit) {
+        skipNextLf = false
         val line = rawLine.trimEnd('\r')
         if (line.isEmpty()) {
             dispatch(onFrame)
@@ -53,12 +55,26 @@ class SseFrameParser {
     /** Feeds an arbitrary raw text chunk; dispatches complete frames immediately. */
     fun feed(chunk: String, onFrame: (SseFrame) -> Unit) {
         for (ch in chunk) {
-            if (ch == '\n') {
-                val line = lineBuffer.toString()
-                lineBuffer.setLength(0)
-                feedLine(line, onFrame)
-            } else if (ch != '\r') {
-                lineBuffer.append(ch)
+            when (ch) {
+                '\r' -> {
+                    val line = lineBuffer.toString()
+                    lineBuffer.setLength(0)
+                    feedLine(line, onFrame)
+                    skipNextLf = true
+                }
+                '\n' -> {
+                    if (skipNextLf) {
+                        skipNextLf = false
+                    } else {
+                        val line = lineBuffer.toString()
+                        lineBuffer.setLength(0)
+                        feedLine(line, onFrame)
+                    }
+                }
+                else -> {
+                    skipNextLf = false
+                    lineBuffer.append(ch)
+                }
             }
         }
     }
@@ -98,10 +114,13 @@ class ResponsesStreamAccumulator {
         var itemId: String?,
         var name: String,
         val args: StringBuilder,
+        var startedEmitted: Boolean = false,
     )
 
     private val calls = LinkedHashMap<String, PendingCall>()
     private val itemToCallKey = mutableMapOf<String, String>()
+    private val callIdToCallKey = mutableMapOf<String, String>()
+    private val seenSequenceNumbers = mutableSetOf<Long>()
     private val text = StringBuilder()
 
     var responseId: String? = null
@@ -116,6 +135,10 @@ class ResponsesStreamAccumulator {
     val accumulatedText: String get() = text.toString()
 
     fun onEvent(eventName: String?, payload: JsonObject, emit: (OpenAiStreamEvent) -> Unit = {}) {
+        if (completed) return
+        payload.long("sequence_number")?.let { sequence ->
+            if (!seenSequenceNumbers.add(sequence)) return
+        }
         val type = payload["type"]?.jsonPrimitive?.contentOrNull ?: eventName ?: return
         when (type) {
             "response.output_text.delta" -> {
@@ -184,6 +207,7 @@ class ResponsesStreamAccumulator {
                     }
                     ?: "OpenAI stream error"
                 errorMessage = message
+                completed = true
             }
 
             // "response.output_text.done", "response.content_part.*", "response.created",
@@ -194,10 +218,10 @@ class ResponsesStreamAccumulator {
 
     fun toolCalls(): List<ToolCallRequest> =
         calls.values.mapIndexed { index, call ->
-            val args = call.args.toString().trim().ifEmpty { "{}" }
+            val args = call.args.toString().trim()
             ToolCallRequest(
                 callId = call.callId.ifBlank { "call_$index" },
-                name = call.name.ifBlank { "unknown" },
+                name = call.name,
                 argumentsJson = args,
             )
         }
@@ -206,7 +230,9 @@ class ResponsesStreamAccumulator {
         val itemId = payload.string("item_id")
         val callId = payload.string("call_id")
         itemId?.let { itemToCallKey[it] }?.let { key -> calls[key]?.let { return it } }
-        callId?.let { calls[it] }?.let { return it }
+        callId?.let { callIdToCallKey[it] }?.let { key -> calls[key]?.let { return it } }
+        itemId?.let { calls[it]?.let { return it } }
+        callId?.let { calls[it]?.let { return it } }
         return null
     }
 
@@ -215,29 +241,48 @@ class ResponsesStreamAccumulator {
         val rawCallId = item.string("call_id")
         val args = item.string("arguments")
         val name = item.string("name") ?: ""
-        val existingKey = itemId?.let { itemToCallKey[it] } ?: rawCallId?.takeIf { calls.containsKey(it) }
+        val existingKey = itemId?.let { itemToCallKey[it] }
+            ?: rawCallId?.let { callIdToCallKey[it] }
+            ?: itemId?.takeIf { calls.containsKey(it) }
+            ?: rawCallId?.takeIf { calls.containsKey(it) }
         val existing = existingKey?.let { calls[it] }
         if (existing == null) {
             val callId = rawCallId ?: itemId ?: return
+            val key = itemId ?: callId
             val call = PendingCall(callId = callId, itemId = itemId, name = name, args = StringBuilder())
             if (!args.isNullOrBlank()) call.args.append(args)
-            calls[callId] = call
-            if (itemId != null) itemToCallKey[itemId] = callId
-            if (initial) emit(OpenAiStreamEvent.ToolCallStarted(callId, name))
+            calls[key] = call
+            if (itemId != null) itemToCallKey[itemId] = key
+            callIdToCallKey[callId] = key
+            if (initial) {
+                emit(OpenAiStreamEvent.ToolCallStarted(callId, name))
+                call.startedEmitted = true
+            }
         } else {
-            if (!rawCallId.isNullOrBlank()) existing.callId = rawCallId
+            val key = existingKey!!
+            if (!rawCallId.isNullOrBlank()) {
+                existing.callId = rawCallId
+                callIdToCallKey[rawCallId] = key
+            }
             if (itemId != null) {
                 existing.itemId = itemId
-                itemToCallKey[itemId] = existingKey ?: existing.callId
+                itemToCallKey[itemId] = key
             }
             if (name.isNotBlank()) existing.name = name
             if (!args.isNullOrBlank()) {
                 existing.args.setLength(0)
                 existing.args.append(args)
             }
+            if (initial && !existing.startedEmitted) {
+                emit(OpenAiStreamEvent.ToolCallStarted(existing.callId, existing.name))
+                existing.startedEmitted = true
+            }
         }
     }
 
     private fun JsonObject.string(key: String): String? =
         runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    private fun JsonObject.long(key: String): Long? =
+        runCatching { this[key]?.jsonPrimitive?.contentOrNull?.toLongOrNull() }.getOrNull()
 }

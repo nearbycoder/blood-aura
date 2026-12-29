@@ -61,6 +61,7 @@ const approx = (actual, expected, epsilon = 1e-6) => {
 
 function createMockDocument() {
   const headChildren = [];
+  const listeners = new Map();
   const doc = {
     activeElement: null,
     hidden: false,
@@ -86,8 +87,19 @@ function createMockDocument() {
     getElementById(id) {
       return headChildren.find((el) => el.id === id) || null;
     },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of [...(listeners.get(type) || [])]) fn(event);
+    },
+    _listeners: listeners,
     _headChildren: headChildren,
   };
   return doc;
@@ -2107,4 +2119,81 @@ test('canvas resize and destroy tear down gesture listeners and transport', () =
   assert.equal(ctrl.render(), null);
   assert.equal(ctrl.pairDemo(), null);
   assert.equal(ctrl.disconnect(), null);
+});
+
+test('disconnect mid-gesture cancels inertia and clears stale pointers for the next session', () => {
+  const doc = createMockDocument();
+  const harness = createCompanionHarness(doc);
+  const win = createFakeWindow();
+  const clock = { now: 30_000 };
+  const ctrl = mountPuckCompanionWeb(harness.container, { window: win, now: () => clock.now });
+  ctrl.pairDemo();
+
+  // Leave pointer 1 captured mid-drag, then lose the session.
+  harness.canvas.dispatch('pointerdown', canvasEvent(1, 100, 100));
+  clock.now += 16;
+  harness.canvas.dispatch('pointermove', canvasEvent(1, 140, 150));
+  ctrl.disconnect();
+  assert.equal(harness.refs['[data-pcw-gesture-label]'].textContent, 'Tap · Drag · 2-finger scroll');
+
+  // Reconnect and tap with a new pointer id: the abandoned pointer 1 must not
+  // leave the gesture engine stuck waiting for another release.
+  ctrl.pairDemo();
+  let before = ctrl.getState().packets.length;
+  clock.now = 31_000;
+  harness.canvas.dispatch('pointerdown', canvasEvent(2, 200, 150));
+  clock.now = 31_040;
+  harness.canvas.dispatch('pointerup', canvasEvent(2, 200, 150));
+  let snap = ctrl.getState();
+  assert.equal(snap.packets.length, before + 1);
+  assert.equal(snap.packets[0].envelope.payload.tapKind, 'tap');
+
+  // A rapid drag starts an inertia glide; disconnecting must cancel its frame.
+  clock.now = 32_000;
+  harness.canvas.dispatch('pointerdown', canvasEvent(3, 100, 100));
+  clock.now += 16;
+  harness.canvas.dispatch('pointermove', canvasEvent(3, 240, 180));
+  clock.now += 16;
+  harness.canvas.dispatch('pointerup', canvasEvent(3, 240, 180));
+  assert.equal(win._rafQueue.filter(Boolean).length, 1, 'inertia glide scheduled');
+  assert.equal(ctrl.getState().inertia.active, true);
+  ctrl.disconnect();
+  assert.equal(win._rafQueue.filter(Boolean).length, 0, 'disconnect cancels pending inertia frame');
+  snap = ctrl.getState();
+  assert.equal(snap.inertia.active, false);
+  assert.equal(harness.refs['[data-pcw-gesture-label]'].textContent, 'Tap · Drag · 2-finger scroll');
+  ctrl.destroy();
+});
+
+test('backgrounding the page cancels active touchpad pointers and inertia frames', () => {
+  const doc = createMockDocument();
+  const harness = createCompanionHarness(doc);
+  const win = createFakeWindow();
+  const clock = { now: 40_000 };
+  const ctrl = mountPuckCompanionWeb(harness.container, { window: win, now: () => clock.now });
+  ctrl.pairDemo();
+
+  harness.canvas.dispatch('pointerdown', canvasEvent(1, 80, 90));
+  clock.now += 16;
+  harness.canvas.dispatch('pointermove', canvasEvent(1, 180, 150));
+  clock.now += 16;
+  harness.canvas.dispatch('pointerup', canvasEvent(1, 180, 150));
+  assert.equal(win._rafQueue.filter(Boolean).length, 1, 'inertia glide scheduled');
+
+  harness.canvas.dispatch('pointerdown', canvasEvent(2, 160, 120));
+  doc.hidden = true;
+  doc.dispatch('visibilitychange');
+  assert.equal(win._rafQueue.filter(Boolean).length, 0, 'hidden page cancels pending frame');
+  assert.equal(ctrl.getState().inertia.active, false);
+  assert.equal(harness.refs['[data-pcw-gesture-label]'].textContent, 'Tap · Drag · 2-finger scroll');
+
+  doc.hidden = false;
+  const before = ctrl.getState().packets.length;
+  clock.now = 41_000;
+  harness.canvas.dispatch('pointerdown', canvasEvent(3, 220, 160));
+  clock.now = 41_050;
+  harness.canvas.dispatch('pointerup', canvasEvent(3, 220, 160));
+  assert.equal(ctrl.getState().packets.length, before + 1);
+  assert.equal(ctrl.getState().packets[0].envelope.payload.tapKind, 'tap');
+  ctrl.destroy();
 });

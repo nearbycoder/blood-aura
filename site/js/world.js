@@ -192,6 +192,13 @@ export class SpatialWorld {
     return this.windows.find((w) => w.id === this.focusId) || null;
   }
 
+  _focusTarget(preferredId = null) {
+    const preferred = preferredId ? this.windows.find((w) => w.id === preferredId && !w.parked) : null;
+    if (preferred) return preferred.id;
+    const active = this.windows.find((w) => !w.parked);
+    return active ? active.id : null;
+  }
+
   _baseW(win) {
     return APP_BY_ID[win.appId]?.width ?? win.baseW ?? 1.0;
   }
@@ -611,7 +618,7 @@ export class SpatialWorld {
     const radiusMeters = num(opts.radiusMeters);
     this.layout = layout;
 
-    const movable = this.windows.filter((w) => (includePinned || !w.pinned) && (resetManual || !w.manual));
+    const movable = this.windows.filter((w) => !w.parked && (includePinned || !w.pinned) && (resetManual || !w.manual));
     if (!movable.length) return { arranged: 0, skipped: this.windows.length };
 
     for (const win of movable) win.parked = false;
@@ -850,7 +857,7 @@ export class SpatialWorld {
     }
     const win = this._resolveWindow(args);
     this.windows = this.windows.filter((w) => w.id !== win.id);
-    if (this.focusId === win.id) this.focusId = this.windows[this.windows.length - 1]?.id ?? null;
+    if (this.focusId === win.id) this.focusId = this._focusTarget();
     return {
       message: `Closed ${win.title} · ${this.windows.length} panel${this.windows.length === 1 ? '' : 's'} still floating.`,
       result: { closed: 1, windowId: win.id, remaining: this.windows.length },
@@ -1399,7 +1406,7 @@ export class SpatialWorld {
     this.hands = { ...this.hands, ...(snap.hands || {}) };
     this.xr = { ...this.xr, ...(snap.xr || {}) };
     this.windows = Array.isArray(snap.windows) ? snap.windows : [];
-    this.focusId = this.windows.some((w) => w.id === snap.focusId) ? snap.focusId : this.windows[0]?.id ?? null;
+    this.focusId = this._focusTarget(snap.focusId);
     for (const win of this.windows) {
       const match = /^panel-(\d+)$/.exec(win.id || '');
       if (match) this.nextId = Math.max(this.nextId, Number(match[1]) + 1);
@@ -1572,10 +1579,7 @@ export class SpatialWorld {
     const win = this.windows.find((w) => w.id === id);
     if (!win) return null;
     this.windows = this.windows.filter((w) => w.id !== id);
-    if (this.focusId === id) {
-      const next = this.windows.find((w) => !w.parked) || this.windows[0] || null;
-      this.focusId = next ? next.id : null;
-    }
+    if (this.focusId === id) this.focusId = this._focusTarget();
     this._touch('close-window', { windowId: id });
     return win;
   }

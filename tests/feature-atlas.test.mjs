@@ -128,3 +128,253 @@ test('the reel suspends outside the viewport and honors pause, reduced motion an
     assert.equal(disconnected, 1);
   }
 });
+
+function makeEventTarget() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of [...(listeners.get(type) || [])]) fn({ type, ...event });
+    },
+    listenerCount(type) {
+      return listeners.get(type)?.size || 0;
+    },
+  };
+}
+
+function makeFakeVideo() {
+  const base = makeEventTarget();
+  const video = {
+    ...base,
+    src: '',
+    poster: '',
+    paused: true,
+    currentTime: 0,
+    playCalls: 0,
+    pauseCalls: 0,
+    loadCalls: 0,
+    dataset: {},
+    play() {
+      video.playCalls += 1;
+      video.paused = false;
+      return Promise.resolve();
+    },
+    pause() {
+      video.pauseCalls += 1;
+      video.paused = true;
+    },
+    load() {
+      video.loadCalls += 1;
+    },
+    removeAttribute(name) {
+      if (name === 'src') video.src = '';
+    },
+  };
+  return video;
+}
+
+function makeFakeCard(idx) {
+  const base = makeEventTarget();
+  const classes = new Set();
+  const video = makeFakeVideo();
+  return {
+    ...base,
+    dataset: { clipIdx: String(idx) },
+    video,
+    classList: {
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+      contains(name) { return classes.has(name); },
+      toggle(name, on) {
+        if (on === undefined) {
+          if (classes.has(name)) classes.delete(name);
+          else classes.add(name);
+        } else if (on) classes.add(name);
+        else classes.delete(name);
+      },
+    },
+    querySelector(selector) {
+      return selector === '[data-hover-video]' ? video : null;
+    },
+  };
+}
+
+function makeFakeGallery() {
+  let cards = [];
+  return {
+    get innerHTML() { return ''; },
+    set innerHTML(html) {
+      cards = [];
+      if (typeof html !== 'string') return;
+      const sources = [...html.matchAll(/data-src="([^"]*)"/g)].map((m) => m[1]);
+      let sourceIdx = 0;
+      for (const match of html.matchAll(/data-clip-idx="(\d+)"/g)) {
+        const card = makeFakeCard(Number(match[1]));
+        card.video.dataset.src = sources[sourceIdx] || '';
+        sourceIdx += 1;
+        cards.push(card);
+      }
+    },
+    querySelectorAll(selector) {
+      return selector === '.atlas-card' ? cards : [];
+    },
+    querySelector() { return null; },
+    cards: () => cards,
+  };
+}
+
+function makeFakeAtlasHost() {
+  const doc = Object.assign(makeEventTarget(), { hidden: false });
+  const gallery = makeFakeGallery();
+  const closeBtn = makeEventTarget();
+  const video = makeFakeVideo();
+  const lightbox = Object.assign(makeEventTarget(), {
+    hidden: true,
+    dataset: {},
+    video,
+    close: closeBtn,
+    querySelector(selector) {
+      return {
+        '[data-lb-title]': { textContent: '' },
+        '[data-lb-summary]': { textContent: '' },
+        '[data-lb-counter]': { textContent: '' },
+        '[data-lb-video]': video,
+        '[data-lb-prev]': {},
+        '[data-lb-next]': {},
+        '[data-lb-close]': closeBtn,
+      }[selector] || null;
+    },
+  });
+  const pills = { innerHTML: '', querySelectorAll: () => [] };
+  const more = { innerHTML: '', querySelector: () => null };
+  const count = { textContent: '' };
+  const search = Object.assign(makeEventTarget(), { value: '' });
+  const host = {
+    ownerDocument: doc,
+    innerHTML: '',
+    querySelector(selector) {
+      return {
+        '[data-atlas-gallery]': gallery,
+        '[data-atlas-pills]': pills,
+        '[data-atlas-more]': more,
+        '[data-atlas-match-count]': count,
+        '[data-atlas-lightbox]': lightbox,
+        '[data-atlas-search]': search,
+        '#video-library': null,
+      }[selector] || null;
+    },
+    querySelectorAll() { return []; },
+  };
+  return { host, doc, gallery, lightbox };
+}
+
+const ATLAS_TEST_CLIPS = [
+  {
+    id: 'clip-a',
+    title: 'Clip A',
+    category: 'Cinema & Audio',
+    summary: 'First test clip',
+    durationSec: 4,
+    clipUrl: './media/clips/a.mp4',
+    posterUrl: './media/posters/a.webp',
+  },
+  {
+    id: 'clip-b',
+    title: 'Clip B',
+    category: 'Gaming',
+    summary: 'Second test clip',
+    durationSec: 5,
+    clipUrl: './media/clips/b.mp4',
+    posterUrl: './media/posters/b.webp',
+  },
+];
+
+test('atlas hover previews release video sources after leave, hide, or re-render', () => {
+  const { host, doc, gallery } = makeFakeAtlasHost();
+  const ctrl = mountFeatureAtlas(host, { clips: ATLAS_TEST_CLIPS, libraryOnly: true });
+  const [cardA] = gallery.cards();
+  const video = cardA.video;
+
+  cardA.dispatch('mouseenter');
+  assert.equal(video.src, './media/clips/a.mp4');
+  assert.equal(video.paused, false);
+  assert.equal(cardA.classList.contains('is-playing'), true);
+
+  cardA.dispatch('mouseleave');
+  assert.equal(video.paused, true);
+  assert.equal(video.src, '');
+  assert.ok(video.loadCalls >= 1, 'leaving the card aborts the media resource');
+  assert.equal(cardA.classList.contains('is-playing'), false);
+
+  // Re-hovering starts the preview again from the lazy data-src.
+  cardA.dispatch('mouseenter');
+  assert.equal(video.src, './media/clips/a.mp4');
+  assert.equal(video.paused, false);
+
+  // Hiding the tab aborts an active hover preview instead of decoding ahead.
+  doc.hidden = true;
+  doc.dispatch('visibilitychange');
+  assert.equal(video.paused, true);
+  assert.equal(video.src, '');
+  assert.equal(cardA.classList.contains('is-playing'), false);
+
+  doc.hidden = false;
+  doc.dispatch('visibilitychange');
+  assert.equal(video.src, '', 'returning to the tab does not auto-download a hover preview');
+
+  // Filtering/searching rerenders the gallery; any playing preview must stop first.
+  cardA.dispatch('mouseenter');
+  assert.equal(video.src, './media/clips/a.mp4');
+  ctrl.setQuery('Clip A');
+  assert.equal(video.paused, true);
+  assert.equal(video.src, '');
+  assert.equal(cardA.classList.contains('is-playing'), false);
+
+  ctrl.destroy();
+  assert.equal(doc.listenerCount('visibilitychange'), 0);
+});
+
+test('atlas lightbox stops hover playback, releases media on close, and pauses on hide', () => {
+  const { host, doc, gallery, lightbox } = makeFakeAtlasHost();
+  const ctrl = mountFeatureAtlas(host, { clips: ATLAS_TEST_CLIPS, libraryOnly: true });
+  const [cardA, cardB] = gallery.cards();
+
+  cardA.dispatch('mouseenter');
+  assert.equal(cardA.video.paused, false);
+  cardA.dispatch('click');
+
+  assert.equal(cardA.video.paused, true, 'opening the lightbox stops the hover preview');
+  assert.equal(cardA.video.src, '');
+  assert.equal(lightbox.hidden, false);
+  assert.equal(lightbox.video.src, './media/clips/a.mp4');
+  assert.equal(lightbox.video.paused, false);
+
+  doc.hidden = true;
+  doc.dispatch('visibilitychange');
+  assert.equal(lightbox.video.paused, true, 'hidden tab pauses active lightbox playback');
+  doc.hidden = false;
+  doc.dispatch('visibilitychange');
+  assert.equal(lightbox.video.paused, false, 'visible tab resumes active lightbox playback');
+
+  lightbox.close.dispatch('click');
+  assert.equal(lightbox.hidden, true);
+  assert.equal(lightbox.video.paused, true);
+  assert.equal(lightbox.video.src, '');
+  assert.ok(lightbox.video.loadCalls >= 1, 'closing the lightbox aborts the media resource');
+
+  cardB.dispatch('click');
+  assert.equal(lightbox.hidden, false);
+  assert.equal(lightbox.video.src, './media/clips/b.mp4');
+  assert.equal(lightbox.video.paused, false);
+
+  ctrl.destroy();
+  assert.equal(lightbox.video.paused, true);
+  assert.equal(lightbox.video.src, '');
+  assert.equal(doc.listenerCount('visibilitychange'), 0);
+});

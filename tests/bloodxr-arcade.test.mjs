@@ -1837,6 +1837,69 @@ test('probing another world selects it and keeps per-world probe results', async
   assert.equal(await controller.probeWasm('unknown'), null);
 });
 
+test('overlapping probes keep per-world loading and results isolated across world switches', async () => {
+  const pending = new Map();
+  const { controller } = setupEnv({ world: 'blood-aura' }, {
+    fetch: (url) => new Promise((resolve) => pending.set(url, resolve)),
+  });
+  const probeA = controller.probeWasm();
+  assert.match(controller.elements.wasmStatus.textContent, /Probing native WASM/);
+  assert.equal(controller.elements.probeButton.getAttribute('aria-busy'), 'true');
+
+  controller.selectWorld('aura-pulse');
+  assert.match(controller.elements.wasmStatus.textContent, /idle/);
+  const probeB = controller.probeWasm();
+  assert.match(controller.elements.wasmStatus.textContent, /Probing native WASM · \.\/xr\/aura-pulse\.wasm/);
+
+  // Switching back to a world whose probe is still in flight restores its loading UI.
+  controller.selectWorld('blood-aura');
+  assert.match(controller.elements.wasmStatus.textContent, /Probing native WASM · \.\/xr\/blood-aura\.wasm/);
+  assert.equal(controller.elements.probeButton.getAttribute('aria-busy'), 'true');
+
+  controller.selectWorld('aura-pulse');
+  assert.match(controller.elements.wasmStatus.textContent, /Probing native WASM · \.\/xr\/aura-pulse\.wasm/);
+
+  // Resolve the newer world first; the older slow world must not clobber its status.
+  pending.get('./xr/aura-pulse.wasm')(mockResponse(VALID_WASM));
+  await probeB;
+  assert.equal(controller.getState().probeState.worldId, 'aura-pulse');
+  assert.equal(controller.getState().probeState.status, 'ok');
+  assert.equal(controller.elements.wasmStatus.getAttribute('data-state'), 'ok');
+
+  pending.get('./xr/blood-aura.wasm')(mockResponse(VALID_WASM));
+  await probeA;
+  assert.equal(controller.getState().worldId, 'aura-pulse');
+  assert.equal(controller.getState().probeState.worldId, 'aura-pulse');
+  assert.equal(controller.getState().probeState.status, 'ok');
+  assert.equal(controller.elements.wasmStatus.getAttribute('data-state'), 'ok');
+
+  // Each world retains its own completed probe UI when revisited.
+  controller.selectWorld('blood-aura');
+  assert.equal(controller.getState().probeState.worldId, 'blood-aura');
+  assert.equal(controller.elements.wasmStatus.getAttribute('data-state'), 'ok');
+  controller.selectWorld('aura-pulse');
+  assert.equal(controller.getState().probeState.worldId, 'aura-pulse');
+  assert.equal(controller.elements.wasmStatus.getAttribute('data-state'), 'ok');
+});
+
+test('an older duplicate probe cannot overwrite a newer probe result for the same world', async () => {
+  const resolutions = [];
+  const { controller } = setupEnv({ world: 'aura-zen' }, {
+    fetch: () => new Promise((resolve) => resolutions.push(resolve)),
+  });
+  const first = controller.probeWasm();
+  const second = controller.probeWasm();
+  assert.equal(resolutions.length, 2);
+  resolutions[1](mockResponse(VALID_WASM));
+  await second;
+  assert.equal(controller.getState().probeState.status, 'ok');
+  resolutions[0](mockResponse(VALID_WASM, { ok: false, status: 503 }));
+  await first;
+  assert.equal(controller.getState().probeState.status, 'ok');
+  assert.equal(controller.getState().wasmProbe.ok, true);
+  assert.equal(controller.elements.wasmStatus.getAttribute('data-state'), 'ok');
+});
+
 /* ══════════════════════════════════════════════════════════════════════════
    9. Canvas rendering, interaction, animation & teardown
    ══════════════════════════════════════════════════════════════════════════ */

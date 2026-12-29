@@ -630,6 +630,22 @@ export function groupPaletteResults(results) {
 }
 
 /**
+ * Splits ranked results into contiguous group runs so rendering keeps the same
+ * order as the result array (DOM option indexes and `aria-activedescendant`
+ * must match navigation/selection indexes even when a group appears again later).
+ */
+function groupPaletteRuns(results) {
+  const runs = [];
+  for (const result of results || []) {
+    const label = result && (result.groupLabel || result.group) ? String(result.groupLabel || result.group) : 'Commands';
+    const last = runs[runs.length - 1];
+    if (last && last.label === label) last.items.push(result);
+    else runs.push({ label, group: label, items: [result] });
+  }
+  return runs;
+}
+
+/**
  * Searches and ranks palette items.
  *
  * - Empty query → recents first (most recent first), then catalog order.
@@ -1317,7 +1333,7 @@ export function mountCommandPalette(options = {}) {
   function renderList() {
     const results = state.results;
     const active = results[state.activeIndex] || null;
-    const groups = groupPaletteResults(results);
+    const groups = groupPaletteRuns(results);
     state.groups = groups;
 
     let html = '';

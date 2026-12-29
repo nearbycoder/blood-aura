@@ -108,6 +108,53 @@ function isWasmRequest(url) {
   return /\.wasm$/i.test(url.pathname);
 }
 
+function resourceKind(input) {
+  let pathname;
+  try {
+    pathname = resolveUrl(input).pathname.toLowerCase();
+  } catch {
+    return 'asset';
+  }
+  if (pathname.endsWith('/') || /\.(?:html?|xhtml)$/.test(pathname)) return 'document';
+  if (/\.wasm$/.test(pathname)) return 'wasm';
+  if (/\.m?js$/.test(pathname)) return 'script';
+  if (/\.css$/.test(pathname)) return 'style';
+  if (/\.(?:json|webmanifest)$/.test(pathname)) return 'json';
+  if (/\.(?:svg|png|jpe?g|webp|gif|ico)$/.test(pathname)) return 'image';
+  return 'asset';
+}
+
+function hasExpectedContentType(type, kind) {
+  if (!type) return true;
+  const html = type === 'text/html' || type === 'application/xhtml+xml';
+  if (kind === 'document') return html;
+  if (html) return false;
+  if (kind === 'wasm') {
+    return type === 'application/wasm' || type === 'application/octet-stream' || type === 'binary/octet-stream';
+  }
+  if (kind === 'script') return /(?:javascript|ecmascript)/.test(type);
+  if (kind === 'style') return type === 'text/css';
+  if (kind === 'json') return type === 'application/json' || type === 'text/json' || type.endsWith('+json');
+  if (kind === 'image') return type.startsWith('image/');
+  return true;
+}
+
+function isUsableResponse(response, kind) {
+  if (!response?.ok || response.status === 206 || response.status === 204 || response.status === 205) return false;
+  if (response.type === 'opaque' || response.type === 'opaqueredirect' || response.type === 'error') return false;
+  if (response.redirected) return false;
+  if (response.url) {
+    try {
+      const finalUrl = new URL(response.url, BASE_URL);
+      if (finalUrl.origin !== BASE_URL.origin || !finalUrl.pathname.startsWith(BASE_URL.pathname)) return false;
+    } catch {
+      return false;
+    }
+  }
+  const type = response.headers.get('content-type') || '';
+  return hasExpectedContentType(type.split(';')[0].trim().toLowerCase(), kind);
+}
+
 async function openCache(name) {
   try {
     return await getCaches().open(name);
@@ -116,16 +163,28 @@ async function openCache(name) {
   }
 }
 
-async function match(cache, request, options) {
+function validCacheCopy(response, kind) {
+  if (isUsableResponse(response, kind) &&
+      !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control') || '')) {
+    return true;
+  }
+  // Release a rejected copy without cancelling the response still in use by the page.
+  response?.body?.cancel?.().catch(() => {});
+  return false;
+}
+
+async function match(cache, request, options, kind = resourceKind(request)) {
   try {
-    return await cache?.match(request, options);
+    // Older workers may already have stored an HTML error page under a binary or script URL.
+    const response = await cache?.match(request, options);
+    if (validCacheCopy(response, kind)) return response;
   } catch {
     return undefined;
   }
 }
 
-async function store(cache, request, response) {
-  if (!cache || !response?.ok || response.status === 206) return false;
+async function store(cache, request, response, kind = resourceKind(request)) {
+  if (!validCacheCopy(response, kind) || !cache) return false;
   try {
     await cache.put(request, response);
     return true;
@@ -182,14 +241,15 @@ function offline(message) {
 
 async function cachedAsset(request, event, isWasm) {
   const cache = await openCache(isWasm ? WASM_CACHE : SHELL_CACHE);
-  const cached = await match(cache, request);
+  const kind = isWasm ? 'wasm' : resourceKind(request);
+  const cached = await match(cache, request, undefined, kind);
   const network = (async () => {
     try {
       const fresh = await getFetch()(request, isWasm ? { cache: 'no-cache' } : undefined);
       if (fresh.ok && cache) {
-        if (cached) await store(cache, request, fresh);
+        if (cached) await store(cache, request, fresh, kind);
         else {
-          const writing = store(cache, request, fresh.clone());
+          const writing = store(cache, request, fresh.clone(), kind);
           if (event?.waitUntil) event.waitUntil(writing);
           else await writing;
         }
@@ -222,20 +282,28 @@ function staleWhileRevalidate(request, event) {
 
 async function networkFirstNavigation(request, event) {
   const cache = openCache(SHELL_CACHE);
+  let response = null;
   try {
-    const response = await getFetch()(request);
-    if (response.ok) {
-      const writing = store(await cache, request, response.clone());
-      if (event?.waitUntil) event.waitUntil(writing);
-      else await writing;
-    }
-    return response;
+    response = await getFetch()(request);
   } catch {
-    const shell = await cache;
-    return await match(shell, request, { ignoreSearch: true }) ||
-      await match(shell, resolveUrl('./index.html').href) ||
-      await match(shell, BASE_URL.href) || offline('Offline');
+    response = null;
   }
+  // Preserve deliberate client errors. Offline fallback is for an unavailable
+  // server, a failed fetch or an unexpected document such as a captive portal.
+  if (response?.status >= 400 && response.status < 500) return response;
+  if (isUsableResponse(response, 'document')) {
+    const writing = store(await cache, request, response.clone(), 'document');
+    if (event?.waitUntil) event.waitUntil(writing);
+    else await writing;
+    return response;
+  }
+  const shell = await cache;
+  const fallback = await match(shell, request, { ignoreSearch: true }, 'document') ||
+    await match(shell, resolveUrl('./index.html').href) ||
+    await match(shell, BASE_URL.href);
+  if (fallback) return fallback;
+  if (response) return response;
+  return offline('Offline');
 }
 
 function handleFetch(event) {

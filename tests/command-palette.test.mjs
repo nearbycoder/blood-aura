@@ -899,6 +899,59 @@ test('ArrowDown/ArrowUp navigation wraps, clamps and updates aria-activedescenda
   controller.destroy();
 });
 
+test('rendered options, indexes and active descendant stay aligned with ranked results', () => {
+  const { doc, controller, actions, root, input, list } = setupMount({
+    recentIds: ['world-aura-zen', 'lab-trackir-demo'],
+  });
+  controller.open();
+  const state = controller.getState();
+  assert.equal(state.results[0].id, 'world-aura-zen');
+  assert.equal(state.results[1].id, 'lab-trackir-demo');
+
+  const parseOptions = () =>
+    Array.from(
+      list.innerHTML.matchAll(
+        /<div class="cp-item([^"]*)" id="([^"]+)" role="option" aria-selected="([^"]+)" data-cp-item data-cp-index="(\d+)" data-cp-id="([^"]+)"/g,
+      ),
+      (match) => ({
+        active: match[1].includes('is-active'),
+        id: match[2],
+        selected: match[3],
+        index: Number(match[4]),
+        itemId: match[5],
+      }),
+    );
+
+  const options = parseOptions();
+  assert.equal(options.length, state.results.length);
+  options.forEach((option, position) => {
+    const result = state.results[position];
+    const isActive = position === state.activeIndex;
+    assert.equal(option.index, position, `option ${position} data-cp-index matches result index`);
+    assert.equal(option.itemId, result.id, `option ${position} renders ${result.id}`);
+    assert.equal(option.active, isActive, `option ${position} active styling matches activeIndex`);
+    assert.equal(option.selected, isActive ? 'true' : 'false');
+  });
+  assert.equal(input.getAttribute('aria-activedescendant'), `${root.id}-option-${state.activeIndex}`);
+  assert.equal(options[state.activeIndex].id, input.getAttribute('aria-activedescendant'));
+
+  keydown(doc, 'ArrowDown');
+  const moved = controller.getState();
+  assert.equal(moved.activeIndex, 1);
+  assert.equal(moved.activeId, 'lab-trackir-demo');
+  assert.equal(input.getAttribute('aria-activedescendant'), `${root.id}-option-1`);
+  const movedOptions = parseOptions();
+  assert.equal(movedOptions[1].id, `${root.id}-option-1`);
+  assert.equal(movedOptions[1].itemId, 'lab-trackir-demo');
+  assert.equal(movedOptions[1].active, true);
+  assert.equal(movedOptions[0].active, false);
+
+  keydown(doc, 'Enter');
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].item.id, 'lab-trackir-demo', 'Enter executes the visibly active option');
+  controller.destroy();
+});
+
 test('Enter executes the active item, closes the palette and records recency', () => {
   const { doc, controller, actions, input } = setupMount();
   controller.open();

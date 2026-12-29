@@ -386,21 +386,86 @@ export function mountDemoReelCinema(containerEl, options = {}) {
 export function mountFeatureAtlas(containerEl, options = {}) {
   if (!containerEl) return null;
   const manifestUrl = options.manifestUrl || './media/demo-manifest.json';
+  const doc =
+    containerEl.ownerDocument ||
+    (typeof document !== 'undefined' ? document : null);
 
   let allClips = Array.isArray(options.clips) ? options.clips : [];
   let activeCategory = 'All';
   let query = '';
   let showAll = false;
   let lightboxIndex = -1;
+  let activeHover = null;
+  let resumeAfterHidden = null;
 
   const getCategories = () => {
     const cats = [...new Set(allClips.map((c) => c.category))];
     return ['All', ...cats];
   };
 
+  // Drop the media resource so paused/closed previews stop downloading and
+  // release their decoder instead of lingering attached to the DOM.
+  function releaseVideo(video) {
+    if (!video) return;
+    if (typeof video.pause === 'function') {
+      try {
+        video.pause();
+      } catch {
+        // Ignore pause errors from detached/media-less elements.
+      }
+    }
+    try {
+      if (typeof video.removeAttribute === 'function') {
+        video.removeAttribute('src');
+        if (typeof video.load === 'function') video.load();
+      } else if ('src' in video) {
+        video.src = '';
+      }
+    } catch {
+      // Ignore reset errors on stubbed media elements.
+    }
+  }
+
+  function stopHoverPreview() {
+    if (!activeHover) return;
+    const { card, video } = activeHover;
+    activeHover = null;
+    card?.classList?.remove('is-playing');
+    releaseVideo(video);
+  }
+
+  function onVisibilityChange() {
+    if (!doc) return;
+    if (doc.hidden) {
+      stopHoverPreview();
+      const lbEl = containerEl.querySelector('[data-atlas-lightbox]');
+      const videoEl =
+        lbEl && !lbEl.hidden ? lbEl.querySelector('[data-lb-video]') : null;
+      if (videoEl && !videoEl.paused) {
+        resumeAfterHidden = { video: videoEl, lightbox: lbEl };
+        videoEl.pause?.();
+      }
+      return;
+    }
+    const pending = resumeAfterHidden;
+    resumeAfterHidden = null;
+    if (!pending) return;
+    const lbEl = containerEl.querySelector('[data-atlas-lightbox]');
+    if (
+      lbEl &&
+      lbEl === pending.lightbox &&
+      !lbEl.hidden &&
+      pending.video &&
+      pending.video.src
+    ) {
+      pending.video.play?.().catch?.(() => {});
+    }
+  }
+
   function openLightbox(filteredClips, idx) {
     const lb = containerEl.querySelector('[data-atlas-lightbox]');
     if (!lb || !filteredClips[idx]) return;
+    stopHoverPreview();
     lightboxIndex = idx;
     const clip = filteredClips[idx];
     const titleEl = lb.querySelector('[data-lb-title]');
@@ -422,8 +487,9 @@ export function mountFeatureAtlas(containerEl, options = {}) {
   function closeLightbox() {
     const lb = containerEl.querySelector('[data-atlas-lightbox]');
     if (!lb) return;
+    resumeAfterHidden = null;
     const videoEl = lb.querySelector('[data-lb-video]');
-    videoEl?.pause?.();
+    releaseVideo(videoEl);
     lb.hidden = true;
     lightboxIndex = -1;
   }
@@ -434,6 +500,7 @@ export function mountFeatureAtlas(containerEl, options = {}) {
     const moreHost = containerEl.querySelector('[data-atlas-more]');
     const countHost = containerEl.querySelector('[data-atlas-match-count]');
     if (!galleryHost || !pillsHost) return;
+    stopHoverPreview();
 
     const categories = getCategories();
     pillsHost.innerHTML = categories
@@ -482,17 +549,30 @@ export function mountFeatureAtlas(containerEl, options = {}) {
       const idx = Number(card.dataset.clipIdx);
       const vid = card.querySelector('[data-hover-video]');
       card.addEventListener('mouseenter', () => {
-        if (!vid || globalThis.navigator?.onLine === false || globalThis.navigator?.connection?.saveData) return;
+        if (
+          !vid ||
+          doc?.hidden ||
+          globalThis.navigator?.onLine === false ||
+          globalThis.navigator?.connection?.saveData
+        ) {
+          return;
+        }
+        if (activeHover && activeHover.video !== vid) stopHoverPreview();
+        activeHover = { card, video: vid };
         if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
         card.classList.add('is-playing');
         vid.play?.().catch?.(() => {});
       });
       card.addEventListener('mouseleave', () => {
         if (!vid) return;
+        if (activeHover?.video === vid) activeHover = null;
         card.classList.remove('is-playing');
-        vid.pause?.();
+        releaseVideo(vid);
       });
-      card.addEventListener('click', () => openLightbox(visible, idx));
+      card.addEventListener('click', () => {
+        if (activeHover?.video === vid) stopHoverPreview();
+        openLightbox(visible, idx);
+      });
     });
 
     if (moreHost) {
@@ -630,6 +710,9 @@ export function mountFeatureAtlas(containerEl, options = {}) {
   if (typeof document !== 'undefined') {
     document.addEventListener('keydown', onKeyDown);
   }
+  if (doc && typeof doc.addEventListener === 'function') {
+    doc.addEventListener('visibilitychange', onVisibilityChange);
+  }
 
   if (allClips.length) {
     renderGallery();
@@ -660,6 +743,10 @@ export function mountFeatureAtlas(containerEl, options = {}) {
       if (typeof document !== 'undefined') {
         document.removeEventListener('keydown', onKeyDown);
       }
+      if (doc && typeof doc.removeEventListener === 'function') {
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      stopHoverPreview();
       closeLightbox();
       containerEl.innerHTML = '';
     },

@@ -46,6 +46,7 @@ export class SpatialStage {
     this.pointer = { x: 0, y: 0, inside: false, nx: 0, ny: 0 };
     this.hover = null;
     this.drag = null;
+    this._pointerId = null;
     this.flash = 0;
     this.fps = 60;
     this.onToast = options.onToast || (() => {});
@@ -119,6 +120,7 @@ export class SpatialStage {
       if (visible) {
         this._resumeFrameLoop();
       } else {
+        this._cancelPointer();
         cancelAnimationFrame(this._raf);
         this._raf = 0;
       }
@@ -240,6 +242,33 @@ export class SpatialStage {
     };
   }
 
+  _eventFromOtherPointer(event) {
+    return this._pointerId != null && event?.pointerId != null && event.pointerId !== this._pointerId;
+  }
+
+  _endPointerDrag(event, { releaseCapture = true } = {}) {
+    const drag = this.drag;
+    const pointerId = this._pointerId;
+    this.drag = null;
+    this._pointerId = null;
+    if (releaseCapture && pointerId != null) {
+      try {
+        this.canvas.releasePointerCapture(pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (drag && drag.mode === 'look' && !drag.moved && this.interactive) {
+      // A plain click on empty space clears the hover highlight until the pointer moves again.
+      this.hover = null;
+    }
+    if (event && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      this._refreshCursor(this._localPoint(event));
+    } else {
+      this._refreshCursor();
+    }
+  }
+
   _refreshCursor(over) {
     if (!this.interactive) {
       this.canvas.style.cursor = this.drag?.mode === 'look' ? 'grabbing' : 'grab';
@@ -263,6 +292,7 @@ export class SpatialStage {
     const opts = { passive: false };
 
     this._onPointerMove = (event) => {
+      if (this._eventFromOtherPointer(event)) return;
       const point = this._localPoint(event);
       this.pointer = { ...point };
       if (point.inside) {
@@ -312,13 +342,16 @@ export class SpatialStage {
 
     this._onPointerDown = (event) => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (this._pointerId != null || this.drag) return;
       const point = this._localPoint(event);
       this.pointer = { ...point };
-      this._pointerId = event.pointerId;
-      try {
-        canvas.setPointerCapture(event.pointerId);
-      } catch {
-        /* not fatal */
+      this._pointerId = event.pointerId ?? null;
+      if (this._pointerId != null) {
+        try {
+          canvas.setPointerCapture(this._pointerId);
+        } catch {
+          /* not fatal */
+        }
       }
 
       if (!this.interactive) {
@@ -367,18 +400,25 @@ export class SpatialStage {
     };
 
     this._onPointerUp = (event) => {
-      const drag = this.drag;
-      this.drag = null;
-      try {
-        if (this._pointerId != null) canvas.releasePointerCapture(this._pointerId);
-      } catch {
-        /* ignore */
-      }
-      if (drag && drag.mode === 'look' && !drag.moved && this.interactive) {
-        // A plain click on empty space clears the hover highlight until the pointer moves again.
-        this.hover = null;
-      }
-      this._refreshCursor(this._localPoint(event));
+      if (this._eventFromOtherPointer(event)) return;
+      this._endPointerDrag(event);
+    };
+
+    this._onLostPointerCapture = (event) => {
+      if (this._eventFromOtherPointer(event)) return;
+      if (!this.drag && this._pointerId == null) return;
+      this._endPointerDrag(null, { releaseCapture: false });
+    };
+
+    this._onWindowPointerEnd = (event) => {
+      if (!this.drag && this._pointerId == null) return;
+      if (this._eventFromOtherPointer(event)) return;
+      this._endPointerDrag(event);
+    };
+
+    this._cancelPointer = () => {
+      if (this.drag || this._pointerId != null) this._endPointerDrag(null);
+      this._onPointerLeave();
     };
 
     this._onPointerLeave = () => {
@@ -428,6 +468,11 @@ export class SpatialStage {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key;
+      if (event.repeat && key !== '[' && key !== ']') {
+        // Ignore key auto-repeat for one-shot commands (pin/close/tool toggles).
+        if (key === 'Delete' || key === 'Backspace') event.preventDefault();
+        return;
+      }
       let handled = true;
       if (key >= '1' && key <= '5') {
         const mode = MODES[Number(key) - 1];
@@ -459,19 +504,33 @@ export class SpatialStage {
     canvas.addEventListener('pointerdown', this._onPointerDown);
     canvas.addEventListener('pointerup', this._onPointerUp);
     canvas.addEventListener('pointercancel', this._onPointerUp);
+    canvas.addEventListener('lostpointercapture', this._onLostPointerCapture);
     canvas.addEventListener('pointerleave', this._onPointerLeave);
     canvas.addEventListener('wheel', this._onWheel, opts);
     canvas.addEventListener('dblclick', this._onDoubleClick);
+    const canListenWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
+    if (canListenWindow) {
+      window.addEventListener('pointerup', this._onWindowPointerEnd);
+      window.addEventListener('pointercancel', this._onWindowPointerEnd);
+      window.addEventListener('blur', this._cancelPointer);
+    }
     if (this.interactive && this.root) this.root.addEventListener('keydown', this._onKeyDown);
 
     this._unbind = () => {
+      this._cancelPointer();
       canvas.removeEventListener('pointermove', this._onPointerMove);
       canvas.removeEventListener('pointerdown', this._onPointerDown);
       canvas.removeEventListener('pointerup', this._onPointerUp);
       canvas.removeEventListener('pointercancel', this._onPointerUp);
+      canvas.removeEventListener('lostpointercapture', this._onLostPointerCapture);
       canvas.removeEventListener('pointerleave', this._onPointerLeave);
       canvas.removeEventListener('wheel', this._onWheel, opts);
       canvas.removeEventListener('dblclick', this._onDoubleClick);
+      if (canListenWindow) {
+        window.removeEventListener('pointerup', this._onWindowPointerEnd);
+        window.removeEventListener('pointercancel', this._onWindowPointerEnd);
+        window.removeEventListener('blur', this._cancelPointer);
+      }
       if (this.root) this.root.removeEventListener('keydown', this._onKeyDown);
     };
   }

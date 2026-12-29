@@ -27,6 +27,9 @@ export class VoiceConsole {
     this.cloneTimer = 0;
     this.cloneTick = 0;
     this.copyTimer = 0;
+    this.focusTimer = 0;
+    this.pulseTimer = 0;
+    this._destroyed = false;
     this._lastSpeakerKey = '';
     this.state = 'idle';
 
@@ -117,6 +120,7 @@ export class VoiceConsole {
       } catch {
         copied = false;
       }
+      if (this._destroyed) return;
       if (!copied) {
         try {
           const area = this.doc.createElement('textarea');
@@ -164,7 +168,9 @@ export class VoiceConsole {
       const target = this.el.voiceConsole || input;
       target.scrollIntoView({ behavior: options.instant ? 'auto' : 'smooth', block: 'center' });
     }
-    window.setTimeout(() => {
+    window.clearTimeout(this.focusTimer);
+    this.focusTimer = window.setTimeout(() => {
+      if (this._destroyed) return;
       input.focus({ preventScroll: true });
       this._pulseOrb('listening');
     }, options.instant ? 0 : 260);
@@ -173,7 +179,9 @@ export class VoiceConsole {
   _pulseOrb(state) {
     if (this.state !== 'idle') return;
     this._setOrb(state);
-    window.setTimeout(() => {
+    window.clearTimeout(this.pulseTimer);
+    this.pulseTimer = window.setTimeout(() => {
+      if (this._destroyed) return;
       if (this.state === state && this.state !== 'speaking' && this.state !== 'thinking') this._setOrb('idle');
     }, 1600);
   }
@@ -400,12 +408,12 @@ export class VoiceConsole {
         if (this.el.voiceReply) this.el.voiceReply.textContent = reply;
         if (this.el.captionText) this.el.captionText.textContent = reply;
         if (this.el.voiceStatus) this.el.voiceStatus.textContent = reply;
-        if (payload) {
-          this.el.voiceConsole?.dispatchEvent(new CustomEvent('aura:voice-done', { detail: payload, bubbles: true }));
-        }
         this._setOrb('idle');
         this._hideCaptionsSoon(3400);
         this.el.voiceConsole?.classList.remove('is-busy');
+        if (payload) {
+          this.el.voiceConsole?.dispatchEvent(new CustomEvent('aura:voice-done', { detail: payload, bubbles: true }));
+        }
         return;
       }
       shown += (index ? ' ' : '') + words[index];
@@ -455,8 +463,13 @@ export class VoiceConsole {
   }
 
   destroy() {
+    this._destroyed = true;
+    this.runId += 1;
     this._unsubscribe?.();
+    this._unsubscribe = null;
     this._clearTimers();
+    window.clearTimeout(this.focusTimer);
+    window.clearTimeout(this.pulseTimer);
     window.clearTimeout(this.cloneTimer);
     window.clearInterval(this.cloneTick);
     window.clearTimeout(this.copyTimer);

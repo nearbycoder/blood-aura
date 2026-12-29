@@ -133,7 +133,9 @@ export function createStaticServer(options = {}) {
       'Content-Type': type,
       'Content-Length': stats.size,
       'Last-Modified': stats.mtime.toUTCString(),
-      'Cache-Control': 'no-store',
+      // Revalidate static files on each network request, while allowing the
+      // service worker to keep a copy for the offline player.
+      'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       ...extraHeaders,
     };

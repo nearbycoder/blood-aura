@@ -3643,6 +3643,9 @@ export function mountBloodXrArcade(containerEl, options = {}) {
   };
 
   const probes = new Map();
+  const probeStates = new Map();
+  const probeVersions = new Map();
+  let probeVersionSeq = 0;
   let destroyed = false;
   let rafId = null;
   let timerId = null;
@@ -4109,6 +4112,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
         `Live ${world.title} 3D preview stage. Drag or use arrow keys to orbit, click or press Enter to interact. ${world.gesture}`,
       );
     }
+    state.probeState = probeStates.get(world.id) || null;
     updateWasmUI(world);
   }
 
@@ -4203,16 +4207,21 @@ export function mountBloodXrArcade(containerEl, options = {}) {
     return world;
   }
 
-  function finishProbe(world, result) {
-    if (!destroyed) {
+  function finishProbe(world, result, version) {
+    if (!destroyed && probeVersions.get(world.id) === version) {
+      probeVersions.delete(world.id);
       probes.set(world.id, result);
-      state.probeState = {
+      const nextState = {
         status: result.ok ? 'ok' : 'error',
         worldId: world.id,
         url: world.wasmPath,
         result,
       };
-      if (state.worldId === world.id) updateWasmUI(world);
+      probeStates.set(world.id, nextState);
+      if (state.worldId === world.id) {
+        state.probeState = nextState;
+        updateWasmUI(world);
+      }
     }
     return result;
   }
@@ -4236,7 +4245,10 @@ export function mountBloodXrArcade(containerEl, options = {}) {
       updateWorldUI(world);
       if (!state.running) renderFrame(state.time);
     }
+    const version = ++probeVersionSeq;
+    probeVersions.set(world.id, version);
     state.probeState = { status: 'loading', worldId: world.id, url: world.wasmPath };
+    probeStates.set(world.id, state.probeState);
     updateWasmUI(world);
 
     const base = { worldId: world.id, url: world.wasmPath };
@@ -4252,7 +4264,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
         exports: [],
         exportNames: [],
         error: 'fetch-unavailable',
-      }));
+      }, version));
     }
 
     let request;
@@ -4332,7 +4344,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
         exportNames: [],
         error: error && error.message ? String(error.message) : 'fetch-failed',
       }))
-      .then((result) => finishProbe(world, result));
+      .then((result) => finishProbe(world, result, version));
   }
 
   /* ── Interaction / animation ──────────────────────────────────────────── */

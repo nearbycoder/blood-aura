@@ -1022,6 +1022,20 @@ function hasClass(el, name) {
     .includes(name);
 }
 
+function nodeContains(container, node) {
+  if (!container || !node) return false;
+  if (container === node) return true;
+  if (typeof container.contains === 'function') return container.contains(node);
+  let cursor = node.parentNode ?? null;
+  let depth = 0;
+  while (cursor && depth < 64) {
+    if (cursor === container) return true;
+    cursor = cursor.parentNode ?? null;
+    depth += 1;
+  }
+  return false;
+}
+
 const KIND_BADGE = {
   keyboard: 'Keys',
   gesture: 'Bare-hand',
@@ -1070,6 +1084,7 @@ export function mountShortcutsOverlay(options = {}) {
     lastGamepadInput: null,
     activeShortcutIds: [],
     visibleIds: [],
+    lastFocused: null,
   };
   let destroyed = false;
 
@@ -1423,10 +1438,17 @@ export function mountShortcutsOverlay(options = {}) {
   function open(detail = {}) {
     if (destroyed || state.open) return false;
     state.open = true;
+    const active = doc.activeElement || null;
+    state.lastFocused = active && !nodeContains(backdrop, active) ? active : null;
     backdrop.hidden = false;
     setAttr(backdrop, 'aria-hidden', 'false');
     addClass(backdrop, 'is-open');
     updateTesterVisual();
+    try {
+      panel.focus?.();
+    } catch {
+      /* ignore focus restrictions */
+    }
     if (typeof opts.onOpen === 'function') opts.onOpen(getState(), detail);
     return true;
   }
@@ -1440,17 +1462,20 @@ export function mountShortcutsOverlay(options = {}) {
     state.activeShortcutIds = [];
     state.lastGamepadInput = null;
     clearActiveRows();
+    const restore = state.lastFocused;
+    state.lastFocused = null;
     try {
       const active = doc.activeElement;
-      if (
-        active &&
-        (active === filterInput ||
-          (typeof backdrop.contains === 'function' && backdrop.contains(active)))
-      ) {
-        active.blur?.();
-      }
+      if (active && nodeContains(backdrop, active)) active.blur?.();
     } catch {
       /* noop */
+    }
+    if (restore && typeof restore.focus === 'function') {
+      try {
+        restore.focus();
+      } catch {
+        /* ignore */
+      }
     }
     if (typeof opts.onClose === 'function') opts.onClose(getState(), detail);
     return true;
@@ -1587,7 +1612,9 @@ export function mountShortcutsOverlay(options = {}) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    const restore = state.open ? state.lastFocused : null;
     state.open = false;
+    state.lastFocused = null;
     state.activeShortcutIds = [];
     for (const { node, type, handler } of listeners) {
       if (node && typeof node.removeEventListener === 'function') {
@@ -1612,6 +1639,13 @@ export function mountShortcutsOverlay(options = {}) {
       }
     } catch {
       /* noop */
+    }
+    if (restore && typeof restore.focus === 'function') {
+      try {
+        restore.focus();
+      } catch {
+        /* ignore */
+      }
     }
     createdStyle = null;
   }

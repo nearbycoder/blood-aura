@@ -916,6 +916,47 @@ test('open/close/toggle manage backdrop visibility, ARIA and callbacks', () => {
   ]);
 });
 
+test('open moves focus into the dialog and closing restores the previously focused control', () => {
+  const { doc, controller, root } = mount();
+  const trigger = doc.createElement('button');
+  trigger.setAttribute('type', 'button');
+  doc.body.appendChild(trigger);
+  trigger.focus();
+  assert.equal(doc.activeElement, trigger);
+
+  const panel = byClass(root, 'kso-panel')[0];
+  const filterInput = byAttr(root, 'data-kso', 'filter')[0];
+
+  controller.open();
+  assert.equal(doc.activeElement, panel, 'focus enters the dialog panel');
+  assert.equal(panel.getAttribute('tabindex'), '-1');
+
+  const esc = doc.dispatchKey({ key: 'Escape', code: 'Escape', target: panel });
+  assert.equal(esc.defaultPrevented, true);
+  assert.equal(controller.isOpen(), false);
+  assert.equal(doc.activeElement, trigger, 'Escape restores focus to the trigger');
+
+  controller.open();
+  assert.equal(doc.activeElement, panel);
+  filterInput.focus();
+  const beforeTyping = controller.getState();
+  const question = doc.dispatchKey({ key: '?', code: 'Slash', shiftKey: true, target: filterInput });
+  assert.equal(controller.isOpen(), true, 'typing ? in the filter does not toggle the overlay');
+  assert.equal(question.defaultPrevented, false);
+  assert.deepEqual(controller.getState().activeShortcutIds, beforeTyping.activeShortcutIds);
+  assert.deepEqual(controller.getState().lastInput, beforeTyping.lastInput);
+
+  const filterEsc = doc.dispatchKey({ key: 'Escape', code: 'Escape', target: filterInput });
+  assert.equal(filterEsc.defaultPrevented, true);
+  assert.equal(controller.isOpen(), false);
+  assert.equal(doc.activeElement, trigger, 'Escape from the filter restores focus to the trigger');
+
+  controller.open();
+  assert.equal(doc.activeElement, panel);
+  controller.destroy();
+  assert.equal(doc.activeElement, trigger, 'destroying an open overlay restores focus');
+});
+
 test('mount option initialOpen / open starts the overlay open', () => {
   const a = mount({ initialOpen: true });
   assert.equal(a.controller.isOpen(), true);

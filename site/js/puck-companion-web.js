@@ -1952,8 +1952,10 @@ export function mountPuckCompanionWeb(containerEl, options = {}) {
     transport: opts.transport,
     now: () => Math.floor(clockNow()),
     packetLogLimit: opts.packetLogLimit,
-    onStateChange: () => {
-      if (!destroyed) render();
+    onStateChange: (nextState) => {
+      if (destroyed) return;
+      if (!nextState || !nextState.paired) cancelActiveTouchActivity();
+      render();
     },
     onPacket: () => {
       if (!destroyed) render();
@@ -2486,13 +2488,29 @@ export function mountPuckCompanionWeb(containerEl, options = {}) {
     return true;
   }
 
+  function resetGestureTracking() {
+    for (const id of pointers.keys()) {
+      if (canvas && typeof canvas.releasePointerCapture === 'function') {
+        try { canvas.releasePointerCapture(id); } catch { /* ignore */ }
+      }
+    }
+    pointers.clear();
+    gestureMoved = 0;
+    gestureMaxPointers = 0;
+    gestureVelocity = { vx: 0, vy: 0 };
+    lastTapAt = -Infinity;
+    gestureLabel = 'Tap · Drag · 2-finger scroll';
+  }
+
+  function cancelActiveTouchActivity() {
+    stopInertiaLoop();
+    resetGestureTracking();
+    sessionController.stopInertia();
+  }
+
   function finishGesture(nowMs, cancelled = false) {
     if (cancelled) {
-      pointers.clear();
-      gestureMoved = 0;
-      gestureMaxPointers = 0;
-      gestureVelocity = { vx: 0, vy: 0 };
-      gestureLabel = 'Tap · Drag · 2-finger scroll';
+      resetGestureTracking();
       render();
       return;
     }
@@ -2811,7 +2829,10 @@ export function mountPuckCompanionWeb(containerEl, options = {}) {
   });
   listen(doc, 'visibilitychange', () => {
     if (destroyed) return;
-    if (doc.hidden) stopInertia();
+    if (doc.hidden) {
+      cancelActiveTouchActivity();
+      render();
+    }
   });
 
   /* ── Controller object ─────────────────────────────────────────────────── */

@@ -41,7 +41,7 @@ class MockResponse {
     this.status = init.status ?? 200;
     this.statusText = init.statusText ?? 'OK';
     this.ok = this.status >= 200 && this.status < 300;
-    this.headers = init.headers ?? {};
+    this.headers = new Headers(init.headers);
     this.type = init.type ?? 'basic';
     this._cloned = false;
   }
@@ -49,7 +49,7 @@ class MockResponse {
     const copy = new MockResponse(this.body, {
       status: this.status,
       statusText: this.statusText,
-      headers: { ...this.headers },
+      headers: this.headers,
       type: this.type,
     });
     copy._cloned = true;
@@ -659,4 +659,216 @@ test('two project paths on the same host keep separate offline caches across act
   await second.api.activate({});
   assert.equal(caches.stores.size, 4);
   assert.equal(caches.stores.get(second.api.WASM_CACHE).size, 13);
+});
+
+test('navigation falls back to the cached page when an online refresh returns an HTTP failure', async () => {
+  const pageUrl = abs('./arcade.html');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[
+      pageUrl,
+      new MockResponse('<html>cached arcade</html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    ]]
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async () => new MockResponse('Service Unavailable', {
+      status: 503,
+      statusText: 'Service Unavailable',
+      headers: { 'Content-Type': 'text/plain' }
+    })
+  });
+  const d = dispatch(sw, 'fetch', { request: { url: pageUrl, method: 'GET', mode: 'navigate' } });
+  const response = await d.responded;
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /cached arcade/);
+  await Promise.all(d.waits);
+  const cached = await caches.open(sw.api.SHELL_CACHE).then((c) => c.match(pageUrl));
+  assert.match(await cached.text(), /cached arcade/);
+});
+
+test('an HTML error page returned for WASM cannot poison the cached binary', async () => {
+  const wasmUrl = abs('./xr/aura-solar.wasm');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-wasm': [[
+      wasmUrl,
+      new MockResponse('wasm-v1', { headers: { 'Content-Type': 'application/wasm' } })
+    ]]
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async () => new MockResponse('<html>not found</html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' }
+    })
+  });
+  const d = dispatch(sw, 'fetch', {
+    request: { url: wasmUrl, method: 'GET', mode: 'cors' }
+  });
+  const response = await d.responded;
+  assert.equal(await response.text(), 'wasm-v1');
+  await Promise.all(d.waits);
+  const cached = await caches.open(sw.api.WASM_CACHE).then((c) => c.match(wasmUrl));
+  assert.equal(await cached.text(), 'wasm-v1');
+});
+
+test('an invalid revalidation response cannot replace a cached script', async () => {
+  const jsUrl = abs('./js/home.js');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[
+      jsUrl,
+      new MockResponse('good-script', { headers: { 'Content-Type': 'application/javascript' } })
+    ]]
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async () => new MockResponse('<html>error</html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' }
+    })
+  });
+  const d = dispatch(sw, 'fetch', {
+    request: { url: jsUrl, method: 'GET', mode: 'same-origin' }
+  });
+  const response = await d.responded;
+  assert.equal(await response.text(), 'good-script');
+  await Promise.all(d.waits);
+  const cached = await caches.open(sw.api.SHELL_CACHE).then((c) => c.match(jsUrl));
+  assert.equal(await cached.text(), 'good-script');
+});
+
+test('precache preserves a good cached entry when an install refresh returns an invalid response', async () => {
+  const jsUrl = abs('./js/home.js');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[
+      jsUrl,
+      new MockResponse('good-script', { headers: { 'Content-Type': 'application/javascript' } })
+    ]]
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async (url) => url === jsUrl
+      ? new MockResponse('<html>error</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+      : new MockResponse('ok')
+  });
+  const summary = await sw.api.precache();
+  assert.ok(summary.failed.includes('./js/home.js'));
+  const cached = await caches.open(sw.api.SHELL_CACHE).then((c) => c.match(jsUrl));
+  assert.equal(await cached.text(), 'good-script');
+});
+
+test('a captive-portal redirect cannot replace the cached navigation page', async () => {
+  const pageUrl = abs('./arcade.html');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[
+      pageUrl,
+      new MockResponse('<html>cached arcade</html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    ]]
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async () => {
+      const portal = new MockResponse('<html>captive portal login</html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' }
+      });
+      portal.redirected = true;
+      portal.url = 'https://portal.example/login';
+      return portal;
+    }
+  });
+  const d = dispatch(sw, 'fetch', { request: { url: pageUrl, method: 'GET', mode: 'navigate' } });
+  const response = await d.responded;
+  assert.match(await response.text(), /cached arcade/);
+  await Promise.all(d.waits);
+  const cached = await caches.open(sw.api.SHELL_CACHE).then((c) => c.match(pageUrl));
+  assert.match(await cached.text(), /cached arcade/);
+});
+
+test('a non-HTML 200 navigation response cannot poison the cached page', async () => {
+  const pageUrl = abs('./arcade.html');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[
+      pageUrl,
+      new MockResponse('<html>cached arcade</html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    ]]
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async () => new MockResponse('Bad Gateway', {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    })
+  });
+  const d = dispatch(sw, 'fetch', { request: { url: pageUrl, method: 'GET', mode: 'navigate' } });
+  const response = await d.responded;
+  assert.match(await response.text(), /cached arcade/);
+  await Promise.all(d.waits);
+  const cached = await caches.open(sw.api.SHELL_CACHE).then((c) => c.match(pageUrl));
+  assert.match(await cached.text(), /cached arcade/);
+});
+
+test('a live missing page stays a 404 even when the home page is cached', async () => {
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[abs('./index.html'), new MockResponse('home')]],
+  });
+  const sw = createSw({
+    caches, fetchImpl: async () => new MockResponse('missing', { status: 404 }),
+  });
+  const request = { url: abs('./missing.html'), method: 'GET', mode: 'navigate' };
+  const response = await dispatch(sw, 'fetch', { request }).responded;
+  assert.equal(response.status, 404);
+  assert.equal(await response.text(), 'missing');
+});
+
+test('a no-store response can be displayed without being saved for offline use', async () => {
+  const url = abs('./docs.html');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[url, new MockResponse('offline copy')]],
+  });
+  const sw = createSw({
+    caches, fetchImpl: async () => new MockResponse('online copy', {
+      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-store' },
+    }),
+  });
+  const d = dispatch(sw, 'fetch', { request: { url, method: 'GET', mode: 'navigate' } });
+  assert.equal(await (await d.responded).text(), 'online copy');
+  await Promise.all(d.waits);
+  const cached = await (await caches.open(sw.api.SHELL_CACHE)).match(url);
+  assert.equal(await cached.text(), 'offline copy');
+});
+
+test('a script cached as HTML by an older worker is repaired on the first online request', async () => {
+  const url = abs('./js/simulator.js');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-shell': [[url, new MockResponse('login', { headers: { 'Content-Type': 'text/html' } })]],
+  });
+  const sw = createSw({
+    caches,
+    fetchImpl: async () => new MockResponse('fixed', { headers: { 'Content-Type': 'text/javascript' } }),
+  });
+  const d = dispatch(sw, 'fetch', { request: { url, method: 'GET', mode: 'same-origin' } });
+  assert.equal(await (await d.responded).text(), 'fixed');
+  await Promise.all(d.waits);
+  const shell = await caches.open(sw.api.SHELL_CACHE);
+  const repaired = await shell.match(url);
+  assert.equal(await repaired.text(), 'fixed');
+});
+
+test('offline startup ignores unusable old entries and uses valid same-scope fallbacks', async () => {
+  const wasm = abs(WASM_FILES[0]);
+  const page = abs('./arcade.html');
+  const caches = createMockCaches({
+    'blood-aura-v1.1.0-wasm': [[wasm, new MockResponse('error', { headers: { 'Content-Type': 'text/html' } })]],
+    'blood-aura-v1.1.0-shell': [
+      [wasm, new MockResponse('binary', { headers: { 'Content-Type': 'application/wasm' } })],
+      [page, new MockResponse('stale', { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' } })],
+      [abs('./index.html'), new MockResponse('home', { headers: { 'Content-Type': 'text/html' } })],
+    ],
+  });
+  const sw = createSw({ caches, fetchImpl: async () => { throw new Error('offline'); } });
+  for (const [url, mode, expected] of [[wasm, 'same-origin', 'binary'], [page, 'navigate', 'home']]) {
+    const d = dispatch(sw, 'fetch', { request: { url, method: 'GET', mode } });
+    assert.equal(await (await d.responded).text(), expected);
+    await Promise.all(d.waits);
+  }
 });

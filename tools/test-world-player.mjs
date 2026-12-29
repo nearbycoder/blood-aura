@@ -74,6 +74,32 @@ try {
     await navigator.serviceWorker.ready;
     await waitUntil(() => navigator.serviceWorker.controller);
   });
+  // Exercise upgrades in the browser's actual Cache Storage before disconnecting.
+  await inPage(async () => {
+    const names = (await caches.keys()).filter(name => name.startsWith(`blood-aura@${location.pathname}:`));
+    for (const [asset, suffix] of [['./js/simulator.js', '-shell'], ['./xr/aura-zen.wasm', '-wasm']]) {
+      const name = names.find(key => key.endsWith(suffix));
+      if (!name) throw new Error(`Missing scoped ${suffix} cache`);
+      const cache = await caches.open(name);
+      const url = new URL(asset, location.href);
+      const original = await cache.match(url);
+      if (!original) throw new Error(`${asset} was not precached`);
+      const bytes = await original.arrayBuffer();
+      const matchesOriginal = async response => {
+        if (!response || response.headers.get('content-type') !== original.headers.get('content-type')) return false;
+        const actual = new Uint8Array(await response.arrayBuffer());
+        return actual.length === bytes.byteLength && new Uint8Array(bytes).every((byte, i) => byte === actual[i]);
+      };
+      await cache.put(url, new Response('<html>login</html>', { headers: { 'Content-Type': 'text/html' } }));
+      if (!await matchesOriginal(await fetch(url))) throw new Error(`First request for ${asset} returned stale HTML`);
+      const deadline = performance.now() + 8000;
+      while (!await matchesOriginal(await cache.match(url))) {
+        if (performance.now() > deadline) throw new Error(`Failed to repair cached ${asset}`);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+    }
+  });
+  console.log('First-request recovery of stale HTML in the script and WASM caches passed.');
   offline = true;
   await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await load();

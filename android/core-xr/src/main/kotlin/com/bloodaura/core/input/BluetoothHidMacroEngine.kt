@@ -843,10 +843,7 @@ class BluetoothHidMacroEngine(
 
         private fun encodeStep(step: HidMacroStep): JsonObject = buildJsonObject {
             put("delayMs", JsonPrimitive(step.delayMs))
-            put(
-                "command",
-                compactJson.parseToJsonElement(AuraProtocolCodec.encode(step.command)),
-            )
+            put("command", AuraProtocolCodec.encodeToElement(step.command))
         }
 
         private fun decodeBinding(element: JsonElement, index: Int): HidMacroBinding {

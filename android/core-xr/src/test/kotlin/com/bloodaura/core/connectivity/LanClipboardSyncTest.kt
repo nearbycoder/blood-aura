@@ -14,6 +14,9 @@ import java.security.MessageDigest
 import java.util.Base64
 
 class LanClipboardSyncTest {
+    private companion object {
+        val envelopeJson = Json { encodeDefaults = true }
+    }
 
     private val salt = "aura-test-salt".toByteArray(Charsets.UTF_8)
     private val keyA = ByteArray(32) { ((it * 7 + 11) and 0xFF).toByte() }
@@ -320,7 +323,7 @@ class LanClipboardSyncTest {
     @Test
     fun encryptedEnvelope_isSerializableJsonRoundTrip() {
         val envelope = ClipboardCrypto.encryptPacket(rawPacket(), keyA, fixedIv)
-        val json = Json { encodeDefaults = true }.encodeToString(
+        val json = envelopeJson.encodeToString(
             EncryptedClipboardEnvelope.serializer(),
             envelope,
         )

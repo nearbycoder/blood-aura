@@ -59,11 +59,13 @@ object AuraProtocolCodec {
     private val json: Json get() = AuraJson.protocol
 
     /** Serializes [command] into `{"name": "...", "parameters": {...}}`. */
-    fun encode(command: AuraCommand): String =
-        buildJsonObject {
-            put("name", command.name)
-            put("parameters", parametersOf(command))
-        }.toString()
+    fun encode(command: AuraCommand): String = encodeToElement(command).toString()
+
+    /** Embed the envelope directly in a macro or profile, without a text round-trip. */
+    fun encodeToElement(command: AuraCommand): JsonObject = buildJsonObject {
+        put("name", command.name)
+        put("parameters", parametersOf(command))
+    }
 
     /** Returns just the protocol `parameters` object for [command]. */
     fun parametersOf(command: AuraCommand): JsonObject = when (command) {

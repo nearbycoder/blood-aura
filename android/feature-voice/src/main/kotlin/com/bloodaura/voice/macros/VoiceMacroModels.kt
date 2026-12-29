@@ -6,10 +6,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.listSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 
@@ -26,7 +24,7 @@ object AuraCommandSerializer : KSerializer<AuraCommand> {
     override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
 
     override fun serialize(encoder: Encoder, value: AuraCommand) {
-        encoder.encodeSerializableValue(JsonElement.serializer(), commandToJsonElement(value))
+        encoder.encodeSerializableValue(JsonElement.serializer(), AuraProtocolCodec.encodeToElement(value))
     }
 
     override fun deserialize(decoder: Decoder): AuraCommand {
@@ -38,10 +36,10 @@ object AuraCommandSerializer : KSerializer<AuraCommand> {
 /** JSON serializer for `List<AuraCommand>` stored on [VoiceMacro.steps]. */
 object AuraCommandListSerializer : KSerializer<List<AuraCommand>> {
     override val descriptor: SerialDescriptor =
-        listSerialDescriptor(JsonElement.serializer().descriptor)
+        JsonArray.serializer().descriptor
 
     override fun serialize(encoder: Encoder, value: List<AuraCommand>) {
-        val array = JsonArray(value.map(::commandToJsonElement))
+        val array = JsonArray(value.map(AuraProtocolCodec::encodeToElement))
         encoder.encodeSerializableValue(JsonElement.serializer(), array)
     }
 
@@ -63,9 +61,6 @@ object AuraCommandListSerializer : KSerializer<List<AuraCommand>> {
         }
     }
 }
-
-internal fun commandToJsonElement(command: AuraCommand): JsonElement =
-    Json.parseToJsonElement(AuraProtocolCodec.encode(command))
 
 /**
  * A voice-triggered routine made of ordered [AuraCommand] steps.

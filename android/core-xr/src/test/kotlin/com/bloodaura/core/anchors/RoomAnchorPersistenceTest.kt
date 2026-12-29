@@ -170,7 +170,7 @@ class RoomAnchorPersistenceTest {
 
         // The stored file must stay inside rooms/ and not escape the parent.
         val stored = persistence.roomFile("../escape")!!
-        assertEquals(roomsDir.canonicalFile, stored.parentFile.canonicalFile)
+        assertEquals(roomsDir.canonicalFile, stored.parentFile?.canonicalFile)
         assertFalse(File(dir, "escape.json").exists())
 
         val reloaded = RoomAnchorPersistence(dir)

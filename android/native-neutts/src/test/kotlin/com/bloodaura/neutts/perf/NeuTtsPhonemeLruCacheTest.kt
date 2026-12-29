@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 class NeuTtsPhonemeLruCacheTest {
+    private companion object {
+        val statsJson = Json { encodeDefaults = true }
+    }
 
     private fun entry(
         phones: List<String> = listOf("k", "ae", "t"),
@@ -365,7 +368,7 @@ class NeuTtsPhonemeLruCacheTest {
         assertEquals(0L, stats.misses)
         assertEquals(1, stats.entries)
         assertEquals(120, stats.bytesUsed)
-        val json = Json { encodeDefaults = true }.encodeToString(stats)
+        val json = statsJson.encodeToString(stats)
         assertTrue(json.contains("\"entries\":1"))
         assertTrue(json.contains("\"bypassCacheForSensitive\":true"))
     }

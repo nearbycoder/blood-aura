@@ -58,15 +58,9 @@ class InMemoryAuraCommandBus(
         handlers += handler
     }
 
-    override suspend fun dispatch(command: AuraCommand): AuraCommandResult {
-        var result: AuraCommandResult? = null
-        for (handler in handlers) {
-            result = handler(command)
-            if (result != null) break
-        }
-        val resolved = result ?: AuraCommandResult(false, "No handler registered for ${command.name}")
-        return resolved
-    }
+    override suspend fun dispatch(command: AuraCommand): AuraCommandResult =
+        handlers.firstOrNull()?.invoke(command)
+            ?: AuraCommandResult(false, "No handler registered for ${command.name}")
 
     fun setState(state: AuraWorkspaceState) {
         _state.value = state

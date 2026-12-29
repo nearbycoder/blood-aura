@@ -21,6 +21,7 @@ import com.bloodaura.core.protocol.AudioEqPreset
 import com.bloodaura.core.protocol.AuraCommand
 import com.bloodaura.core.protocol.AuraCommandCatalog
 import com.bloodaura.core.protocol.AuraMode
+import com.bloodaura.core.protocol.AuraJson
 import com.bloodaura.core.protocol.AuraProtocolCodec
 import com.bloodaura.core.protocol.CaptureKind
 import com.bloodaura.core.protocol.CaptureSpatialMomentCommand
@@ -282,6 +283,10 @@ class CoreXrProtocolFuzzTest {
 
         val validJson = valid.map { cmd ->
             val encoded = AuraProtocolCodec.encode(cmd)
+            val envelope = AuraProtocolCodec.encodeToElement(cmd)
+            assertEquals(AuraJson.protocol.parseToJsonElement(encoded), envelope)
+            assertEquals(encoded, envelope.toString())
+            assertEquals(cmd, AuraProtocolCodec.decodeFromElement(envelope))
             val decoded = AuraProtocolCodec.decode(encoded)
             assertEquals(cmd, decoded)
             assertEquals(cmd.name, decoded.name)

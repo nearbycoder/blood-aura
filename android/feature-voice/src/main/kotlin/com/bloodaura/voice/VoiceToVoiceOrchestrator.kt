@@ -104,6 +104,7 @@ class VoiceToVoiceOrchestrator(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     val config: OrchestratorConfig = OrchestratorConfig(),
     private val ownsScope: Boolean = false,
+    private val deviceVoice: VoiceTtsEngine? = tts as? AndroidDeviceSpeech,
 ) : AuraVoiceBridge, AuraVoiceCloning, Closeable {
 
     private val appContext: Context? = context?.applicationContext ?: context
@@ -219,6 +220,7 @@ class VoiceToVoiceOrchestrator(
         activeTurnJob = null
         spatialClient.cancelCurrentRequest()
         runCatching { tts.stopAndFlush() }
+        if (deviceVoice !== tts) runCatching { deviceVoice?.stopAndFlush() }
         generation
     }
 
@@ -226,7 +228,7 @@ class VoiceToVoiceOrchestrator(
         wantListening = false
         listeningGeneration++
         interruptTurn()
-        (tts as? AndroidDeviceSpeech)?.releaseService()
+        (deviceVoice as? AndroidDeviceSpeech)?.releaseService()
         resetUtterance()
         transcribing = false
         stopListeningSources(releaseRecognizer = true)
@@ -269,8 +271,19 @@ class VoiceToVoiceOrchestrator(
         startListeningSources()
     }
 
+    internal val hasNeuTts: Boolean get() = tts !== deviceVoice
+
+    // The archive and the gated weights are installed separately. Keep local
+    // speech working during download, on cancellation and after a failed install.
+    internal fun speechFor(
+        install: NeuTtsInstallState,
+        language: String = currentLanguage,
+        voiceId: String = currentVoiceId,
+    ): VoiceTtsEngine =
+        if (deviceVoice == null || install.hasPlayableVoice(language, voiceId)) tts else deviceVoice
+
     internal suspend fun previewDeviceVoice(): Boolean {
-        if (tts !is AndroidDeviceSpeech || _telemetry.value.state !in listOf(VoiceState.IDLE, VoiceState.ERROR)) {
+        if (deviceVoice == null || _telemetry.value.state !in listOf(VoiceState.IDLE, VoiceState.ERROR)) {
             return false
         }
         val language = currentLanguage
@@ -287,7 +300,7 @@ class VoiceToVoiceOrchestrator(
         }
         val request = NeuTtsSynthesisRequest(text = sample, language = language, speechRate = currentSpeechRate)
         var played = false
-        tts.speak(request).collect { if (it is NeuTtsEvent.Completed) played = true }
+        deviceVoice.speak(request).collect { if (it is NeuTtsEvent.Completed) played = true }
         return played
     }
 
@@ -378,7 +391,12 @@ class VoiceToVoiceOrchestrator(
 
     // --------------------------- AuraVoiceCloning ---------------------------
 
-    override val supportsVoiceCloning: Boolean get() = tts !is AndroidDeviceSpeech
+    override val supportsVoiceCloning: Boolean
+        get() {
+            val install = modelManager.state.value.installedFiles()
+            return deviceVoice == null || (hasNeuTts && install?.hasVoiceEncoder == true &&
+                install.hasPlayableVoice(currentLanguage))
+        }
 
     override fun startVoiceClone(voiceName: String, language: String) {
         startVoiceClone(voiceName, language, config.cloneTranscript)
@@ -388,7 +406,7 @@ class VoiceToVoiceOrchestrator(
     fun startVoiceClone(voiceName: String, language: String, transcript: String) {
         if (_telemetry.value.state == VoiceState.CLONING) return
         if (!supportsVoiceCloning) {
-            _lastError.value = "Voice cloning requires the native NeuTTS library."
+            _lastError.value = "Voice cloning requires the native NeuTTS library, model and voice encoder."
             return
         }
         val cap = capture
@@ -846,6 +864,8 @@ class VoiceToVoiceOrchestrator(
         try {
             coroutineScope {
                 val ttsJob = launch {
+                    // Keep a single voice for the whole reply even if setup completes mid-sentence.
+                    val install = modelManager.state.value
                     for (sentence in speechQueue) {
                         if (gen != turnGeneration.get()) break
                         val text = sentence.trim()
@@ -854,15 +874,18 @@ class VoiceToVoiceOrchestrator(
                             speakingStarted = true
                             enterSpeakingState()
                         }
+                        val language = currentLanguage
+                        val voiceId = currentVoiceId
+                        val playback = speechFor(install, language, voiceId)
                         val request = NeuTtsSynthesisRequest(
                             text = text,
-                            language = currentLanguage,
-                            voiceId = currentVoiceId,
+                            language = language,
+                            voiceId = voiceId,
                             seed = 0L,
                             speechRate = currentSpeechRate,
                             playAudio = true,
                         )
-                        tts.speak(request).collect { event ->
+                        playback.speak(request).collect { event ->
                             if (gen != turnGeneration.get()) throw CancellationException("superseded")
                             when (event) {
                                 is NeuTtsEvent.Word -> {
@@ -990,7 +1013,7 @@ class VoiceToVoiceOrchestrator(
     }
 
     private suspend fun applyVoicePersona(voiceId: String, language: String, rate: Float): Boolean {
-        val result = tts.setVoice(voiceId, language)
+        val result = speechFor(modelManager.state.value, language, voiceId).setVoice(voiceId, language)
         return if (result.isSuccess) {
             currentVoiceId = voiceId
             currentLanguage = language
@@ -1049,6 +1072,7 @@ class VoiceToVoiceOrchestrator(
         runCatching { capture?.close() }
         runCatching { localSttBridge?.release() }
         runCatching { tts.close() }
+        if (deviceVoice !== tts) runCatching { deviceVoice?.close() }
         if (ownsScope) scope.cancel()
     }
 
@@ -1076,11 +1100,15 @@ class VoiceToVoiceOrchestrator(
             localSttBridge: LocalSttBridge? = null,
             config: OrchestratorConfig = OrchestratorConfig(),
         ): VoiceToVoiceOrchestrator {
-            val modelManager = NeuTtsModelManager(context, httpClient ?: NeuTtsModelManager.defaultHttpClient())
+            val modelManager = NeuTtsModelManager(
+                context, httpClient ?: NeuTtsModelManager.defaultHttpClient(), deferInspection = true,
+            )
+            scope.launch { modelManager.checkInstalledFiles() }
+            val deviceVoice = AndroidDeviceSpeech(context)
             val speech = if (NeuTtsNativeBridge.isNativeEngineAvailable) {
                 NeuTtsVoiceEngineAdapter(NeuTtsEngine(modelManager))
             } else {
-                AndroidDeviceSpeech(context)
+                deviceVoice
             }
             val auth = OpenAiSubscriptionAuth(tokenStore, httpClient ?: OpenAiSubscriptionAuth.defaultHttpClient())
             val spatialClient = OpenAiSpatialClient(
@@ -1098,6 +1126,7 @@ class VoiceToVoiceOrchestrator(
                 auth = auth,
                 tokenStore = tokenStore,
                 tts = speech,
+                deviceVoice = deviceVoice,
                 spatialClient = OpenAiSpatialConversationClient(spatialClient),
                 capture = capture,
                 systemStt = systemStt,
@@ -1108,4 +1137,14 @@ class VoiceToVoiceOrchestrator(
             )
         }
     }
+}
+
+internal fun NeuTtsInstallState.hasPlayableVoice(language: String? = null, voiceId: String? = null): Boolean {
+    val ready = installedFiles() ?: return false
+    if (ready.usingFallback || !ready.modelFilesPresent) return false
+    if (voiceId == null) {
+        if (ready.stockVoiceIds.isEmpty()) return false
+    } else if (!voiceId.startsWith("cloned_") && voiceId.lowercase() !in ready.stockVoiceIds) return false
+    return language == null || ready.hasJapaneseDictionary ||
+        !NeuTtsCatalog.language(NeuTtsCatalog.baseLanguage(language)).needsJapaneseDictionary
 }

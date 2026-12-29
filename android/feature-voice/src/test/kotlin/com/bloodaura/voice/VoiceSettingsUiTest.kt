@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -32,6 +33,7 @@ import com.bloodaura.core.protocol.NeuVoiceCatalog
 import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.neutts.NeuTtsCatalog
 import com.bloodaura.neutts.NeuTtsInstallState
+import com.bloodaura.neutts.NeuTtsDownloadOptions
 import com.bloodaura.neutts.NeuTtsVoice
 import com.bloodaura.openai.OpenAiAuthMode
 import com.bloodaura.openai.OpenAiAuthSession
@@ -57,6 +59,7 @@ class VoiceSettingsUiTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val calls = mutableListOf<String>()
+    private var downloadOptions: NeuTtsDownloadOptions? = null
     private val actions = object : VoiceSettingsActions {
         override fun signIn() { calls += "sign-in" }
         override fun cancelSignIn() { calls += "cancel-sign-in" }
@@ -64,8 +67,13 @@ class VoiceSettingsUiTest {
         override fun useApiKey(key: String) { calls += "key:$key" }
         override fun selectVoice(voice: NeuTtsVoice) { calls += "voice:${voice.id}" }
         override fun deleteVoice(voice: NeuTtsVoice) { calls += "delete:${voice.id}" }
-        override fun downloadModel(token: String) { calls += "download:$token" }
+        override fun downloadModel(token: String, options: NeuTtsDownloadOptions) {
+            downloadOptions = options
+            calls += "download:$token"
+        }
+        override fun downloadVoices(ids: List<String>) { calls += "voices:" + ids.joinToString(",") }
         override fun startClone(name: String, language: String) { calls += "clone:$name:$language" }
+        override fun cancelDownload() { calls += "cancel-download" }
         override fun cancelClone() { calls += "cancel-clone" }
     }
     private val mine = NeuTtsVoice("cloned_me", "Morning me", "en", "", "words", "cloned_me.mtv", "", isCloned = true)
@@ -177,6 +185,18 @@ class VoiceSettingsUiTest {
         assertEquals(listOf("cancel-clone", "sign-out"), calls)
     }
 
+    @Test fun localStartupInspectionDoesNotOfferANetworkDownloadOrCancelAction() {
+        show { NaturalVoiceSection(NeuTtsInstallState.Checking, actions) }
+        rule.onNodeWithText("Cancel download").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Hugging Face read token").assertDoesNotExist()
+    }
+
+    @Test fun cancelDownloadIsAvailableWhileWaitingForTheServer() {
+        show { NaturalVoiceSection(NeuTtsInstallState.Preparing("Checking access"), actions) }
+        tap("Cancel download")
+        assertEquals(listOf("cancel-download"), calls)
+    }
+
     @Test fun problemsAreSaidPlainly() {
         show {
             AccountSection(OpenAiAuthState.Error("The browser was closed before sign-in finished."), false, actions)
@@ -240,6 +260,80 @@ class VoiceSettingsUiTest {
         rule.onNodeWithContentDescription("Hugging Face read token").performTextInput("hf_x")
         tap("Download")
         assertEquals(listOf("download:hf_x"), calls)
+        assertEquals(false, downloadOptions?.includeVoiceEncoder)
+        assertEquals(false, downloadOptions?.includeJapaneseDictionary)
+        assertEquals(22, downloadOptions?.voiceIds?.size)
+    }
+
+    @Test fun submittingATokenDismissesTheKeyboardAndClearsTheValue() {
+        show { NaturalVoiceSection(missing, actions) }
+        val field = rule.onNodeWithContentDescription("Hugging Face read token")
+        field.performTextInput("hf_test")
+        field.performImeAction()
+        field.assertIsNotFocused()
+        rule.onNodeWithText("Download").assertIsNotEnabled()
+        assertEquals(listOf("download:hf_test"), calls)
+    }
+
+    @Test fun optionalVoiceFilesAdjustDownloadEstimateAndRequest() {
+        show { NaturalVoiceSection(missing, actions) }
+        rule.onNodeWithText("About 81 MB", substring = true).assertExists()
+        tap("Voice cloning")
+        rule.onNodeWithText("About 130 MB", substring = true).assertExists()
+        tap("Japanese dictionary")
+        rule.onNodeWithText("About 238 MB", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Hugging Face read token").performTextInput("hf_test")
+        tap("Download")
+        assertEquals(true, downloadOptions?.includeVoiceEncoder)
+        assertEquals(true, downloadOptions?.includeJapaneseDictionary)
+    }
+
+    @Test fun japaneseSpeechRequestsTheDictionaryWithoutTheCloningModel() {
+        show { NaturalVoiceSection(missing, actions, "ja") }
+        rule.onNodeWithText("About 189 MB", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Hugging Face read token").performTextInput("hf_test")
+        tap("Download")
+        assertEquals(false, downloadOptions?.includeVoiceEncoder)
+        assertEquals(true, downloadOptions?.includeJapaneseDictionary)
+    }
+
+    @Test fun extraFilesCanBeAddedWithoutReinstallingOrReselectingTheCoreModel() {
+        val ready = NeuTtsInstallState.Ready(File("."), true, NeuTtsCatalog.voiceById.keys, false, true, false, "2.0.1")
+        show { NaturalVoiceSection(ready, actions) }
+        rule.onNodeWithText("Japanese dictionary").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Hugging Face read token").assertDoesNotExist()
+        tap("Voice cloning")
+        rule.onNodeWithText("About 49 MB", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Hugging Face read token").performTextInput("hf_test")
+        tap("Download")
+        assertEquals(true, downloadOptions?.includeVoiceEncoder)
+        assertEquals(false, downloadOptions?.includeJapaneseDictionary)
+        assertTrue(downloadOptions!!.voiceIds.isEmpty())
+    }
+
+    @Test fun voiceFilesMissingFromAnOtherwiseInstalledModelCanBeRepaired() {
+        val ready = NeuTtsInstallState.Ready(File("."), true, emptySet(), true, true, false, "2.0.1")
+        show { NaturalVoiceSection(ready, actions) }
+        rule.onNodeWithContentDescription("Hugging Face read token").assertDoesNotExist()
+        tap("Download 22 voices")
+        assertEquals(listOf("voices:" + NeuTtsCatalog.voices.joinToString(",") { it.id }), calls)
+    }
+
+    @Test fun interruptedInstallRepairsOnlyMissingPublicVoices() {
+        val available = NeuTtsCatalog.voiceById.keys - "oscar"
+        val ready = NeuTtsInstallState.Ready(File("."), true, available, true, true, false, "2.0.1")
+        show { NaturalVoiceSection(NeuTtsInstallState.Error("Network unavailable", ready), actions) }
+        rule.onNodeWithContentDescription("Hugging Face read token").assertDoesNotExist()
+        tap("Download 1 voice")
+        assertEquals(listOf("voices:oscar"), calls)
+    }
+
+    @Test fun partialPickerStartsOnAnInstalledLanguageAndHidesMissingVoices() {
+        show { VoicePicker(listOf(NeuTtsCatalog.voiceById.getValue("jonas")), "amelia", "en", actions) }
+        rule.onNodeWithText("English").assertDoesNotExist()
+        rule.onNodeWithText("Amelia").assertDoesNotExist()
+        tap("Jonas")
+        assertEquals(listOf("voice:jonas"), calls)
     }
 
     @Test fun apiKeyAccountsAreNotCalledSubscriptions() {

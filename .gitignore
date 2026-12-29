@@ -11,8 +11,10 @@ android/build/
 android/*/build/
 android/local.properties
 android/app/libs/*.aar
-android/app/src/main/assets/neutts/*.gguf
-android/app/src/main/assets/neutts/*.mtv
+android/native-neutts/libs/*.aar
+*.gguf
+*.mtv
+cloned_voices/
 *.apk
 *.aab
 *.keystore

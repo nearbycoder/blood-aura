@@ -8,14 +8,20 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # NeuTTS Mini 1 Prefab AAR (built from github.com/neuphonic/neutts via
 # runtime/scripts/build_android.sh and dropped in android/native-neutts/libs/neutts.aar).
 # Prefab exposes the imported target `neutts::neutts` (libneutts.so) and its public header neutts.h.
-find_package(neutts CONFIG QUIET)
+option(NEUTTS_REQUIRED "The developer supplied a NeuTTS Prefab archive" OFF)
+if(NEUTTS_REQUIRED)
+    find_package(neutts CONFIG REQUIRED)
+    if(NOT TARGET neutts::neutts)
+        message(FATAL_ERROR "neutts.aar did not expose the neutts::neutts Prefab target")
+    endif()
+endif()
 
 add_library(bloodaura_neutts SHARED neutts_jni.cpp)
 target_link_options(bloodaura_neutts PRIVATE "-Wl,-z,max-page-size=16384")
 
 target_compile_options(bloodaura_neutts PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
-if(neutts_FOUND AND TARGET neutts::neutts)
+if(NEUTTS_REQUIRED)
     message(STATUS "Blood Aura NeuTTS: linking real libneutts.so from prefab AAR (NEUTTS_HAS_NATIVE=1)")
     target_link_libraries(bloodaura_neutts PRIVATE neutts::neutts log)
     target_compile_definitions(bloodaura_neutts PRIVATE NEUTTS_HAS_NATIVE=1)

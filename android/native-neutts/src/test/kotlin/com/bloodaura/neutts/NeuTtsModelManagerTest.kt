@@ -26,6 +26,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -61,6 +63,95 @@ class NeuTtsModelManagerTest {
     private fun tempDir(prefix: String): File =
         Files.createTempDirectory(prefix).toFile()
 
+    private fun voiceBytes(frames: Int = 1, width: Int = 512, events: Int = 1): ByteArray =
+        ByteBuffer.allocate(16 + 512 * 4 + 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("MTV1".toByteArray())
+            putInt(frames)
+            putInt(width)
+            putInt(events)
+            putInt(capacity() - 4, -1)
+        }.array()
+
+    @Test fun deferredCheckReadsTheCurrentFilesOnceAndKeepsLaterInstallResults() = runBlocking {
+        val dir = tempDir("neutts-startup")
+        try {
+            val client = fakeClient { throw java.net.UnknownHostException() }
+            val manager = NeuTtsModelManager.forTesting(dir, client, deferInspection = true)
+            assertEquals(NeuTtsInstallState.Checking, manager.state.value)
+            writeGguf(manager.backboneFile)
+            writeGguf(manager.decoderFile)
+            manager.voicesDir.mkdirs()
+            manager.stockVoiceFile("amelia").writeBytes(voiceBytes())
+            manager.checkInstalledFiles()
+            assertEquals(setOf("amelia"), manager.state.value.installedFiles()?.stockVoiceIds)
+            assertTrue(manager.downloadVoices(listOf("oscar")).isFailure)
+            manager.checkInstalledFiles()
+            assertTrue(manager.state.value is NeuTtsInstallState.Error)
+            assertEquals(setOf("amelia"), manager.state.value.installedFiles()?.stockVoiceIds)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun inspectInstallOnlyCountsCompleteCatalogVoices() {
+        val dir = tempDir("neutts-inspect")
+        try {
+            val manager = NeuTtsModelManager.forTesting(dir)
+            writeGguf(manager.backboneFile)
+            writeGguf(manager.decoderFile)
+            manager.voicesDir.mkdirs()
+            manager.stockVoiceFile("amelia").writeBytes(voiceBytes())
+            manager.stockVoiceFile("unknown").writeBytes(voiceBytes())
+            for (invalid in listOf(
+                ByteArray(2100), voiceBytes().dropLast(1).toByteArray(), voiceBytes(0),
+                voiceBytes(-1), voiceBytes(width = 511), voiceBytes(events = 0), voiceBytes(events = -1),
+            )) {
+                manager.stockVoiceFile("oscar").writeBytes(invalid)
+                val ready = manager.refreshState() as NeuTtsInstallState.Ready
+                assertEquals(setOf("amelia"), ready.stockVoiceIds)
+                assertEquals(1, ready.voiceFileCount)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun offlineInstallerShowsAnActionableMessageWithoutNetworkDiagnostics() = runBlocking {
+        val dir = tempDir("neutts-offline")
+        try {
+            val client = fakeClient { throw java.net.UnknownHostException("transport detail") }
+            val manager = NeuTtsModelManager.forTesting(dir, client)
+            val result = manager.downloadVoices(listOf("amelia"))
+            assertTrue(result.exceptionOrNull() is java.net.UnknownHostException)
+            val state = manager.state.value as NeuTtsInstallState.Error
+            assertTrue(state.message.contains("connection"))
+            assertFalse(state.message.contains("transport detail"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun invalidVoiceCannotReplaceAWorkingVoiceOrHideOtherInstalledFiles() = runBlocking {
+        val dir = tempDir("neutts-repair")
+        try {
+            val broken = voiceBytes(frames = 100)
+            val manager = NeuTtsModelManager.forTesting(dir, fakeClient { okResponse(it, bodyOf(broken, broken.size.toLong())) })
+            writeGguf(manager.backboneFile)
+            writeGguf(manager.decoderFile)
+            manager.voicesDir.mkdirs()
+            val installed = manager.stockVoiceFile("oscar")
+            installed.writeBytes(voiceBytes())
+            val result = manager.downloadVoices(listOf("oscar"), overwrite = true)
+            assertTrue(result.isFailure)
+            val error = manager.state.value as NeuTtsInstallState.Error
+            assertEquals(setOf("oscar"), error.installed?.stockVoiceIds)
+            assertArrayEquals(voiceBytes(), installed.readBytes())
+            assertFalse(File(manager.voicesDir, "oscar.mtv.part").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun truncatedVoiceDownloadIsRejectedAndLeavesNoPartialFile() = runBlocking {
         val dir = tempDir("neutts-model-truncated")
@@ -95,7 +186,7 @@ class NeuTtsModelManagerTest {
     fun successfulVoiceDownloadRestoresInstallStateInsteadOfStayingDownloading() = runBlocking {
         val dir = tempDir("neutts-model-voices-state")
         try {
-            val voiceBytes = ByteArray(600) { 2 }
+            val voiceBytes = voiceBytes()
             val client = fakeClient { request ->
                 okResponse(request, bodyOf(voiceBytes, voiceBytes.size.toLong()))
             }

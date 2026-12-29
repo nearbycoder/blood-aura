@@ -119,7 +119,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb logcat -s BloodAura BloodXrHost AuraVoice NeuTts
 ```
 
-> **Clean checkout behavior:** Gated NeuTTS Mini 1 weights and `neutts.aar` are **not** committed (NeuTTS Open License 1.1); the app compiles with a deterministic PCM fallback synthesizer. **Never commit** `android/native-neutts/libs/neutts.aar`, `.gguf` model files, `cloned_voices/`, or APKs (see `.gitignore`).
+> A clean checkout uses offline Android speech. Native tests include a deterministic PCM implementation. **Never commit** `android/native-neutts/libs/neutts.aar`, `.gguf` model files, `cloned_voices/`, or APKs (see `.gitignore`).
 
 The app ships prebuilt `libworld_*.so` files in `android/native-bloodxr`. CI builds the desktop and web worlds from source and checks the Android libraries against the lockfile. After changing a world under `xr-engine/` or the engine, rebuild the Android libraries and commit them together with the updated lockfile.
 
@@ -455,7 +455,7 @@ Release builds use R8 to optimize code and shrink resources. The release APK con
 - **Blood checks:** `blood check` catches ownership/type errors; `blood test -k <name> --show-output` shows `dbg` prints; `blood guide traps` explains common runtime traps. Remember `blood check` and `blood test` cannot run simultaneously.
 - **XR dev loop:** `npm run doctor` diagnoses toolchain issues; `node tools/build-all-xr.mjs --only <world>` builds one world; `npm run dev:xr -- --world <world> --host <lan-ip> --port 7788` watches, rebuilds, and streams hot reload over LAN-only HTTP+SSE (`/health`, `/status`, `/latest.wasm`). `npm run bench:xr -- --json --frames 500` gives machine-readable benchmark metrics.
 - **OpenAI OAuth debugging:** loopback callback is `http://127.0.0.1:1455/auth/callback` (port 1455 must be free) and custom scheme is `bloodaura://auth/callback`. Never paste real tokens into issues/logs; tests use `MockWebServer` and `InMemoryOpenAiTokenStore`.
-- **NeuTTS model debugging:** clean builds use the deterministic fallback synthesizer. To test the real neural engine locally, build `neutts.aar` and download Q8_0 weights per [VOICE_AND_OPENAI.md](docs/VOICE_AND_OPENAI.md); keep all artifacts out of git.
+- **NeuTTS model debugging** starts with the optional `neutts.aar` and Q8_0 weights in [Voice setup](docs/VOICE_AND_OPENAI.md). Test offline Android speech before installing the weights. Use `node scripts/setup-neutts.mjs --voices-only` for public files without a model token.
 - **Static gates & budgets:** `npm run verify:site`, `npm run verify:lighthouse`, `npm run verify:security`, and `npm run stats:check` are fast static checks; run `npm run verify:all` before handoff. `tests/security-static-audit.test.mjs` and `tests/lighthouse-budget.test.mjs` document the exact pass conditions.
 
 ---

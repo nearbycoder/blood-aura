@@ -89,12 +89,32 @@ export function verifyWeb(root = ROOT) {
   }
 }
 
+function zipEntries(file) {
+  return execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).trim().split(/\r?\n/);
+}
+
+// Debug may use an ARM-only runtime or one with an extra emulator ABI.
+// Catch missing transitive Prefab libraries and stale output after removing the AAR.
+export function verifyVoicePackaging(variant, abis, entries, archive) {
+  const hasRuntime = abi => archive.includes(`prefab/modules/neutts/libs/android.${abi}/libneutts.so`);
+  if (archive.length && !hasRuntime('arm64-v8a')) throw new Error('neutts.aar missing arm64-v8a Prefab runtime');
+  const asset = file => /^assets\/neutts-(data|licenses)\/.+[^/]$/.test(file);
+  const expected = archive.filter(asset);
+  for (const abi of abis) {
+    if (abi === 'arm64-v8a' || hasRuntime(abi)) expected.push(`lib/${abi}/libbloodaura_neutts.so`);
+    if (hasRuntime(abi)) expected.push(`lib/${abi}/libneutts.so`);
+    if (archive.includes(`jni/${abi}/libneutts_telemetry.so`)) expected.push(`lib/${abi}/libneutts_telemetry.so`);
+  }
+  const actual = entries.filter(file => asset(file) || /^lib\/[^/]+\/lib(bloodaura_neutts|neutts|neutts_telemetry)\.so$/.test(file));
+  sameFiles(`${variant} voice runtime`, actual, expected);
+}
+
 export function verifyApk(variant, apk, lock = readLock(), root = ROOT) {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const badging = execFileSync(buildTool('aapt2'), ['dump', 'badging', apk], { encoding: 'utf8' });
   const versionCode = verifyManifest(variant, badging, version);
   execFileSync(buildTool('zipalign'), ['-c', '-P', '16', '4', apk]);
-  const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  const entries = zipEntries(apk);
   // R8 shortens resource paths, so identify the bank by its PCM bytes.
   const effects = new Set(entries.filter(file => file.endsWith('.wav')).map(file =>
     digest(execFileSync('unzip', ['-p', apk, file], { maxBuffer: 16 * 1024 * 1024 }))));
@@ -105,10 +125,11 @@ export function verifyApk(variant, apk, lock = readLock(), root = ROOT) {
   const libs = entries.filter(file => /^lib\/[^/]+\/[^/]+\.so$/.test(file));
   const abis = Object.keys(ABIS).filter(abi => ABIS[abi].sourceSet === 'main' || variant === 'debug');
   sameFiles(`${variant} architectures`, [...new Set(libs.map(file => file.split('/')[1]))], abis);
+  const aar = join(root, 'android/native-neutts/libs/neutts.aar');
+  verifyVoicePackaging(variant, abis, entries, existsSync(aar) ? zipEntries(aar) : []);
   for (const abi of abis) {
     const prefix = `lib/${abi}/`;
     const required = ['libbloodxr_host.so', 'libopenxr_loader.so', 'libc++_shared.so'];
-    if (abi === 'arm64-v8a') required.push('libbloodaura_neutts.so');
     for (const lib of required) {
       if (!libs.includes(prefix + lib)) throw new Error(`${variant} missing ${prefix + lib}`);
     }

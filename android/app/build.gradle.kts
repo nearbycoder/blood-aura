@@ -81,7 +81,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(libs.okhttp.client)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -98,7 +98,7 @@ dependencies {
     implementation(libs.xr.arcore)
     implementation(libs.xr.compose)
     // Required for R8-ready Android XR builds; compileOnly is mandated by Google.
-    compileOnly("com.android.extensions.xr:extensions-xr:1.5.0")
+    compileOnly(libs.xr.extensions)
 
     testImplementation(libs.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)

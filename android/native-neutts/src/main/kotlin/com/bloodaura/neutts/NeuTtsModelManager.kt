@@ -21,12 +21,17 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-/** Live download progress pushed to the Voice Studio UI. */
+/** Live download progress for Natural voice settings. */
 data class NeuTtsDownloadProgress(
     val fileName: String,
     val fileIndex: Int,
@@ -37,6 +42,8 @@ data class NeuTtsDownloadProgress(
 )
 
 sealed interface NeuTtsInstallState {
+    data object Checking : NeuTtsInstallState
+
     data class NotInstalled(
         val missingModelFiles: List<String>,
         val dataDirReady: Boolean,
@@ -59,14 +66,23 @@ sealed interface NeuTtsInstallState {
     data class Ready(
         val modelDir: File,
         val modelFilesPresent: Boolean,
-        val voiceFileCount: Int,
+        val stockVoiceIds: Set<String>,
         val hasVoiceEncoder: Boolean,
         val hasJapaneseDictionary: Boolean,
         val usingFallback: Boolean,
         val engineVersion: String,
-    ) : NeuTtsInstallState
+    ) : NeuTtsInstallState {
+        val voiceFileCount: Int get() = stockVoiceIds.size
+    }
 
-    data class Error(val message: String) : NeuTtsInstallState
+    data class Error(val message: String, val installed: Ready? = null) : NeuTtsInstallState
+
+    /** An interrupted add-on download must not disable working voices. */
+    fun installedFiles(): Ready? = when (this) {
+        is Ready -> this
+        is Error -> installed
+        else -> null
+    }
 }
 
 data class NeuTtsDownloadOptions(
@@ -95,12 +111,18 @@ class NeuTtsModelManager private constructor(
     private val assetOpener: ((String) -> InputStream?)?,
     private val assetLister: ((String) -> List<String>?)?,
     private val httpClient: OkHttpClient,
+    deferInspection: Boolean,
 ) {
-    constructor(context: Context, httpClient: OkHttpClient = defaultHttpClient()) : this(
+    constructor(
+        context: Context,
+        httpClient: OkHttpClient = defaultHttpClient(),
+        deferInspection: Boolean = false,
+    ) : this(
         filesDir = (context.applicationContext ?: context).filesDir,
         assetOpener = { path -> try { context.assets.open(path) } catch (_: Throwable) { null } },
         assetLister = { path -> try { context.assets.list(path)?.toList() } catch (_: Throwable) { null } },
         httpClient = httpClient,
+        deferInspection = deferInspection,
     )
 
     val rootDir: File = File(filesDir, "neutts")
@@ -115,14 +137,26 @@ class NeuTtsModelManager private constructor(
 
     // Voice-only and full installs share destinations, progress, and staging files.
     private val installLock = Mutex()
-    private val _state = MutableStateFlow<NeuTtsInstallState>(NeuTtsInstallState.Preparing("Checking local model files"))
+    private val _state = MutableStateFlow<NeuTtsInstallState>(NeuTtsInstallState.Checking)
     val state: StateFlow<NeuTtsInstallState> = _state.asStateFlow()
 
     private val _progress = MutableStateFlow<NeuTtsDownloadProgress?>(null)
     val progress: StateFlow<NeuTtsDownloadProgress?> = _progress.asStateFlow()
 
     init {
-        _state.value = inspectInstall()
+        if (!deferInspection) refreshState()
+    }
+
+    /** Read the catalog off the launch thread, without racing a newer install or repair. */
+    suspend fun checkInstalledFiles() {
+        install("Could not read the installed voice files.") {
+            if (_state.value !== NeuTtsInstallState.Checking) return@install
+            // Sideloaded weights may rely on voices packaged with the APK.
+            if (NeuTtsNativeBridge.isNativeEngineAvailable && backboneFile.isFile && decoderFile.isFile) {
+                copyBundledAssets(force = false)
+            }
+            refreshState()
+        }
     }
 
     // ----------------------------- paths -----------------------------
@@ -154,7 +188,10 @@ class NeuTtsModelManager private constructor(
             if (!isGgufFile(decoderFile)) add(NeuTtsCatalog.FILE_DECODER)
         }
         val modelPresent = missing.isEmpty()
-        val voiceFiles = voicesDir.listFiles(java.io.FileFilter { f -> f.isFile && f.name.endsWith(".mtv") }).orEmpty().size
+        val voiceFiles = voicesDir.listFiles().orEmpty().mapNotNullTo(linkedSetOf()) { file ->
+            val voice = NeuTtsCatalog.voiceById[file.nameWithoutExtension]
+            if (voice != null && file.name == voice.fileName && isMtvFile(file)) voice.id else null
+        }
         val hasEncoder = isGgufFile(encoderFile)
         val hasJapanese = NeuTtsCatalog.JAPANESE_DICTIONARY_FILES.all { name ->
             val file = File(japaneseDir, name)
@@ -165,13 +202,13 @@ class NeuTtsModelManager private constructor(
             return NeuTtsInstallState.NotInstalled(
                 missingModelFiles = missing,
                 dataDirReady = dataDir.isDirectory && dataDir.listFiles().orEmpty().isNotEmpty(),
-                bundledVoiceCount = voiceFiles,
+                bundledVoiceCount = voiceFiles.size,
             )
         }
         return NeuTtsInstallState.Ready(
             modelDir = rootDir,
             modelFilesPresent = modelPresent,
-            voiceFileCount = voiceFiles,
+            stockVoiceIds = voiceFiles,
             hasVoiceEncoder = hasEncoder,
             hasJapaneseDictionary = hasJapanese,
             usingFallback = usingFallback,
@@ -193,7 +230,7 @@ class NeuTtsModelManager private constructor(
      * the native library needs this one-time copy.
      */
     suspend fun ensureBundledAssets(force: Boolean = false): File = installLock.withLock {
-        withContext(Dispatchers.IO) { copyBundledAssets(force) }
+        withContext(Dispatchers.IO) { copyBundledAssets(force).also { refreshState() } }
     }
 
     private fun copyBundledAssets(force: Boolean): File {
@@ -329,7 +366,13 @@ class NeuTtsModelManager private constructor(
                 refreshState()
                 throw c
             } catch (e: Exception) {
-                _state.value = NeuTtsInstallState.Error(e.message ?: message)
+                val installed = (inspectInstall() as? NeuTtsInstallState.Ready)?.takeIf { it.modelFilesPresent }
+                val detail = when (e) {
+                    is UnknownHostException, is ConnectException -> "Check your internet connection and try again."
+                    is SocketTimeoutException -> "The server took too long to respond. Try again in a moment."
+                    else -> e.message ?: message
+                }
+                _state.value = NeuTtsInstallState.Error(detail, installed)
                 Result.failure(e)
             } finally {
                 _progress.value = null
@@ -376,7 +419,7 @@ class NeuTtsModelManager private constructor(
                 val hashOk = expected == null || sha256Hex(spec.targetFile).equals(expected, ignoreCase = true)
                 val structureOk = when (spec.kind) {
                     FileKind.GGUF -> isGgufFile(spec.targetFile)
-                    FileKind.VOICE_MTV -> spec.targetFile.length() >= 512L
+                    FileKind.VOICE_MTV -> isMtvFile(spec.targetFile)
                     else -> true
                 }
                 if (hashOk && structureOk) {
@@ -470,8 +513,8 @@ class NeuTtsModelManager private constructor(
                     FileKind.GGUF -> if (!isGgufFile(temp)) {
                         throw IOException("${spec.fileName} is not a valid GGUF model file (bad magic). Check your Hugging Face token and license acceptance.")
                     }
-                    FileKind.VOICE_MTV -> if (temp.length() < 512L) {
-                        throw IOException("${spec.fileName} is too small to be a NeuTTS voice (.mtv).")
+                    FileKind.VOICE_MTV -> if (!isMtvFile(temp)) {
+                        throw IOException("${spec.fileName} is not a complete NeuTTS voice (.mtv).")
                     }
                     FileKind.BINARY, FileKind.TEXT -> if (temp.length() == 0L) {
                         throw IOException("${spec.fileName} downloaded empty.")
@@ -569,11 +612,13 @@ class NeuTtsModelManager private constructor(
         fun forTesting(
             filesDir: File = File(System.getProperty("java.io.tmpdir") ?: "/tmp", "bloodaura-neutts-test"),
             httpClient: OkHttpClient = defaultHttpClient(),
+            deferInspection: Boolean = false,
         ): NeuTtsModelManager = NeuTtsModelManager(
             filesDir = filesDir,
             assetOpener = null,
             assetLister = null,
             httpClient = httpClient,
+            deferInspection = deferInspection,
         )
 
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
@@ -582,7 +627,7 @@ class NeuTtsModelManager private constructor(
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(true)
             .build()
 
@@ -619,6 +664,24 @@ class NeuTtsModelManager private constructor(
                 if (name.isNotEmpty()) result[name] = hash
             }
             return result
+        }
+
+        /** MTV1 stores a 16-byte header, 512 floats per frame and a stream of 32-bit events. */
+        fun isMtvFile(file: File): Boolean {
+            if (!file.isFile) return false
+            return try {
+                val bytes = ByteArray(16)
+                file.inputStream().use { java.io.DataInputStream(it).readFully(bytes) }
+                val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                if (header.int != 0x3156544d) return false // "MTV1"
+                val frames = header.int
+                val width = header.int
+                val events = header.int
+                frames > 0 && width == 512 && events >= frames &&
+                    file.length() >= 16L + (frames.toLong() * width + events) * 4L
+            } catch (_: IOException) {
+                false
+            }
         }
 
         fun isGgufFile(file: File): Boolean {

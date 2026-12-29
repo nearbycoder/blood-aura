@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bloodaura.core.protocol.AuraCommandResult
 import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.neutts.NeuTtsCatalog
+import com.bloodaura.neutts.NeuTtsDownloadOptions
 import com.bloodaura.neutts.NeuTtsInstallState
 import com.bloodaura.neutts.NeuTtsVoice
 import com.bloodaura.openai.OpenAiAuthSession
@@ -61,9 +62,12 @@ import com.bloodaura.ui.AuraIcons
 import com.bloodaura.ui.AuraPalette
 import com.bloodaura.ui.AuraSection
 import com.bloodaura.ui.AuraSelectablePill
+import com.bloodaura.ui.AuraSwitchRow
 import com.bloodaura.ui.AuraTextField
 import com.bloodaura.ui.AuraTileShape
 import com.bloodaura.ui.auraSelectable
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Everything the voice page can ask for. */
@@ -74,7 +78,9 @@ interface VoiceSettingsActions {
     fun useApiKey(key: String)
     fun selectVoice(voice: NeuTtsVoice)
     fun deleteVoice(voice: NeuTtsVoice)
-    fun downloadModel(token: String)
+    fun downloadModel(token: String, options: NeuTtsDownloadOptions)
+    fun downloadVoices(ids: List<String>)
+    fun cancelDownload()
     fun startClone(name: String, language: String)
     fun cancelClone()
 }
@@ -100,6 +106,18 @@ fun VoiceSettingsPanel(
     val cloning by orchestrator.isCloning.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var askedToClone by remember { mutableStateOf(false) }
+    var installation by remember(orchestrator) { mutableStateOf<Job?>(null) }
+    fun installFiles(start: suspend () -> Unit) {
+        if (installation != null) return
+        installation = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                start()
+            } finally {
+                installation = null
+            }
+        }
+        installation?.start()
+    }
 
     val actions = remember(orchestrator, onSelectVoice, withMicrophone) {
         object : VoiceSettingsActions {
@@ -114,9 +132,13 @@ fun VoiceSettingsPanel(
                 // Never leave a voice selected that no longer exists.
                 if (wasActive) NeuTtsCatalog.resolveVoice(null, voice.language).let { onSelectVoice(it.id, it.language) }
             }
-            override fun downloadModel(token: String) {
-                scope.launch { orchestrator.downloadNeuTtsModel(token) }
+            override fun downloadModel(token: String, options: NeuTtsDownloadOptions) {
+                installFiles { orchestrator.downloadNeuTtsModel(token, options) }
             }
+            override fun downloadVoices(ids: List<String>) {
+                installFiles { orchestrator.downloadNeuTtsVoices(ids) }
+            }
+            override fun cancelDownload() { installation?.cancel() }
             override fun startClone(name: String, language: String) = withMicrophone {
                 askedToClone = true
                 orchestrator.startVoiceClone(name, language)
@@ -128,13 +150,19 @@ fun VoiceSettingsPanel(
         AccountSection(auth, telemetry.authConnected, actions)
         WorkspaceShortcuts(orchestrator::runLocalShortcut)
         howItTalks()
-        if (orchestrator.tts is AndroidDeviceSpeech) {
+        if (!orchestrator.hasNeuTts || !install.hasPlayableVoice(telemetry.language, telemetry.activeVoiceId)) {
             DeviceVoiceSection(
-                telemetry.language, telemetry.state, actions, orchestrator::previewDeviceVoice,
+                telemetry.language, telemetry.state, actions, orchestrator.hasNeuTts, orchestrator::previewDeviceVoice,
             )
-        } else {
-            VoicePicker(NeuTtsCatalog.voices + cloned, telemetry.activeVoiceId, telemetry.language, actions)
-            NaturalVoiceSection(install, actions)
+        }
+        if (orchestrator.hasNeuTts) {
+            val available = remember(install, cloned) {
+                (NeuTtsCatalog.voices + cloned).filter { install.hasPlayableVoice(it.language, it.id) }
+            }
+            if (available.isNotEmpty()) VoicePicker(available, telemetry.activeVoiceId, telemetry.language, actions)
+            NaturalVoiceSection(install, actions, telemetry.language)
+        }
+        if (orchestrator.supportsVoiceCloning) {
             CloneSection(
                 prompt = orchestrator.clonePromptSentence,
                 recording = cloning,
@@ -230,6 +258,7 @@ internal fun DeviceVoiceSection(
     language: String,
     state: VoiceState,
     actions: VoiceSettingsActions,
+    nativeBuild: Boolean = false,
     preview: suspend () -> Boolean,
 ) {
     var playing by remember(language) { mutableStateOf(false) }
@@ -263,7 +292,7 @@ internal fun DeviceVoiceSection(
                 enabled = playing || state == VoiceState.IDLE || state == VoiceState.ERROR,
             )
             if (message.isNotBlank()) Note(message)
-            Note("Custom voices and recording require a build with the NeuTTS library and model.", AuraPalette.TextMuted)
+            if (!nativeBuild) Note("Custom voices and recording require a build with the NeuTTS library and model.", AuraPalette.TextMuted)
         }
     }
 }
@@ -310,11 +339,13 @@ internal fun WorkspaceShortcuts(runCommand: suspend (String) -> AuraCommandResul
 /** A masked field with one button. The value leaves the screen as soon as it is used. */
 @Composable
 private fun SecretField(label: String, action: String, onUse: (String) -> Unit) {
+    val focus = LocalFocusManager.current
     var value by remember { mutableStateOf("") }
     val use = {
         val secret = value.trim()
         if (secret.isNotEmpty()) {
             value = ""
+            focus.clearFocus()
             onUse(secret)
         }
     }
@@ -339,8 +370,12 @@ private fun languageName(code: String): String = if (code == "en") "English" els
 @Composable
 fun VoicePicker(voices: List<NeuTtsVoice>, activeId: String, activeLanguage: String, actions: VoiceSettingsActions) {
     val active = voices.firstOrNull { it.id == activeId }
-    var language by remember(activeId) {
-        mutableStateOf(if (active?.isCloned == true) null else active?.language ?: NeuTtsCatalog.baseLanguage(activeLanguage))
+    val languages = remember(voices) {
+        NeuTtsCatalog.baseLanguageCodes.filter { code -> voices.any { !it.isCloned && it.language == code } }
+    }
+    var language by remember(activeId, activeLanguage, languages) {
+        val requested = active?.language ?: NeuTtsCatalog.baseLanguage(activeLanguage)
+        mutableStateOf(if (active?.isCloned == true) null else requested.takeIf { it in languages } ?: languages.firstOrNull())
     }
     val hasOwn = voices.any { it.isCloned }
     val shown = voicesFor(voices, language)
@@ -351,7 +386,7 @@ fun VoicePicker(voices: List<NeuTtsVoice>, activeId: String, activeLanguage: Str
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (hasOwn) AuraSelectablePill("Your voices", language == null, Aura.colors.primary) { language = null }
-            NeuTtsCatalog.baseLanguageCodes.forEach { code ->
+            languages.forEach { code ->
                 AuraSelectablePill(languageName(code), language == code, Aura.colors.primary) { language = code }
             }
         }
@@ -405,39 +440,87 @@ private fun VoiceCard(voice: NeuTtsVoice, selected: Boolean, actions: VoiceSetti
 
 /** The line under "Natural voice" for each stage of the install. */
 internal fun installSummary(state: NeuTtsInstallState): String = when (state) {
+    NeuTtsInstallState.Checking -> "Checking installed voices…"
     is NeuTtsInstallState.Ready ->
-        if (state.usingFallback) "This build uses an installed Android voice where available."
-        else "Installed and ready."
+        when {
+            state.usingFallback -> "This build uses an installed Android voice where available."
+            !state.modelFilesPresent -> "Resume the model download to finish setup."
+            state.voiceFileCount < NeuTtsCatalog.voices.size -> "${state.voiceFileCount} of ${NeuTtsCatalog.voices.size} voices installed. The remaining voices are available from GitHub."
+            !state.hasVoiceEncoder || !state.hasJapaneseDictionary -> "Voice playback is installed. You can add these features at any time."
+            else -> "Installed and ready."
+        }
     is NeuTtsInstallState.NotInstalled ->
-        "About 240 MB. It’s free, but you need a Hugging Face account: accept the license there, then paste a read token. The token is used once and never saved."
+        "Choose the files to install, accept the model license on Hugging Face and enter a read token. The app does not save the token."
     is NeuTtsInstallState.Preparing -> "Getting ready…"
     is NeuTtsInstallState.Downloading -> "Downloading file ${state.fileIndex + 1} of ${state.fileCount}"
     is NeuTtsInstallState.Verifying -> "Checking the download…"
-    is NeuTtsInstallState.Error -> "The download didn’t finish. You can try again with your token."
+    is NeuTtsInstallState.Error -> "The download didn’t finish. You can retry without losing completed files."
 }
 
 @Composable
-fun NaturalVoiceSection(state: NeuTtsInstallState, actions: VoiceSettingsActions) {
+fun NaturalVoiceSection(state: NeuTtsInstallState, actions: VoiceSettingsActions, language: String = "en") {
     val links = LocalUriHandler.current
+    val japanese = NeuTtsCatalog.language(NeuTtsCatalog.baseLanguage(language)).needsJapaneseDictionary
+    var cloning by remember { mutableStateOf(false) }
+    var dictionary by remember(japanese) { mutableStateOf(japanese) }
     AuraSection("Natural voice") {
         Card(Modifier.testTag("natural-voice")) {
             Note(installSummary(state))
             when (state) {
+                NeuTtsInstallState.Checking -> return@Card
                 is NeuTtsInstallState.Downloading -> ProgressLine(state.overallFraction, "Download")
                 is NeuTtsInstallState.Verifying -> ProgressLine(state.overallFraction, "Download")
-                is NeuTtsInstallState.NotInstalled, is NeuTtsInstallState.Error -> {
-                    if (state is NeuTtsInstallState.Error) Problem(state.message)
-                    AuraButton(
-                        "Open the license page",
-                        { runCatching { links.openUri("https://huggingface.co/${NeuTtsCatalog.HF_REPO_ID}") } },
-                        icon = AuraIcons.Globe,
-                    )
-                    SecretField("Hugging Face read token", "Download", actions::downloadModel)
-                }
+                is NeuTtsInstallState.Error -> Problem(state.message)
                 else -> Unit
+            }
+            if (state is NeuTtsInstallState.Preparing || state is NeuTtsInstallState.Downloading ||
+                state is NeuTtsInstallState.Verifying) {
+                AuraButton("Cancel download", actions::cancelDownload)
+                return@Card
+            }
+            val ready = state.installedFiles()
+            if (ready?.usingFallback == true) return@Card
+
+            val missingVoices = NeuTtsCatalog.voiceById.keys - ready?.stockVoiceIds.orEmpty()
+            val hasModel = ready?.modelFilesPresent == true
+            if (hasModel && missingVoices.isNotEmpty()) {
+                val label = if (missingVoices.size == 1) "Download 1 voice" else "Download ${missingVoices.size} voices"
+                AuraButton(label, { actions.downloadVoices(missingVoices.toList()) })
+            }
+            val missingEncoder = ready?.hasVoiceEncoder != true
+            val missingDictionary = ready?.hasJapaneseDictionary != true
+            if (missingEncoder) {
+                AuraSwitchRow("Voice cloning", cloning, { cloning = it }, detail = "Add the voice encoder · 49 MB")
+            }
+            if (missingDictionary) {
+                AuraSwitchRow("Japanese dictionary", dictionary, { dictionary = it }, detail = "For Japanese speech · 108 MB")
+                if (japanese && !dictionary) Note("Japanese replies will use an installed Android voice or captions.")
+            }
+            val options = NeuTtsDownloadOptions(
+                includeVoiceEncoder = missingEncoder && cloning,
+                includeJapaneseDictionary = missingDictionary && dictionary,
+                voiceIds = if (hasModel) emptyList() else missingVoices.toList(),
+            )
+            val size = estimatedDownloadMb(ready, options)
+            if (size > 0) {
+                Note("About $size MB selected. Existing files are checked and reused.")
+                AuraButton(
+                    "Open the license page",
+                    { runCatching { links.openUri("https://huggingface.co/${NeuTtsCatalog.HF_REPO_ID}") } },
+                    icon = AuraIcons.Globe,
+                )
+                SecretField("Hugging Face read token", "Download") { token -> actions.downloadModel(token, options) }
             }
         }
     }
+}
+
+private fun estimatedDownloadMb(ready: NeuTtsInstallState.Ready?, options: NeuTtsDownloadOptions): Long {
+    var bytes = options.voiceIds.size * NeuTtsCatalog.APPROX_VOICE_BYTES
+    if (ready?.modelFilesPresent != true) bytes += NeuTtsCatalog.APPROX_BACKBONE_BYTES + NeuTtsCatalog.APPROX_DECODER_BYTES
+    if (options.includeVoiceEncoder) bytes += NeuTtsCatalog.APPROX_ENCODER_BYTES
+    if (options.includeJapaneseDictionary) bytes += NeuTtsCatalog.APPROX_JAPANESE_BYTES
+    return (bytes + 500_000L) / 1_000_000L
 }
 
 @Composable

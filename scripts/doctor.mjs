@@ -13,6 +13,7 @@ import { accessSync, constants, existsSync, openSync, readFileSync, readSync, cl
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NEUTTS_AAR_PATH, NEUTTS_BUILD_STEPS } from './setup-neutts.mjs';
 import { BUNDLED_XR_WORLDS } from '../site/js/protocol-data.js';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -1008,15 +1009,8 @@ export function checkProtocol() {
   };
 }
 
-export function checkNeuttsAar() {
-  const file = join(root, 'android', 'native-neutts', 'libs', 'neutts.aar');
-  const fix = [
-    'git clone --recurse-submodules https://github.com/neuphonic/neutts.git',
-    'export ANDROID_NDK="$ANDROID_NDK_HOME" ANDROID_HOME="$ANDROID_HOME"',
-    '(cd neutts/runtime && scripts/build_android.sh)',
-    'mkdir -p android/native-neutts/libs',
-    'cp neutts/runtime/dist/android/neutts.aar android/native-neutts/libs/neutts.aar',
-  ].join('\n');
+export function checkNeuttsAar(file = NEUTTS_AAR_PATH) {
+  const fix = NEUTTS_BUILD_STEPS.join('\n');
 
   if (!existsSync(file)) {
     return {
@@ -1025,7 +1019,7 @@ export function checkNeuttsAar() {
       required: false,
       status: 'warn',
       path: file,
-      detail: 'not installed — deterministic fallback synthesizer will be used (neural voice disabled)',
+      detail: 'Optional runtime absent. Replies use an installed Android voice or captions.',
       fix,
     };
   }

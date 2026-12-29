@@ -24,8 +24,8 @@ VoiceToVoiceOrchestrator
     └─ Connected  → OpenAiSpatialClient → AuraCommandBus (24 commands)
             ↓
 Reply and captions → SentenceStreamChunker
-    ├─ Native NeuTTS build → NeuTtsEngine → 24 kHz mono PCM → AudioTrack
-    └─ Standard build → AndroidDeviceSpeech → installed offline Android voice
+    ├─ Native model + selected voice ready → NeuTtsEngine → 24 kHz mono PCM → AudioTrack
+    └─ Otherwise → AndroidDeviceSpeech → installed offline Android voice
 ```
 
 Interrupting a turn cancels the request and flushes speech. Leaving the app also releases the recognizer and Android speech service. Signing out clears conversational history, captions and word timings. A late login or refresh cannot replace a newer account. Simultaneous requests waiting for the same expiring session can share a refresh.
@@ -75,49 +75,47 @@ VoiceSettingsPanel(
 
 ## 3. NeuTTS Mini 1 on-device setup
 
-### 3.1 What Happens Out of the Box (clean CI / fresh checkout)
+### 3.1 Speech on a fresh install
 
-The real NeuTTS Mini 1 native runtime (`libneutts.so` + `neutts-data` + model weights) is **not committed** because the model is under the **NeuTTS Open License 1.1** and gated on Hugging Face.
+Open **Settings → Voice and account → Device voice** and tap **Play sample**. This uses an offline Android voice for the selected language. If Android has no matching voice installed, replies remain available as captions. You can use Android speech before installing a neural model, during setup and after cancelling a download.
 
-`android/native-neutts/src/main/cpp/CMakeLists.txt` runs:
+**Natural voice** appears when the app loads the optional NeuTTS runtime. The app switches to the selected NeuTTS voice on a new reply once the model, voice and any required dictionary are ready. It streams 24 kHz mono speech into `AudioTrack`. The voice picker lists installed voices. Recording also needs the voice encoder.
 
-```cmake
-find_package(neutts CONFIG QUIET)
+### 3.2 Build with the optional Android library
+
+The standard APK contains no model weights or Neuphonic runtime. Native tests have a deterministic PCM implementation. The app itself uses Android speech in that build.
+
+To build the library, set `ANDROID_HOME` to the SDK and install NDK r28 or newer, CMake, Ninja, a JDK, Python 3, Git, Make, Clang, curl, zip and unzip. From the Blood Aura checkout, use the [runtime revision tested with the app](https://github.com/neuphonic/neutts/tree/508ae30ef672c0c523365d1671fbbd29851ada4d). These commands disable the runtime's usage reporting.
+
+```sh
+neutts_src="$(mktemp -d)"
+git clone https://github.com/neuphonic/neutts.git "$neutts_src"
+git -C "$neutts_src" checkout --detach 508ae30ef672c0c523365d1671fbbd29851ada4d
+git -C "$neutts_src" submodule update --init --recursive
+export ANDROID_NDK="${ANDROID_NDK:-${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.0.13004108}}"
+(cd "$neutts_src/runtime" && NEUTTS_TELEMETRY_DEFAULT=-1 NEUTTS_TELEMETRY_URL="" scripts/build_android.sh --abi arm64-v8a,x86_64)
+mkdir -p android/native-neutts/libs
+cp "$neutts_src/runtime/dist/android/neutts.aar" android/native-neutts/libs/neutts.aar
 ```
 
-- **If `android/native-neutts/libs/neutts.aar` is present**, Prefab exposes `neutts::neutts`; `neutts_jni.cpp` links the real `libneutts.so` (`-DNEUTTS_HAS_NATIVE=1`) and calls the exact `runtime/include/neutts.h` C API:
-  - `NEUTTS_SAMPLE_RATE` (24 000 Hz mono float PCM)
-  - `neutts_options_default()`, `neutts_model_open(backbone, decoder, &options, &model)`, `neutts_model_close`
-  - `neutts_voice_open(model, voicePath, transcript, language, &voice)`, `neutts_voice_close`
-  - `neutts_synthesize_stream_words(model, voice, text, language, seed, on_audio, on_word, user, &audio)` — streams PCM chunks and `(index, word, start_s, end_s)` timings; returning `0` from `on_audio` (or `nativeRequestCancel`) stops instantly for barge-in
-  - `neutts_voice_create(model, encoder, samples, n_samples, sample_rate, transcript, language, outPath)`
-  - `neutts_supports_language`, `neutts_model_compute`, `neutts_version`, `neutts_last_error`
-- **If the AAR is absent**, CMake still builds a deterministic 24 kHz PCM implementation for native tests. The production voice orchestrator checks `NeuTtsNativeBridge.isNativeEngineAvailable` and routes replies through `AndroidDeviceSpeech` in that build. Native cloning commands return an unavailable result before any recording starts.
+Rebuild the app after adding or removing the archive. Gradle uses a local Ivy repository scoped to the NeuTTS module. CMake requires the `neutts::neutts` Prefab target when the archive is present. An ARM64-only archive also works. Debug builds on x86-64 use Android speech unless the archive includes that ABI. Release builds target ARM64.
 
-### 3.2 Install the native `neutts.aar` library
-
-1. Accept the model license at <https://huggingface.co/neuphonic/neutts-mini-1> and create a Hugging Face **read** token at <https://huggingface.co/settings/tokens>.
-2. Build the Android runtime from source (requires NDK r28+, CMake 3.22+, JDK, `zip`, `unzip`, `python3`, `curl`, `make`, `clang`):
-
-   ```sh
-   git clone --recurse-submodules https://github.com/neuphonic/neutts.git
-   cd neutts/runtime
-   export ANDROID_NDK=/path/to/android-ndk-r28
-   export ANDROID_HOME=/path/to/android-sdk
-   scripts/build_android.sh            # produces dist/android/neutts.aar (~arm64-v8a prefab package)
-   ```
-
-3. Copy the AAR into the module:
-
-   ```sh
-   cp dist/android/neutts.aar  <repo>/android/native-neutts/libs/neutts.aar
-   ```
-
-   `android/native-neutts/build.gradle.kts` automatically adds `libs/neutts.aar` only when it exists, so clean checkouts still build.
-
-4. `neutts-data` ships inside `neutts.aar` as an asset. On startup `NeuTtsModelManager.ensureBundledAssets()` copies it from APK assets to `filesDir/neutts/neutts-data` (the native library reads files, not assets).
+The library supplies `neutts-data` and license notices as APK assets. The installer copies front-end data to `filesDir/neutts/neutts-data` for native file access. `node tools/verify-release.mjs` checks both APKs for the matching ABIs, runtime, support files and notices. Keep the local archive and downloaded files out of Git.
 
 ### 3.3 Install the model weights for a native build
+
+1. Review the [model license](https://huggingface.co/neuphonic/neutts-mini-1) and obtain a [Hugging Face read token](https://huggingface.co/settings/tokens) with access to the gated model.
+2. Open **Settings → Voice and account → Natural voice**. The base download includes two model files and 22 public voices. Choose **Voice cloning** for recording or **Japanese dictionary** for Japanese. Japanese is preselected when it is the active language. You can add either later.
+3. Enter the token and tap **Download**. The field clears on submission. **Cancel download** stops the current request. Completed files remain on the device for the next attempt.
+
+| Selected files | Estimated download on a fresh install |
+| --- | ---: |
+| Playback | 81 MB |
+| Playback and voice cloning | 130 MB |
+| Playback and Japanese | 189 MB |
+| All files | 238 MB |
+
+These estimates use decimal MB and exclude the APK. A partial install can require fewer bytes.
 
 `NeuTtsModelManager.downloadModel(hfToken, options)` downloads into `filesDir/neutts/` with live `StateFlow` progress (`state` + `progress`) and verification. **No Hugging Face token is ever hardcoded, persisted, or sent to any host other than `huggingface.co`.**
 
@@ -127,24 +125,33 @@ find_package(neutts CONFIG QUIET)
 | `neutts-decoder-q8_0.gguf` | HF gated | yes | ~24 MB, GGUF magic verified |
 | `neutts-voice-encoder-q8_0.gguf` | HF gated | optional | ~49 MB, needed only to clone voices |
 | `japanese/*` (`char.bin`, `matrix.bin`, `sys.dic`, `unk.dic`, `*.def`, `COPYING`) | HF gated `japanese/` | optional | Required when speaking `ja` |
-| `voices/<id>.mtv` × 22 | Public GitHub raw (`neuphonic/neutts/main/neutts/voices`) | optional | No token; can also be bundled in `assets/neutts/` |
+| `voices/<id>.mtv` × 22 | [Pinned public catalog](https://github.com/neuphonic/neutts/tree/508ae30ef672c0c523365d1671fbbd29851ada4d/neutts/voices) | Selected voice | No token required. You can also bundle voices in `assets/neutts/` |
 
 ### Download verification
 
 - When the repository provides a `SHA256SUMS` entry, the installer calculates the corresponding checksum as it writes the file. It rejects mismatches before replacing an existing file.
-- The installer checks the GGUF header for models and the encoder, the minimum size for `.mtv` voices and nonempty dictionary files. It rejects downloads that end before the advertised length.
+- The installer checks the GGUF header for models and the encoder, the MTV1 header, frame dimensions and payload length for voices, and nonempty dictionary files. It rejects downloads that end before the advertised length.
 - Cancelling closes the HTTP request and removes the partial file. The installer replaces each file atomically, so completed files remain available for a retry.
 - Re-running skips already valid files unless `overwriteExisting = true`.
 - HTTP 401/403 produces a clear message telling the user to accept the license on the model page and use a read token.
 
-In the UI open **Voice Studio → Download Q8_0 model**, paste a Hugging Face read token once, and tap download. `onDownloadVoices` fetches the 22 stock `.mtv` voices from GitHub without a token.
+Once the model is on the device, use **Download N voices** to repair missing public files without a token. Existing playable voices remain available after a failed add-on install. For a desktop setup, the following commands show the available options.
 
-Programmatic usage:
+```sh
+# Only public voices, no token or model requests
+node scripts/setup-neutts.mjs --voices-only
+node scripts/setup-neutts.mjs --voices-only --voice amelia
+
+# Preview a playback-only model install before providing HF_TOKEN to the real run
+node scripts/setup-neutts.mjs --voices --no-encoder --no-japanese --dry-run
+```
+
+The app requests playback-only files with these options.
 
 ```kotlin
 val result = orchestrator.downloadNeuTtsModel(
-    hfToken = userSuppliedToken, // never stored
-    options = NeuTtsDownloadOptions(includeVoiceEncoder = true, includeJapaneseDictionary = true),
+    hfToken = userSuppliedToken,
+    options = NeuTtsDownloadOptions(includeVoiceEncoder = false, includeJapaneseDictionary = false),
 )
 ```
 
@@ -179,7 +186,7 @@ filesDir/neutts/
 
 ### 3.6 5–8 second on-device voice cloning
 
-- UI: **Voice Studio → Clone your voice**. The user reads the displayed prompt sentence (`OrchestratorConfig.cloneTranscript`, default *“Blood Aura on XREAL Aura, this is my voice.”*) for ~6.5 s from Aura's 4-mic array.
+- Open **Settings → Voice and account → Use your own voice**. The user reads the displayed prompt sentence (`OrchestratorConfig.cloneTranscript`, default *“Blood Aura on XREAL Aura, this is my voice.”*) for ~6.5 s from Aura's 4-mic array.
 - API: `orchestrator.startVoiceClone(voiceName, language)` (implements `AuraVoiceCloning`, triggered by the `start_voice_clone` spatial command via the command dispatcher) or `startVoiceClone(name, language, transcript)`.
 - Pipeline: `AuraVoiceCapture.recordSample()` (16 kHz mono float, 6.5 s) → `NeuTtsEngine.cloneVoice()` → `neutts_voice_create()` writes `cloned_voices/cloned_<slug>.mtv` + `.meta.json` → immediately becomes the active voice.
 - Requires `neutts-voice-encoder-q8_0.gguf`. Only clone voices you have permission to use.
@@ -261,8 +268,8 @@ In the login card choose **Use an API key instead**, or call `orchestrator.signI
 
 - **Workspace shortcuts** accepts typed commands. Press **Run** or the keyboard action to submit. A successful command closes the keyboard and shows a short confirmation.
 - **How it talks** controls speed and captions. With speech unavailable, leave captions enabled to see replies.
-- **Device voice** appears in standard builds. Choose the language, then tap **Play sample**. The app uses only matching offline voices with their data already installed. If a sample fails, install an offline voice in Android settings or choose another language. **Stop sample** interrupts playback. The microphone stays off.
-- **Voice**, **Natural voice** and the recording controls appear in native NeuTTS builds. Install the matching weights before using them. Voice cloning requires microphone permission.
+- **Device voice** appears when the selected NeuTTS voice is unavailable. Choose the language, then tap **Play sample**. The app uses only matching offline voices with their data already installed. If a sample fails, install an offline voice in Android settings or choose another language. **Stop sample** interrupts playback. The microphone stays off.
+- **Natural voice** manages downloads. **Voice** lists installed voices. **Use your own voice** needs the encoder and microphone permission.
 
 ## 6. Tests
 
@@ -292,9 +299,9 @@ Covered by unit tests:
 
 | Symptom | Fix |
 | :--- | :--- |
-| Settings shows **Device voice** | This build uses Android speech. Add the compatible Prefab AAR, rebuild and install the matching weights to use NeuTTS. |
+| Settings shows **Device voice** | If **Natural voice** is present, install or repair the selected language files. Otherwise build the app with the compatible Prefab archive. |
 | Download says 401/403 from Hugging Face | Accept the license at <https://huggingface.co/neuphonic/neutts-mini-1> and use a read token with gated-repo access. |
-| “Voice 'amelia.mtv' is not installed” | Tap **Download 22 voices** (public GitHub, no token) or bundle `.mtv` files in assets. |
+| “Voice 'amelia.mtv' is not installed” | In **Natural voice**, download the missing public voices or bundle the matching `.mtv` files in assets. |
 | OpenAI 401 after sign-in | Session expired/revoked; sign in again. `ensureValidSession` retries once after refresh. |
 | OpenAI 403 on subscription endpoint | The ChatGPT account/plan lacks Codex/Responses access; switch to the API-key mode. |
 | Loopback login times out | Port 1455 is busy or another login is pending. `cancelLogin()` / tap Cancel, close other Codex/Bloom sessions using 1455, retry. |

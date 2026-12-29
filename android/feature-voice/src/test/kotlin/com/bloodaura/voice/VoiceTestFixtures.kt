@@ -142,6 +142,7 @@ fun buildTestOrchestrator(
     config: OrchestratorConfig = OrchestratorConfig(continuousConversation = false),
     capture: AuraVoiceCapture? = null,
     systemStt: AndroidSpeechRecognizerStt? = null,
+    deviceVoice: VoiceTtsEngine? = tts as? AndroidDeviceSpeech,
 ): VoiceToVoiceOrchestrator {
     val auth = OpenAiSubscriptionAuth(tokenStore)
     return VoiceToVoiceOrchestrator(
@@ -158,6 +159,7 @@ fun buildTestOrchestrator(
         scope = scope,
         config = config,
         ownsScope = false,
+        deviceVoice = deviceVoice,
     )
 }
 

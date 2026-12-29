@@ -165,7 +165,7 @@ class NeuTtsEngine(
             if (nativeEngine && (!backbone.isFile || !decoder.isFile)) {
                 throw NeuTtsException(
                     -1,
-                    "NeuTTS Mini 1 model files are missing. Open Voice Studio → Download Model and enter your Hugging Face read token after accepting the license.",
+                    "NeuTTS Mini 1 model files are missing. Open Settings → Voice and account → Natural voice and enter your Hugging Face read token after accepting the license.",
                 )
             }
             model = NeuTtsNativeBridge.openModel(
@@ -195,7 +195,7 @@ class NeuTtsEngine(
                     }
                     throw NeuTtsException(
                         -1,
-                        "Voice '${target.id}.mtv' is not installed. Download voices in Voice Studio or bundle them in assets.",
+                        "Voice '${target.id}.mtv' is not installed. Download missing voices in Settings → Voice and account → Natural voice.",
                     )
                 }
             }
@@ -449,7 +449,7 @@ class NeuTtsEngine(
             val normalizedLang = NeuTtsCatalog.normalizeLanguage(language)
             val encoder = modelManager.encoderFile
             if (NeuTtsNativeBridge.isNativeEngineAvailable && !encoder.isFile) {
-                throw NeuTtsException(-1, "Voice encoder (neutts-voice-encoder-q8_0.gguf) is not downloaded. Enable it in Voice Studio → Download Model.")
+                throw NeuTtsException(-1, "Voice encoder (neutts-voice-encoder-q8_0.gguf) is not downloaded. Select Voice cloning in Settings → Voice and account → Natural voice.")
             }
             modelManager.clonedVoicesDir.mkdirs()
             val existingIds = _clonedVoices.value.map { it.id }.toSet()

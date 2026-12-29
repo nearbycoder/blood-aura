@@ -1,8 +1,21 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
 }
+
+val neuttsAar = file("libs/neutts.aar")
+val nativeAbis = if (neuttsAar.isFile) {
+    ZipFile(neuttsAar).use { archive ->
+        val abis = listOf("arm64-v8a", "x86_64").filter { abi ->
+            archive.getEntry("prefab/modules/neutts/libs/android.$abi/libneutts.so") != null
+        }
+        require("arm64-v8a" in abis) { "neutts.aar needs the arm64-v8a Prefab runtime" }
+        abis
+    }
+} else emptyList()
 
 android {
     namespace = "com.bloodaura.neutts"
@@ -19,7 +32,15 @@ android {
             cmake {
                 cppFlags += listOf("-std=c++20", "-fexceptions", "-frtti")
                 arguments += listOf("-DANDROID_STL=c++_shared")
+                arguments += "-DNEUTTS_REQUIRED=${if (neuttsAar.isFile) "ON" else "OFF"}"
             }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // The upstream default is ARM64 only. Also link the emulator ABI if supplied.
+            if ("x86_64" in nativeAbis) ndk { abiFilters += "x86_64" }
         }
     }
 
@@ -59,20 +80,17 @@ android {
 }
 
 dependencies {
-    // The gated NeuTTS Mini 1 native runtime is NOT checked into git (NeuTTS Open License 1.1).
-    // Build it from github.com/neuphonic/neutts (runtime/scripts/build_android.sh) and drop
-    // the resulting neutts.aar into android/native-neutts/libs/. Without it, CMake compiles a
-    // deterministic on-device fallback synthesizer so CI and fresh checkouts build green.
-    val neuttsAar = file("libs/neutts.aar")
-    if (neuttsAar.exists()) {
-        implementation(files(neuttsAar))
+    // AGP requires a repository dependency to propagate both the Prefab library and its assets.
+    // Standard builds use Android speech and keep the deterministic bridge for native tests.
+    if (neuttsAar.isFile) {
+        implementation("com.neuphonic:neutts:local@aar")
     }
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(libs.okhttp.client)
 
     testImplementation(libs.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)

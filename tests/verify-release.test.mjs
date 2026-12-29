@@ -6,12 +6,35 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT, WORLDS, libraryName, libraryPath } from '../tools/android-worlds.mjs';
-import { verifyNativeLibrary } from '../tools/verify-release.mjs';
+import { verifyNativeLibrary, verifyVoicePackaging } from '../tools/verify-release.mjs';
 
 const world = WORLDS[0];
 const abi = 'arm64-v8a';
 const file = `lib/${abi}/${libraryName(world.id)}`;
 const validBytes = () => readFileSync(path.join(ROOT, libraryPath(world.id, abi)));
+
+test('voice packaging follows the optional Prefab ABIs, support files and notices', () => {
+  const x86 = 'x86_64';
+  const prefab = arch => `prefab/modules/neutts/libs/android.${arch}/libneutts.so`;
+  const bridge = arch => `lib/${arch}/libbloodaura_neutts.so`;
+  const runtime = arch => `lib/${arch}/libneutts.so`;
+  const support = ['assets/neutts-data/base/acronyms.txt', 'assets/neutts-licenses/LICENSE'];
+  const aar = [prefab(abi), ...support, 'jni/arm64-v8a/libneutts_telemetry.so'];
+  const arm = [bridge(abi), runtime(abi), ...support, 'lib/arm64-v8a/libneutts_telemetry.so'];
+  const dual = [...aar, prefab(x86)];
+  const debug = [...arm, bridge(x86), runtime(x86)];
+
+  verifyVoicePackaging('debug', [abi, x86], [bridge(abi)], []);
+  verifyVoicePackaging('debug', [abi, x86], arm, aar);
+  verifyVoicePackaging('release', [abi], arm, dual);
+  verifyVoicePackaging('debug', [abi, x86], debug, dual);
+  for (const missing of debug) {
+    assert.throws(() => verifyVoicePackaging('debug', [abi, x86], debug.filter(f => f !== missing), dual),
+      error => error.message.includes(missing), missing);
+  }
+  assert.throws(() => verifyVoicePackaging('release', [abi], arm, []), /unexpected.*libneutts\.so/);
+  assert.throws(() => verifyVoicePackaging('debug', [abi, x86], debug, [prefab(x86)]), /arm64-v8a/);
+});
 
 function loadHeaders(bytes) {
   const start = Number(bytes.readBigUInt64LE(32));

@@ -27,6 +27,7 @@ import {
   isGgufFile,
   downloadFile,
 } from '../scripts/setup-neutts.mjs';
+import { checkNeuttsAar } from '../scripts/doctor.mjs';
 import { collectModelFiles } from '../scripts/sideload-aura.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -197,9 +198,12 @@ test('doctor reports missing tools with copy-paste fixes when environment is emp
   assert.equal(byId.wasm.status, 'pass');
   assert.match(byId.wasm.detail, /^12\/12 ready/);
   assert.equal(byId.protocol.status, 'pass');
-  assert.equal(byId['neutts-aar'].status, 'warn');
   assert.equal(byId['neutts-aar'].required, false);
-  assert.ok(byId['neutts-aar'].fix.includes('android/native-neutts/libs/neutts.aar'));
+  const missing = checkNeuttsAar(join(tempDir(t), 'neutts.aar'));
+  assert.equal(missing.status, 'warn');
+  assert.match(missing.detail, /Android voice/);
+  assert.match(missing.fix, /android\/native-neutts\/libs\/neutts\.aar/);
+  assert.match(missing.fix, /--abi arm64-v8a,x86_64/);
 
   const textResult = runCli('doctor.mjs', [], { env: strippedEnv });
   assert.equal(textResult.status, 0);
@@ -316,6 +320,8 @@ test('setup-neutts --dry-run makes no requests, writes nothing, and never prints
   assert.equal('token' in plan, false);
   assert.equal(plan.files.length, 3 + 9 + 22);
   assert.equal(plan.voices.length, 22);
+  assert.equal(Math.round(plan.files.reduce((n, file) => n + file.approxBytes, 0) / 1e6), 238);
+  assert.ok(plan.aar.instructions.some(line => line.includes('NEUTTS_TELEMETRY_URL=') && line.includes('--abi arm64-v8a,x86_64')));
   assert.ok(plan.files.some((file) => file.remotePath === 'neutts-backbone-q8_0.gguf'));
   assert.ok(plan.files.some((file) => file.remotePath === 'japanese/COPYING'));
   assert.ok(plan.files.some((file) => file.url.startsWith('https://raw.githubusercontent.com/neuphonic/neutts/')));
@@ -378,6 +384,55 @@ test('setup-neutts refuses real downloads without HF_TOKEN', () => {
   assert.match(result.stderr, /HF_TOKEN is not set/);
   assert.match(result.stderr, /huggingface\.co\/neuphonic\/neutts-mini-1/);
   assert.match(result.stderr, /--dry-run/);
+});
+
+function mtvBytes() {
+  const data = Buffer.alloc(16 + 512 * 4 + 4);
+  data.write('MTV1');
+  data.writeUInt32LE(1, 4);
+  data.writeUInt32LE(512, 8);
+  data.writeUInt32LE(1, 12);
+  data.writeInt32LE(-1, data.length - 4);
+  return data;
+}
+
+test('public voice repair needs no token or gated model and can target one voice', () => {
+  const run = (...args) => {
+    const result = runCli('setup-neutts.mjs', ['--json', '--dry-run', '--voices-only', ...args],
+      { env: cleanTokenEnv({ HF_TOKEN: 'should_not_be_read' }) });
+    assert.equal(result.status, 0, result.stderr);
+    const plan = JSON.parse(result.stdout);
+    assert.equal(plan.hfTokenPresent, false);
+    assert.equal(plan.manifest, null);
+    assert.ok(plan.files.every(file => file.source === 'github' && file.kind === 'mtv'));
+    return plan;
+  };
+  assert.equal(run().files.length, 22);
+  assert.deepEqual(run('--voice', 'oscar').voices, ['oscar']);
+});
+
+test('public voice downloads validate MTV1 length and preserve working files on failure', async (t) => {
+  const dest = join(tempDir(t), 'amelia.mtv');
+  const file = { kind: 'mtv', source: 'github', remotePath: 'amelia.mtv', dest, url: 'https://raw.githubusercontent.com/example' };
+  const valid = mtvBytes();
+  writeFileSync(dest, valid);
+  const options = { file, force: true, token: 'unit-test', manifest: new Map(), log() {} };
+  for (const bad of [Buffer.alloc(4096), valid.subarray(0, -1), ...[4, 8, 12].map(offset => {
+    const data = Buffer.from(valid);
+    data.writeUInt32LE(0xffffffff, offset);
+    return data;
+  })]) {
+    await assert.rejects(downloadFile({ ...options, fetchImpl: async () => new Response(bad) }), /MTV1/);
+    assert.deepEqual(readFileSync(dest), valid);
+  }
+  const redirected = [];
+  await assert.rejects(downloadFile({ ...options, fetchImpl: async (url, opts) => {
+    redirected.push(opts.headers.Authorization);
+    if (redirected.length === 1) return new Response(null, { status: 302, headers: { location: 'https://huggingface.co/mirror' } });
+    return new Response(valid, { headers: { 'content-length': String(valid.length + 12) } });
+  } }), /length/i);
+  assert.deepEqual(redirected, [undefined, undefined]);
+  assert.deepEqual(readFileSync(dest), valid);
 });
 
 test('setup-neutts downloadFile verifies GGUF magic, SHA256SUMS, and token headers', async (t) => {
@@ -470,7 +525,7 @@ test('setup-neutts downloadFile verifies GGUF magic, SHA256SUMS, and token heade
       url: 'https://raw.githubusercontent.com/neuphonic/neutts/main/neutts/voices/amelia.mtv',
       dest: join(redirectDir, 'amelia.mtv'),
     };
-    const voiceBytes = Buffer.alloc(1024, 3);
+    const voiceBytes = mtvBytes();
     const redirectSeen = [];
     const redirectFetch = async (url, options) => {
       redirectSeen.push({ url: String(url), headers: options.headers });

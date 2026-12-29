@@ -684,7 +684,7 @@ function pushModels(adb, target, modelsDir, log) {
         `Cannot write to ${PACKAGE} internal storage: adb run-as failed.`,
         `  ${runAsCheck.output || 'run-as is only available for debuggable APKs.'}`,
         '  Install a debuggable build (cd android && gradle :app:assembleDebug),',
-        '  or download the NeuTTS model on-device from Voice Studio instead.',
+        '  or download the NeuTTS model on-device from Settings → Voice and account → Natural voice.',
       ].join('\n'),
       1,
     );

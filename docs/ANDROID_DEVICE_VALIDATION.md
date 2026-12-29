@@ -58,6 +58,15 @@ adb -s "$SERIAL" shell am start -W -n com.bloodaura.app/.MainActivity
 
 ## Test optional services separately
 
-Reconnect the network. With a test account, cancel browser sign-in once and retry. Verify one connected request, then sign out and relaunch. Confirm that local shortcuts still work. If testing microphone input, interrupt a reply and leave the app. Check that listening and playback stop. A successful Android voice sample only verifies the installed voice. Native NeuTTS requires a compatible build and [local model files](VOICE_AND_OPENAI.md).
+### Local speech
+
+1. Keep the microphone off and the emulator offline. With a [compatible NeuTTS build](VOICE_AND_OPENAI.md) and no model files, check **Device voice → Play sample** using an installed Android voice. This exercises Android speech.
+2. In **Natural voice**, start with English and both switches off. Check the fresh-install estimate of 81 MB. Select voice cloning (130 MB), add the Japanese dictionary (238 MB), then deselect cloning (189 MB). Switch the language from English to Japanese and check that the dictionary is selected.
+3. While offline, enter a disposable placeholder in the token field and submit it with the keyboard. Confirm the field clears, the keyboard closes, the message suggests checking the connection and the switches retain their settings.
+4. To test neural playback, reconnect and use an account with access to the gated model. Cancel a download and resume. Verify that completed files are reused and that the selected voice works on the next reply without restarting. Disconnect to confirm local playback. Test Japanese and recording only with the corresponding files installed.
+
+### Account and microphone
+
+Reconnect the network. With a test account, cancel browser sign-in once and retry. Verify one connected request, then sign out and relaunch. Confirm that local shortcuts still work. If testing microphone input, interrupt a reply and leave the app. Check that listening and playback stop.
 
 For each failure, record the commit, APK variant, device, Android build, permission state, exact steps and observed result. Mark unavailable hardware and services as untested. Remove account details, speech, tokens and private app names before sharing any logs or screenshots.

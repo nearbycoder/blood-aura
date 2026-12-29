@@ -177,12 +177,12 @@ Implemented in `android/native-neutts/.../NeuTtsModelManager.kt`:
 - Stock voices (`.mtv`) download from the public Neuphonic GitHub repository **without any token**; the code explicitly skips the auth header for `Source.GITHUB`.
 - **License gating:** the required model weights are behind the NeuTTS Mini 1 Hugging Face repository under the NeuTTS Open License 1.1. Users must accept the license and provide a read token with gated access; HTTP 401/403 returns a clear message pointing to the license page.
 - **Integrity checks:**
-  - If the repo’s `SHA256SUMS` manifest is reachable with the user token, every downloaded/cached file is hashed (SHA-256) and mismatches are rejected.
-  - Structural checks always run: GGUF magic (`GGUF`) for backbone/decoder/voice-encoder, minimum sizes for `.mtv`/dictionary/binary files, non-empty text.
+  - When the model repository supplies a `SHA256SUMS` entry for a file, downloads and cached copies must match that entry.
+  - The installer checks GGUF magic for models, the MTV1 header and declared payload size for voices, and nonempty dictionary files.
   - Downloads stream to a `.part` temp file, verify, then rename; temp files are deleted on failure.
   - Re-running skips valid existing files unless `overwriteExisting = true`.
 - **Storage:** weights, `neutts-data`, Japanese dictionary, stock and cloned voices live under app-private `filesDir/neutts/`. Cloned voices are created only by explicit user action (`start_voice_clone`) from a prompted 5–8 s recording; the UI shows the prompt sentence and the sample stays local.
-- No model binaries or voice encoders are committed to the repository (see `.gitignore`); `neutts.aar` and weights are intentionally absent on a clean checkout, producing the deterministic fallback synthesizer.
+- The optional `neutts.aar`, weights and voice files stay out of Git. The documented runtime build disables usage reporting. Other supplied archives can have different settings.
 
 ### 5.3 XREAL Aura RGB camera privacy LED enforcement
 
@@ -211,7 +211,7 @@ Blood Aura’s enforcement and policy:
   - **`LocalSttBridge`** (if provided) keeps recognition on-device; continuous 4-mic VAD/streaming is used for barge-in.
   - **Default Android `SpeechRecognizer`** (`AndroidSpeechRecognizerStt`) uses the OS speech service (`EXTRA_PREFER_OFFLINE = false`), which **may send audio to the configured system/Google speech service**. This is an OS/service data flow outside Blood Aura; privacy-sensitive users should supply a local STT bridge or disable voice input. The SpeechRecognizer is cancelled during TTS and a lightweight high-threshold barge-in monitor detects speech to interrupt.
 - **What OpenAI receives (only when signed in / API key configured):** transcribed user text, conversation history in the request, the static tool definitions for the 24 Blood Aura commands, a compact **workspace summary** (mode, hardware state, layout, window titles/targets/poses, snapshots, voice settings), the active persona/short bounded spatial-memory context when configured, and — **only with per-turn `explicitOptIn` + `privacyLedAcknowledged` via `PrivacyVisionContext`** — one or more sanitized, downscaled JPEG frames with metadata stripped. It does **not** receive raw microphone audio, unsanitized camera frames, model weights, or OAuth/HF tokens. Default (no consent) sends no images.
-- **Local speech output:** `NeuTtsEngine` synthesizes 24 kHz mono PCM on-device via NeuTTS Mini 1 JNI (`libneutts.so`) or the deterministic fallback; `NeuTtsAudioPlayer` plays via `USAGE_ASSISTANT`/low-latency `AudioTrack` to the Bose open-ear speakers. No text leaves the device for TTS.
+- **Local speech output** uses the installed offline Android voice until the optional NeuTTS model and selected voice are ready. The native engine streams 24 kHz mono PCM to `AudioTrack`. The app does not call a cloud synthesis service.
 - **Voice cloning:** requires explicit user initiation, a displayed prompt sentence, a 6.5 s local recording, and the downloaded voice encoder. Cloned `.mtv` files stay in `filesDir/neutts/cloned_voices/`. Only clone voices you have permission to use; the UI/API treats cloning as a local action (no upload).
 - **Agent output is not trusted blindly by the UI:** every tool call is converted via `AuraProtocolCodec.decodeFromElement` and dispatched through `AuraCommandBus` with validation and rollback; user-facing summaries report what happened. The orchestrator only uses static tool schemas and explicit workspace state.
 

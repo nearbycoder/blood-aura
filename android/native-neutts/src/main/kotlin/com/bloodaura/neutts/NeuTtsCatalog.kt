@@ -84,7 +84,7 @@ object NeuTtsCatalog {
     const val ASSET_JAPANESE_DIR = "japanese"
 
     /** Stock `.mtv` voices live in the public GitHub repository, not the gated HF repo. */
-    const val VOICE_DOWNLOAD_BASE = "https://raw.githubusercontent.com/neuphonic/neutts/main/neutts/voices"
+    const val VOICE_DOWNLOAD_BASE = "https://raw.githubusercontent.com/neuphonic/neutts/508ae30ef672c0c523365d1671fbbd29851ada4d/neutts/voices"
 
     /** Approximate sizes (bytes) for progress planning; real Content-Length is used as soon as it is known. */
     const val APPROX_BACKBONE_BYTES = 54_083_840L

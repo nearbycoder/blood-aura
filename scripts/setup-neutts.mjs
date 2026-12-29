@@ -7,7 +7,7 @@
 // fetches stock .mtv voices from Neuphonic's public GitHub repo, verifies GGUF
 // magic + SHA256SUMS, and prints instructions for installing neutts.aar.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, createReadStream, createWriteStream, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -21,10 +21,23 @@ export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const HF_REPO = 'neuphonic/neutts-mini-1';
 export const HF_REVISION = 'main';
 export const HF_RESOLVE_BASE = `https://huggingface.co/${HF_REPO}/resolve/${HF_REVISION}`;
-export const VOICE_DOWNLOAD_BASE = 'https://raw.githubusercontent.com/neuphonic/neutts/main/neutts/voices';
+// Keep the runtime and .mtv references aligned with the catalog transcripts.
+export const NEUTTS_REVISION = '508ae30ef672c0c523365d1671fbbd29851ada4d';
+export const VOICE_DOWNLOAD_BASE = `https://raw.githubusercontent.com/neuphonic/neutts/${NEUTTS_REVISION}/neutts/voices`;
 export const HF_MODEL_PAGE = `https://huggingface.co/${HF_REPO}`;
 export const DEFAULT_OUT_DIR = join(root, 'dist', 'neutts');
 export const NEUTTS_AAR_PATH = join(root, 'android', 'native-neutts', 'libs', 'neutts.aar');
+
+export const NEUTTS_BUILD_STEPS = [
+  'neutts_src="$(mktemp -d)"',
+  'git clone https://github.com/neuphonic/neutts.git "$neutts_src"',
+  `git -C "$neutts_src" checkout --detach ${NEUTTS_REVISION}`,
+  'git -C "$neutts_src" submodule update --init --recursive',
+  'export ANDROID_NDK="${ANDROID_NDK:-${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.0.13004108}}"',
+  '(cd "$neutts_src/runtime" && NEUTTS_TELEMETRY_DEFAULT=-1 NEUTTS_TELEMETRY_URL="" scripts/build_android.sh --abi arm64-v8a,x86_64)',
+  'mkdir -p android/native-neutts/libs',
+  'cp "$neutts_src/runtime/dist/android/neutts.aar" android/native-neutts/libs/neutts.aar',
+];
 
 export const MODEL_FILES = [
   {
@@ -118,6 +131,7 @@ export function parseArgs(argv) {
     dryRun: false,
     json: false,
     listVoices: false,
+    voicesOnly: false,
     voicesMode: 'none', // 'none' | 'all' | 'selected'
     voiceIds: [],
     out: null,
@@ -153,6 +167,8 @@ export function parseArgs(argv) {
       opts.json = true;
     } else if (arg === '--list-voices') {
       opts.listVoices = true;
+    } else if (arg === '--voices-only') {
+      opts.voicesOnly = true;
     } else if (arg === '--no-encoder') {
       opts.includeEncoder = false;
     } else if (arg === '--no-japanese') {
@@ -272,6 +288,21 @@ export function isGgufFile(file) {
   }
 }
 
+// Match the Android installer and Mini 1 loader without loading the voice into RAM.
+function isMtvFile(file, size) {
+  const fd = openSync(file, 'r');
+  try {
+    const header = Buffer.alloc(16);
+    if (readSync(fd, header, 0, 16, 0) !== 16 || header.readUInt32LE(0) !== 0x3156544d) return false;
+    const frames = header.readInt32LE(4);
+    const width = header.readInt32LE(8);
+    const events = header.readInt32LE(12);
+    return frames > 0 && width === 512 && events >= frames && size >= 16 + (frames * width + events) * 4;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function structuralCheck(filePath, kind) {
   let size = 0;
   try {
@@ -287,7 +318,7 @@ function structuralCheck(filePath, kind) {
     return { ok: true, size };
   }
   if (kind === 'mtv') {
-    if (size < 512) return { ok: false, reason: 'too small to be a NeuTTS .mtv voice (need >= 512 bytes)' };
+    if (!isMtvFile(filePath, size)) return { ok: false, reason: 'invalid MTV1 header or incomplete voice payload' };
     return { ok: true, size };
   }
   if (size === 0) return { ok: false, reason: 'empty file' };
@@ -305,7 +336,7 @@ export async function sha256File(filePath) {
 export function buildPlan({ opts, outDir, env = process.env }) {
   const files = [];
 
-  for (const model of MODEL_FILES) {
+  for (const model of opts.voicesOnly ? [] : MODEL_FILES) {
     if (model.id === 'encoder' && !opts.includeEncoder) continue;
     files.push({
       id: model.id,
@@ -320,8 +351,10 @@ export function buildPlan({ opts, outDir, env = process.env }) {
     });
   }
 
-  if (opts.includeJapanese) {
-    const approxEach = Math.round(108_000_000 / JAPANESE_DICTIONARY_FILES.length);
+  if (opts.includeJapanese && !opts.voicesOnly) {
+    const binaryCount = JAPANESE_DICTIONARY_FILES.filter(name => /\.(bin|dic)$/.test(name)).length;
+    const textBytes = 1024 * (JAPANESE_DICTIONARY_FILES.length - binaryCount);
+    const approxEach = Math.round((108_000_000 - textBytes) / binaryCount);
     for (const name of JAPANESE_DICTIONARY_FILES) {
       const remotePath = `japanese/${name}`;
       files.push({
@@ -341,7 +374,7 @@ export function buildPlan({ opts, outDir, env = process.env }) {
   let voiceIds = [];
   if (opts.voiceIds.length > 0) {
     voiceIds = [...new Set(opts.voiceIds)];
-  } else if (opts.voicesMode === 'all') {
+  } else if (opts.voicesOnly || opts.voicesMode === 'all') {
     voiceIds = VOICES.map((voice) => voice.id);
   }
 
@@ -367,7 +400,7 @@ export function buildPlan({ opts, outDir, env = process.env }) {
     });
   }
 
-  const token = String(env.HF_TOKEN ?? '').trim();
+  const token = opts.voicesOnly ? '' : String(env.HF_TOKEN ?? '').trim();
   return {
     repo: HF_REPO,
     revision: HF_REVISION,
@@ -376,7 +409,7 @@ export function buildPlan({ opts, outDir, env = process.env }) {
     token,
     files,
     voices: voiceIds,
-    manifest: {
+    manifest: opts.voicesOnly ? null : {
       remotePath: 'SHA256SUMS',
       url: `${HF_RESOLVE_BASE}/SHA256SUMS`,
     },
@@ -388,16 +421,10 @@ export function buildPlan({ opts, outDir, env = process.env }) {
 }
 
 function printAarInstructions({ outDir, log = console.log } = {}) {
-  log('Neural runtime (optional but recommended): android/native-neutts/libs/neutts.aar');
-  log('  1. Accept the NeuTTS Open License 1.1: ' + HF_MODEL_PAGE);
-  log('  2. Build the Android runtime from source (requires NDK r28+, CMake 3.22.1+):');
-  log('       git clone --recurse-submodules https://github.com/neuphonic/neutts.git');
-  log('       export ANDROID_NDK="$ANDROID_NDK_HOME" ANDROID_HOME="$ANDROID_HOME"');
-  log('       (cd neutts/runtime && scripts/build_android.sh)');
-  log('  3. Drop the AAR into this repository:');
-  log('       mkdir -p android/native-neutts/libs');
-  log('       cp neutts/runtime/dist/android/neutts.aar android/native-neutts/libs/neutts.aar');
-  log('  Without neutts.aar, Blood Aura still builds with the deterministic fallback synthesizer.');
+  log('Optional NeuTTS build from the Blood Aura checkout (NDK r28+, CMake 3.22.1+, ANDROID_HOME set)');
+  for (const step of NEUTTS_BUILD_STEPS) log('  ' + step);
+  log('An installed Android voice handles speech until the native model and voice files are ready.');
+  log('For gated model files, review and accept the license at ' + HF_MODEL_PAGE);
   if (outDir) {
     log('');
     log('Next steps:');
@@ -424,6 +451,7 @@ export function helpText() {
     '  --voices [id,id...]   Fetch all 22 stock voices, or only the listed voice ids',
     '  --voice <id>          Fetch one stock voice (repeatable; accepts comma-separated ids)',
     '  --list-voices         List all 22 built-in voices across 9 languages and exit',
+    '  --voices-only         Download public voices without model files or a token. Use --voice to select one.',
     '  --no-encoder          Skip neutts-voice-encoder-q8_0.gguf (needed for voice cloning)',
     '  --no-japanese         Skip the optional japanese/ dictionary (needed only for Japanese TTS)',
     '  --force               Re-download files even when an existing copy is valid',
@@ -436,13 +464,13 @@ export function helpText() {
     '',
     bold('Verification'),
     '  • GGUF files must start with the "GGUF" magic header.',
-    '  • .mtv voice files must be at least 512 bytes.',
+    '  • Check each MTV1 voice header, frame dimensions and payload length.',
     '  • SHA256SUMS from the Hugging Face repo is verified when reachable; mismatches are rejected.',
     '  • Voice downloads use public raw.githubusercontent.com with no token.',
     '',
     bold('Optional neural runtime'),
-    '  Drop neutts.aar into android/native-neutts/libs/neutts.aar to replace the',
-    '  deterministic fallback synthesizer with the real NeuTTS runtime.',
+    '  Add android/native-neutts/libs/neutts.aar to enable the NeuTTS installer.',
+    '  Android speech remains available while the model and voices are being installed.',
     '',
     bold('Examples'),
     '  node scripts/setup-neutts.mjs --dry-run --voices --out dist/neutts',
@@ -470,8 +498,8 @@ function listVoicesText() {
     );
   }
   lines.push('');
-  lines.push('Download all 22:  node scripts/setup-neutts.mjs --voices');
-  lines.push('Download one:     node scripts/setup-neutts.mjs --voice amelia');
+  lines.push('Download all 22:  node scripts/setup-neutts.mjs --voices-only');
+  lines.push('Download one:     node scripts/setup-neutts.mjs --voices-only --voice amelia');
   lines.push('');
   return lines.join('\n');
 }
@@ -480,9 +508,9 @@ function dryRunText(plan, log = console.log) {
   const totalApprox = plan.files.reduce((sum, file) => sum + (file.approxBytes ?? 0), 0);
   log(bold('Blood Aura · NeuTTS Mini 1 Setup (dry run)'));
   log('');
-  log(`Model repository : ${plan.repo} (${plan.revision}, gated · NeuTTS Open License 1.1)`);
+  if (plan.manifest) log(`Model repository : ${plan.repo} (${plan.revision}, gated · NeuTTS Open License 1.1)`);
   log(`Output directory : ${plan.outDir}`);
-  log(`HF_TOKEN         : ${plan.hfTokenPresent ? 'set (hidden; never printed or saved)' : 'not set — required for gated Hugging Face files'}`);
+  if (plan.manifest) log(`HF_TOKEN         : ${plan.hfTokenPresent ? 'set (hidden; never printed or saved)' : 'not set — required for gated Hugging Face files'}`);
   log(`Stock voices     : ${plan.voices.length > 0 ? `${plan.voices.length} selected (${plan.voices.join(', ')})` : 'none selected — use --voices (all 22) or --voice <id>'}`);
   log('');
   log(bold(`Planned downloads (${plan.files.length} files, ~${formatBytes(totalApprox)}):`));
@@ -492,9 +520,9 @@ function dryRunText(plan, log = console.log) {
     log(`  [${tag}] ${file.remotePath} -> ${relDest} (~${formatBytes(file.approxBytes)})`);
   }
   log('');
-  log(`SHA-256 manifest : ${plan.manifest.url}`);
-  log('Structural checks: GGUF magic header "GGUF" · .mtv >= 512 bytes');
-  log('Token handling   : HF_TOKEN sent only as an Authorization header to huggingface.co; never saved.');
+  if (plan.manifest) log(`SHA-256 manifest : ${plan.manifest.url}`);
+  log('Structural checks: GGUF magic header "GGUF" · MTV1 voice header and payload length');
+  log(plan.manifest ? 'Only gated downloads use HF_TOKEN. The token is never saved.' : 'Public voices require no Hugging Face token.');
   log('');
   printAarInstructions({ outDir: plan.outDir, log });
   log('');
@@ -520,17 +548,11 @@ function jsonPlan(plan) {
     })),
     voices: plan.voices,
     manifest: plan.manifest,
-    verification: ['gguf-magic:GGUF', 'mtv-size:>=512', 'sha256sums:when-reachable'],
+    verification: plan.manifest ? ['gguf-magic:GGUF', 'mtv-header:MTV1', 'sha256sums:when-reachable'] : ['mtv-header:MTV1'],
     aar: {
       target: NEUTTS_AAR_PATH,
       present: plan.aar.present,
-      instructions: [
-        'Accept the license at ' + HF_MODEL_PAGE,
-        'git clone --recurse-submodules https://github.com/neuphonic/neutts.git',
-        '(cd neutts/runtime && scripts/build_android.sh)',
-        'mkdir -p android/native-neutts/libs',
-        'cp neutts/runtime/dist/android/neutts.aar android/native-neutts/libs/neutts.aar',
-      ],
+      instructions: NEUTTS_BUILD_STEPS,
     },
   };
 }
@@ -539,14 +561,7 @@ function authHeaders(url, token) {
   const headers = {
     'User-Agent': 'blood-aura-neutts-setup/0.1 (Node.js)',
   };
-  let hostname = '';
-  try {
-    hostname = new URL(url).hostname.toLowerCase();
-  } catch {
-    hostname = '';
-  }
-  const isHuggingFace = hostname === 'huggingface.co' || hostname.endsWith('.huggingface.co');
-  if (isHuggingFace && token) headers.Authorization = `Bearer ${token}`;
+  if (token && new URL(url).origin === 'https://huggingface.co') headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
@@ -579,7 +594,9 @@ async function fetchWithAuthRedirects(url, token, fetchImpl = fetch) {
     } catch {
       // ignore body cancellation errors
     }
-    current = new URL(location, current).toString();
+    const next = new URL(location, current);
+    if (next.protocol !== 'https:') throw new Error('Download redirect must use HTTPS');
+    current = next.href;
   }
   throw new Error('Too many redirects while contacting Hugging Face');
 }
@@ -621,8 +638,8 @@ async function verifyExisting(file, manifest) {
 }
 
 export async function downloadFile({ file, token, manifest, force = false, log = console.log, fetchImpl = fetch }) {
-  const existing = existsSync(file.dest) ? await verifyExisting(file, manifest) : null;
-  if (!force && existing?.ok) {
+  const existing = !force && existsSync(file.dest) ? await verifyExisting(file, manifest) : null;
+  if (existing?.ok) {
     log(`✓ ${file.remotePath} — already present and verified (${formatBytes(existing.size)})`);
     return { status: 'skipped', size: existing.size };
   }
@@ -638,11 +655,11 @@ export async function downloadFile({ file, token, manifest, force = false, log =
   log(`↓ Downloading ${file.remotePath} ...`);
   let response;
   try {
-    response = await fetchWithAuthRedirects(url, token, fetchImpl);
+    response = await fetchWithAuthRedirects(url, file.source === 'huggingface' ? token : null, fetchImpl);
   } catch (error) {
     throw new CliError(`Download failed for ${file.remotePath}: ${error.message}`, 1);
   }
-  if (response.status === 401 || response.status === 403) {
+  if (file.source === 'huggingface' && (response.status === 401 || response.status === 403)) {
     throw licenseError(file.remotePath);
   }
   if (!response.ok) {
@@ -653,15 +670,20 @@ export async function downloadFile({ file, token, manifest, force = false, log =
   }
 
   await mkdir(dirname(file.dest), { recursive: true });
-  const tempFile = `${file.dest}.part-${process.pid}`;
+  const tempFile = `${file.dest}.part-${randomUUID()}`;
 
   try {
     await pipeline(Readable.fromWeb(response.body), createWriteStream(tempFile));
 
+    const declared = response.headers.get('content-length');
+    const encoding = response.headers.get('content-encoding');
+    if (declared !== null && (!encoding || encoding === 'identity') && statSync(tempFile).size !== Number(declared)) {
+      throw new CliError(`Download length mismatch for ${file.remotePath}.`, 1);
+    }
     const structural = structuralCheck(tempFile, file.kind);
     if (!structural.ok) {
       throw new CliError(
-        `Downloaded ${file.remotePath} failed validation: ${structural.reason}. Check your HF_TOKEN and license acceptance.`,
+        `Downloaded ${file.remotePath} failed validation: ${structural.reason}.`,
         1,
       );
     }
@@ -678,7 +700,6 @@ export async function downloadFile({ file, token, manifest, force = false, log =
       }
     }
 
-    await rm(file.dest, { force: true });
     await rename(tempFile, file.dest);
     log(`✓ ${file.remotePath} — downloaded and verified (${formatBytes(structural.size)}${expected ? ', SHA-256 OK' : ''})`);
     return { status: 'downloaded', size: structural.size, sha256 };

@@ -17,6 +17,19 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // A library module cannot bundle a direct files("*.aar") dependency.
+        // Resolve the optional Prefab runtime only from the developer's local file.
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    name = "localNeuTts"
+                    url = uri("native-neutts/libs")
+                    patternLayout { artifact("[artifact].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeModule("com.neuphonic", "neutts") }
+        }
         google()
         mavenCentral()
         maven("https://jitpack.io")

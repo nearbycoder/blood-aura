@@ -687,7 +687,7 @@ class AuraCommandDispatcher(
             startedAtMillis = now,
         )
         val cloning = voiceBridge as? AuraVoiceCloning
-        if (cloning?.supportsVoiceCloning == false) return fail("Voice cloning requires the native NeuTTS library.")
+        if (cloning?.supportsVoiceCloning == false) return fail("Voice cloning requires the native NeuTTS library, model and voice encoder.")
         val note = if (cloning != null) {
             runCatching { cloning.startVoiceClone(voiceName, language) }
                 .fold(onSuccess = { "" }, onFailure = { " (clone recorder: ${it.message ?: "unavailable"})" })

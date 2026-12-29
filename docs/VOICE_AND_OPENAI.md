@@ -6,10 +6,11 @@ Open **Settings → Voice and account**. The voice orb in the dock starts listen
 | --- | --- |
 | `Open Solar`, `Open Aura Synth` | Opens the bundled world in a window or brings the existing one forward. |
 | `Switch to Command Center`, `Focus mode` | Applies the requested workspace preset. |
+| `Open space Night Studio` | Restores a layout saved as **Night Studio** under **Settings → Your space**, replacing the current layout. Use the full name. |
 | `Recenter` | Repositions the workspace around the current view. |
 | `Open Solar then take a photo` | The local parser rejects the entire request. Nothing opens or records. |
 
-The local path accepts only a named bundled world, a mode change or recentering. It never sends the prompt to OpenAI or retains it in conversation history. Speech recognition is a separate step. Android’s installed speech recognizer may use the network. Use the keyboard if the device has no speech service or microphone permission.
+The local path accepts a named bundled world, a saved space, a mode change or recentering. It never sends the prompt to OpenAI or retains it in conversation history. Speech recognition is a separate step. Android’s installed speech recognizer may use the network. Use the keyboard if the device has no speech service or microphone permission.
 
 Choose **Sign in with ChatGPT** to start the browser flow, or connect an API key. OpenAI access depends on the account and provider. Use the voice orb for connected conversation and the [24 Blood Aura commands](../shared/protocol/aura_commands.json). Connected requests can include recent conversation and a summary of the current workspace. The local **Run** button always uses the limited command set above.
 
@@ -128,9 +129,11 @@ find_package(neutts CONFIG QUIET)
 | `japanese/*` (`char.bin`, `matrix.bin`, `sys.dic`, `unk.dic`, `*.def`, `COPYING`) | HF gated `japanese/` | optional | Required when speaking `ja` |
 | `voices/<id>.mtv` × 22 | Public GitHub raw (`neuphonic/neutts/main/neutts/voices`) | optional | No token; can also be bundled in `assets/neutts/` |
 
-Verification:
-- If the repo's `SHA256SUMS` is reachable with the user token, every file is hashed and compared (SHA-256). Mismatched files are rejected.
-- Structural checks always run: GGUF magic (`GGUF`) for model/encoder files, minimum size for `.mtv` and dictionary files.
+### Download verification
+
+- When the repository provides a `SHA256SUMS` entry, the installer calculates the corresponding checksum as it writes the file. It rejects mismatches before replacing an existing file.
+- The installer checks the GGUF header for models and the encoder, the minimum size for `.mtv` voices and nonempty dictionary files. It rejects downloads that end before the advertised length.
+- Cancelling closes the HTTP request and removes the partial file. The installer replaces each file atomically, so completed files remain available for a retry.
 - Re-running skips already valid files unless `overwriteExisting = true`.
 - HTTP 401/403 produces a clear message telling the user to accept the license on the model page and use a read token.
 

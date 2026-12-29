@@ -1828,6 +1828,7 @@ test('serve-site serves the real site with correct MIME types, HEAD support and 
     assert.equal(home.status, 200);
     assert.match(home.headers.get('content-type'), /text\/html/);
     assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(home.headers.get('cache-control'), 'no-cache');
     const homeText = await home.text();
     assert.ok(homeText.includes('Your room is the screen'));
     assert.ok(homeText.includes('./js/site.js'));

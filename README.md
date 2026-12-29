@@ -41,7 +41,7 @@
 
 ## Try a workspace
 
-Launch **Aura Solar** from **Apps → Worlds**, then open **Beats** beside it. Bring either window forward, park it on the shelf, or use **Step inside** for a full-screen view. In **Settings → Your space**, give the layout a name and save it. After a restart, choose the name to reopen it. The app keeps your saved spaces on the device.
+Launch **Aura Solar** from **Apps → Worlds**, then open **Beats** beside it. Bring either window forward, park it on the shelf, or use **Step inside** for a full-screen view. In **Settings → Your space**, save the layout as **Night Studio**. After a restart, select **Open Night Studio** on the empty stage. It shows up to three recent spaces. In **Your space**, you can open or delete any saved layout. Reusing a name asks for confirmation. Deleting a layout leaves your open windows in place.
 
 The workspace has no fixed limit on the number of window records. The stage shows a working set, with other windows available on the shelf. The renderer caps unfocused worlds at 30 frames per second and suspends parked or background worlds. Android and the device determine how many external activities can run at once.
 
@@ -57,7 +57,7 @@ The workspace has no fixed limit on the number of window records. The stage show
 
 ### Use your voice or keyboard
 
-- **Without an account**, tap the voice orb and try “Open Solar”, “Switch to Focus Pod” or “Recenter”. Single commands for the 12 bundled worlds, five modes and recentering run locally. For a microphone-free alternative, type one under **Settings → Voice and account → Workspace shortcuts** and choose **Run**. Typed shortcuts stay local even when signed in.
+- **Without an account**, tap the voice orb and try “Open Solar”, “Switch to Focus Pod”, “Recenter” or “Open space Night Studio”. Use the full name of a saved space. These single commands run locally. For a microphone-free alternative, type one under **Settings → Voice and account → Workspace shortcuts** and choose **Run**. Typed shortcuts stay local even when signed in.
 - **With an account**, choose **Sign in with ChatGPT** or connect an API key. The app includes a PKCE sign-in flow, a streaming conversation client and [24 spatial tool commands](shared/protocol/aura_commands.json). Access depends on account and provider support. The **Run** field only accepts local shortcuts. Connected conversations use the voice orb.
 - **Speech input** uses Android speech recognition by default. Its network behavior depends on the installed recognizer. The app asks for microphone access when you start listening. Stopping the app stops recognition and playback. Signing out clears the in-memory conversation.
 - **Speech output** uses an installed Android voice when the optional native library is absent. Tap **Play sample** to check the selected language. A missing offline voice leaves the reply available as text. Native [NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1) builds support 24 kHz synthesis and custom voices with the corresponding model files. See [Voice setup](docs/VOICE_AND_OPENAI.md).
@@ -72,7 +72,7 @@ The workspace has no fixed limit on the number of window records. The stage show
 | **12-World Blood XR WASM Arcade** | [nearbycoder.github.io/blood-aura/arcade.html](https://nearbycoder.github.io/blood-aura/arcade.html) | Play all 12 compiled Blood 0.0.25 WASM worlds in the browser with live benchmarks and `?world=<id>` deep links. |
 | **49 Live HD Feature Demos & 16-Chapter Reel** | [nearbycoder.github.io/blood-aura/#demo-reel-mount](https://nearbycoder.github.io/blood-aura/#demo-reel-mount) | Chrome CDP + FFmpeg captured HD demos of every subsystem and world, browsable in the feature atlas, plus the 16-chapter master demo reel (`site/media/blood-aura-demo-reel.mp4`). |
 | **Mobile Compute Puck LAN Remote PWA** | [nearbycoder.github.io/blood-aura/remote.html](https://nearbycoder.github.io/blood-aura/remote.html) | Installable offline-first companion remote with demo loopback, pairing/security explainer, dimming/refresh controls, and `bloodaura://` beam cheatsheet. |
-| **Searchable Architecture & Docs Hub** | [nearbycoder.github.io/blood-aura/docs.html](https://nearbycoder.github.io/blood-aura/docs.html) | Cmd+K searchable guide cards linked to all 18 `docs/*.md` guides, copyable CLI commands, and embedded 24-command Architecture Explorer. |
+| **Searchable Architecture & Docs Hub** | [nearbycoder.github.io/blood-aura/docs.html](https://nearbycoder.github.io/blood-aura/docs.html) | Cmd+K searchable guide cards linked to all 19 `docs/*.md` guides, copyable CLI commands, and embedded 24-command Architecture Explorer. |
 
 ---
 
@@ -156,7 +156,7 @@ blood-aura/
 ├── vendor/blood-xr/          # Vendored Blood XR engine (https://bloodxr.com)
 ├── shared/protocol/          # Canonical aura_commands.json (5 modes, 24 spatial tools)
 ├── site/                     # GitHub Pages showcase, 24-lab hub, 12-world arcade, 49 video demos, remote PWA
-├── docs/                     # Hardware, architecture, perf, security, 12-world & subsystem guides (18 docs)
+├── docs/                     # Hardware, architecture, perf, security, 12-world & subsystem guides (19 docs)
 ├── tools/                    # build-*-xr, bench-all-xr, perf-regression-gate, bundle-size-analyzer, build-demo-reel
 ├── scripts/                  # doctor, setup-neutts, sideload-aura, dev-bloodxr, release-preflight
 └── tests/                    # Node test suites (protocol, conformance, site, WASM/ABI, security, benchmarks)
@@ -191,6 +191,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 The debug APK supports ARM64 devices and x86-64 emulators. The optimized release at `android/app/build/outputs/apk/release/app-release-unsigned.apk` ships ARM64 only. Sign it with your own release key before distribution. The default build uses Android’s installed voices. For native NeuTTS, supply the compatible Prefab AAR at `android/native-neutts/libs/neutts.aar` before building and follow the [model setup guide](docs/VOICE_AND_OPENAI.md).
 
+Follow the [device checklist](docs/ANDROID_DEVICE_VALIDATION.md) to test saved spaces, voice shortcuts, rendering, audio and headset input.
+
 ### Rebuild the worlds and run the full suite
 
 The [workspace](workspace.blood) pins Blood 0.0.25. The [CI workflow](.github/workflows/android-ci.yml) lists Linux compiler and graphics dependencies. Once Blood is on your path, fetch packages and run the checks below.
@@ -213,6 +215,7 @@ If you edit a world, set `ANDROID_NDK_HOME` to the NDK and run `node tools/andro
 | Guide | Focus |
 | :--- | :--- |
 | [SPECS_XREAL_AURA.md](docs/SPECS_XREAL_AURA.md) | XREAL Aura hardware specification, additive optics rules, and spatial UX constraints. |
+| [ANDROID_DEVICE_VALIDATION.md](docs/ANDROID_DEVICE_VALIDATION.md) | Emulator setup, offline workspace checks and hardware tests for XREAL Aura. |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, 8-module Android XR graph, protocol bus, and Blood XR integration. |
 | [GESTURES_AND_UX.md](docs/GESTURES_AND_UX.md) | 26-joint hand tracking, gesture grammar, radial wheel, Puck controls, and accessibility. |
 | [CINEMA_AND_GAMING.md](docs/CINEMA_AND_GAMING.md) | IMAX Cinema modes, watch party sync, 3D LUTs, Hyper Gaming, USB-C DP-In, and controller UX. |

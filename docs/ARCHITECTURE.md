@@ -40,11 +40,11 @@ flowchart TD
 
 ## State and rendering
 
-`dispatch` returns the full serialized workspace with each command result for protocol clients. `dispatchLocal` returns status and a summary for local callers that already observe `state`. Both enter the same serialized command handler. A failed command preserves the published workspace revision.
+`dispatch` returns the full serialized workspace with each command result for protocol clients. `dispatchLocal` returns status and a summary for local callers that already observe `state`. Both enter the same serialized command handler. Each successful command publishes its new state and revision together. A failed command preserves the published workspace revision.
 
 The window manager normalizes focus and assigns rendering priority. It reuses unchanged window records when adjusting focus or visibility. The dispatcher compares the old and new sets by ID and sends a single batch of moved and removed anchors to the audio router. Parked and background worlds suspend rendering and playback. Visible unfocused worlds render at up to 30 fps.
 
-Saved spaces use app-private storage. Startup loads their names without restoring windows. File reads and atomic replacements run off the UI thread. Backup rules exclude the layout archive, voice assets, captures and OpenAI preferences.
+Saved spaces use app-private storage. Startup loads their names without restoring windows. File reads and atomic replacements run off the UI thread. The empty stage offers the three most recently saved layouts. Settings asks before replacing or deleting a saved space. Deletion is a local operation outside the voice protocol. Backup rules exclude the layout archive, voice assets, captures and OpenAI preferences.
 
 ## Build and validation
 

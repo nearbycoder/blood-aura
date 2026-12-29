@@ -6,6 +6,12 @@ The canonical hardware numbers live in [SPECS_XREAL_AURA.md](SPECS_XREAL_AURA.md
 
 ---
 
+## Hand input in the Android workspace
+
+Open **Settings → Hands and puck**. **Show hand rays** highlights the point where each Android XR hand ray hits the spatial panel. The left marker is cyan and the right marker is red. A tighter ring indicates a press. The marker clears when the hand leaves the panel, the action ends or the app pauses. The overlay observes hits without consuming taps.
+
+This feedback depends on the XR runtime sending hand events. Phone touch, controllers and gaze input do not create hand markers. The palm menu and wrist gestures use the separate hand-tracking permission. In a Full Space world, the native OpenXR session handles input. The sections below describe the gesture design and engine capabilities. Use the [device checklist](ANDROID_DEVICE_VALIDATION.md) to check support on a specific headset.
+
 ## 1. Hardware & Ergonomic Foundations
 
 | Parameter | Value | UX consequence |

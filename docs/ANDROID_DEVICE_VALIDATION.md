@@ -29,7 +29,17 @@ python3 tools/check-android-emulator.py --serial "$SERIAL"
 
 The check uses the same controls a person taps. It opens Beats and Synth, saves **Night Studio**, restarts the app, restores the layout, parks both windows, and checks a named shortcut after another restart. It tests **Cancel** and **Back** before deleting its test layout and restarting one last time. It leaves the app on the empty stage. On failure, the test layout may still be present. Use a fresh emulator or remove the test copy in **Your space** before retrying.
 
-Add `--captures /path/to/new-folder` to save five screenshots. The script requires an emulator serial and checks offline status and microphone permission before launching. It never changes connectivity or permissions. A translated ARM64 release build also works when the system image supports it.
+For a larger workspace, run the same tool with `--all-worlds` from the empty stage.
+
+```sh
+python3 tools/check-android-emulator.py --serial "$SERIAL" --all-worlds
+```
+
+This run opens all 12 built-in worlds in one room. It checks that each new world takes focus, switches through the five modes, and scrolls the shelf in both directions. Command Center and Spatial Sandbox should show five panels. The three single-panel modes should keep Solar in front with the other 11 entries available on the shelf.
+
+After a cold launch, the script reopens the saved room and compares the positions of all five Command Center panels using their close buttons. It checks that all 12 worlds are still reachable, brings Stage forward, parks and resumes it, then deletes the test layout.
+
+Add `--captures /path/to/new-folder` to save five screenshots for the default check. The larger check saves eight screenshots and a `modes.json` file with the visible panels and their close button coordinates in pixels. The script requires an emulator serial and checks offline status and microphone permission before launching. It never changes connectivity or permissions. A translated ARM64 release build also works when the system image supports it.
 
 ## Check everyday use offline
 

@@ -4,17 +4,11 @@
 // wasm memory page growth during warm frames.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { Experience } from '../vendor/blood-xr/host/core.js';
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-cyberdeck.mjs');
-const wasmPath = resolve(root, 'dist/aura-cyberdeck.wasm');
-const siteWasmPath = resolve(root, 'site/xr/aura-cyberdeck.wasm');
+import { buildTestWorld } from './world-fixture.mjs';
 
 const S = {
   theme: 0, selected: 1, selections: 2, frames: 3, timeMs: 4, targetHz: 5, themeCount: 6,
@@ -22,16 +16,9 @@ const S = {
   focus: 13, swarmNodes: 14, corePhase: 15, metrics: 16, words: 32,
 };
 
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
-  wasmBytes = readFileSync(wasmPath);
+let root, buildOutput, wasmBytes, wasmPath, siteWasmPath;
+before(t => {
+  ({ root, buildOutput, wasmBytes, wasmPath, siteWasmPath } = buildTestWorld(t, 'cyberdeck'));
 });
 
 function makePerspective(fovY, aspect, near, far) {
@@ -293,7 +280,7 @@ test('build script compiles Aura Cyber Deck to valid wasm and publishes site/xr/
   assert.ok(existsSync(siteWasmPath), 'site/xr/aura-cyberdeck.wasm should exist');
   assert.ok(statSync(wasmPath).size > 10_000, 'wasm should not be empty');
   assert.ok(WebAssembly.validate(wasmBytes), 'dist/aura-cyberdeck.wasm must be valid WebAssembly');
-  assert.deepEqual(readFileSync(siteWasmPath), wasmBytes);
+  assert.deepEqual(readFileSync(wasmPath), wasmBytes);
   const exports = WebAssembly.Module.exports(new WebAssembly.Module(wasmBytes)).map((e) => e.name);
   for (const name of [
     'bxr_boot', 'bxr_frame', 'bxr_mesh_info', 'bxr_copy_mesh', 'bxr_copy_materials', 'bxr_free',

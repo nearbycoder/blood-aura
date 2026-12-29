@@ -2,28 +2,24 @@
 // bxr.abi v1 boot contract, steps simulated XREAL Aura frames and exercises live scene commands.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { Experience } from '../vendor/blood-xr/host/core.js';
+import { buildTestWorld } from './world-fixture.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-xr.mjs');
-const wasmPath = resolve(root, 'dist/blood-aura.wasm');
-const siteWasmPath = resolve(root, 'site/xr/blood-aura.wasm');
-
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
+function publishedPlayer() {
+  return ['host/core.js', 'dist/menu.wasm', 'blood-aura.wasm'].map(file => {
+    const url = new URL(`../site/xr/${file}`, import.meta.url);
+    const stat = statSync(url, { bigint: true, throwIfNoEntry: false });
+    return [file, stat?.ino, stat?.mtimeNs];
   });
-  wasmBytes = readFileSync(wasmPath);
+}
+
+let root, buildOutput, wasmBytes, wasmPath, siteWasmPath, previousPlayer;
+before(t => {
+  previousPlayer = publishedPlayer();
+  ({ root, buildOutput, wasmBytes, wasmPath, siteWasmPath } = buildTestWorld(t, 'xr'));
 });
 
 function makePerspective(fovY, aspect, near, far) {
@@ -190,6 +186,10 @@ async function inspectBoot(bytes) {
   return { e, h, cfg };
 }
 
+test('compiling the stage leaves the published player untouched for concurrent readers', () => {
+  assert.deepEqual(publishedPlayer(), previousPlayer);
+});
+
 test('build script compiles xr-engine to valid wasm and publishes site/xr assets', () => {
   assert.match(buildOutput, /Blood Aura XR wasm/);
   assert.match(buildOutput, /uncompressed:/);
@@ -200,10 +200,11 @@ test('build script compiles xr-engine to valid wasm and publishes site/xr assets
   assert.ok(existsSync(resolve(root, 'site/xr/host/abi.js')));
   const menu = readFileSync(resolve(root, 'site/xr/dist/menu.wasm'));
   assert.ok(WebAssembly.validate(menu), 'the headset menu must be compiled with the stage');
-  assert.ok(existsSync(resolve(root, 'site/xr/assets/font/atlas.png')));
+  // The font atlas is a static site asset, independent of the generated host.
+  assert.ok(existsSync(new URL('../site/xr/assets/font/atlas.png', import.meta.url)));
   assert.ok(statSync(wasmPath).size > 10_000, 'wasm should not be empty');
   assert.ok(WebAssembly.validate(wasmBytes), 'dist/blood-aura.wasm must be valid WebAssembly');
-  assert.deepEqual(readFileSync(siteWasmPath), wasmBytes);
+  assert.deepEqual(readFileSync(wasmPath), wasmBytes);
 });
 
 test('bxr_boot reports bxr.abi v1, XREAL Aura wants, and 120 Hz target', async () => {

@@ -4,17 +4,10 @@
 // zen_state, zen_ripple and zen_reset.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { Experience } from '../vendor/blood-xr/host/core.js';
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-zen.mjs');
-const wasmPath = resolve(root, 'dist/aura-zen.wasm');
-const siteWasmPath = resolve(root, 'site/xr/aura-zen.wasm');
+import { buildTestWorld } from './world-fixture.mjs';
 
 // Mirror the garden constants in zen.blood so tests can aim hands and pointers at it.
 const GARDEN_Y = 1.08;
@@ -35,16 +28,9 @@ const S = {
   embers: 13, resets: 14, blossoms: 15,
 };
 
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
-  wasmBytes = readFileSync(wasmPath);
+let buildOutput, wasmBytes, wasmPath, siteWasmPath;
+before(t => {
+  ({ buildOutput, wasmBytes, wasmPath, siteWasmPath } = buildTestWorld(t, 'zen'));
 });
 
 function f32FromBits(bits) {
@@ -334,7 +320,7 @@ test('build script compiles Aura Zen to valid wasm and publishes site/xr/aura-ze
   assert.ok(existsSync(siteWasmPath), 'site/xr/aura-zen.wasm should exist');
   assert.ok(statSync(wasmPath).size > 10_000, 'wasm should not be empty');
   assert.ok(WebAssembly.validate(wasmBytes), 'dist/aura-zen.wasm must be valid WebAssembly');
-  assert.deepEqual(readFileSync(siteWasmPath), wasmBytes);
+  assert.deepEqual(readFileSync(wasmPath), wasmBytes);
   const exports = WebAssembly.Module.exports(new WebAssembly.Module(wasmBytes)).map((e) => e.name);
   for (const name of [
     'bxr_boot', 'bxr_frame', 'bxr_mesh_info', 'bxr_copy_mesh', 'bxr_copy_materials',

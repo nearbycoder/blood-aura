@@ -4,34 +4,14 @@
 // materials, city focus exports and exact +0 WASM memory page growth.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { BloodXrWasmSession } from '../site/js/live-wasm-runner.js';
+import { buildTestWorld } from './world-fixture.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-earth.mjs');
-const wasmPath = resolve(root, 'dist/aura-earth.wasm');
-const siteWasmPath = resolve(root, 'site/xr/aura-earth.wasm');
-
-const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
-const hasBloodCompiler = !process.env.CI && existsSync(bloodBin);
-
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  if (hasBloodCompiler) {
-    buildOutput = execFileSync(process.execPath, [buildScript], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, NO_COLOR: '1' },
-    });
-  }
-  wasmBytes = readFileSync(siteWasmPath);
+let buildOutput, wasmBytes, wasmPath, siteWasmPath, hasBloodCompiler;
+before(t => {
+  ({ buildOutput, wasmBytes, wasmPath, siteWasmPath, hasBloodCompiler } = buildTestWorld(t, 'earth', { allowPrebuilt: true }));
 });
 
 const S = {

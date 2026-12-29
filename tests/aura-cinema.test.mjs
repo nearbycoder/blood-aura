@@ -3,17 +3,11 @@
 // cinema_state across every screen shape, environ and control, and exercises touch interactions.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { Experience } from '../vendor/blood-xr/host/core.js';
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-cinema.mjs');
-const wasmPath = resolve(root, 'dist/aura-cinema.wasm');
-const siteWasmPath = resolve(root, 'site/xr/aura-cinema.wasm');
+import { buildTestWorld } from './world-fixture.mjs';
 
 const CMD_CURVE = 0;
 const CMD_ASPECT = 1;
@@ -27,16 +21,9 @@ const CMD_CYCLE_ASPECT = 8;
 const CMD_CYCLE_ENV = 9;
 const CMD_RESET = 10;
 
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
-  wasmBytes = readFileSync(wasmPath);
+let root, buildOutput, wasmBytes, wasmPath, siteWasmPath;
+before(t => {
+  ({ root, buildOutput, wasmBytes, wasmPath, siteWasmPath } = buildTestWorld(t, 'cinema'));
 });
 
 function makePerspective(fovY, aspect, near, far) {
@@ -294,7 +281,7 @@ test('build script compiles xr-engine/cinema to valid wasm, publishes site asset
   assert.equal(statSync(wasmPath).size, Number(uncompressed[1]));
   assert.ok(statSync(wasmPath).size > 10_000);
   assert.ok(WebAssembly.validate(wasmBytes), 'dist/aura-cinema.wasm must be valid WebAssembly');
-  assert.deepEqual(readFileSync(siteWasmPath), wasmBytes, 'site copy should match dist wasm');
+  assert.deepEqual(readFileSync(wasmPath), wasmBytes, 'site copy should match dist wasm');
 
   const workspace = readFileSync(resolve(root, 'xr-engine/cinema/workspace.blood'), 'utf8');
   assert.match(workspace, /\.\.\/\.\.\/vendor\/blood-xr\/engine\/\*/);

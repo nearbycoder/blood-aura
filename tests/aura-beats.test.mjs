@@ -5,17 +5,10 @@
 // and zero wasm memory growth during warm frames.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { Experience } from '../vendor/blood-xr/host/core.js';
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-beats.mjs');
-const wasmPath = resolve(root, 'dist/aura-beats.wasm');
-const siteWasmPath = resolve(root, 'site/xr/aura-beats.wasm');
+import { buildTestWorld } from './world-fixture.mjs';
 
 // Mirrors the layout constants in xr-engine/beats/beats.blood for aiming hands and pointers.
 const GRID_D = 1.02;
@@ -34,16 +27,9 @@ const EYE = [0, 1.6, 0];
 const FAR_L = [-0.8, 0.9, -0.5];
 const FAR_R = [0.8, 0.9, -0.5];
 
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  buildOutput = execFileSync(process.execPath, [buildScript], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  });
-  wasmBytes = readFileSync(wasmPath);
+let buildOutput, wasmBytes, wasmPath, siteWasmPath;
+before(t => {
+  ({ buildOutput, wasmBytes, wasmPath, siteWasmPath } = buildTestWorld(t, 'beats'));
 });
 
 function makePerspective(fovY, aspect, near, far) {
@@ -242,7 +228,7 @@ test('build script compiles Aura Beat Grid to valid wasm and publishes site/xr/a
   assert.ok(existsSync(siteWasmPath), 'site/xr/aura-beats.wasm should exist');
   assert.ok(statSync(wasmPath).size > 10_000, 'wasm should not be empty');
   assert.ok(WebAssembly.validate(wasmBytes), 'dist/aura-beats.wasm must be valid WebAssembly');
-  assert.deepEqual(readFileSync(siteWasmPath), wasmBytes);
+  assert.deepEqual(readFileSync(wasmPath), wasmBytes);
   const exports = WebAssembly.Module.exports(new WebAssembly.Module(wasmBytes)).map((e) => e.name);
   for (const name of [
     'bxr_boot', 'bxr_frame', 'bxr_mesh_info', 'bxr_copy_mesh', 'bxr_copy_materials', 'bxr_free',

@@ -5,18 +5,11 @@
 // turntable orbit over 60 stepped frames, finite transforms and exact +0 linear memory page growth.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { readFileSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { BloodXrWasmSession } from '../site/js/live-wasm-runner.js';
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-studio3d.mjs');
-const siteWasmPath = resolve(root, 'site/xr/aura-studio3d.wasm');
+import { buildTestWorld } from './world-fixture.mjs';
 
 // Mirror `studio3d.blood` STATE_* / ACT_* words and geometry constants.
 const ST = Object.freeze({
@@ -45,21 +38,9 @@ const SWATCH_X = [-0.21, -0.07, 0.07, 0.21];
 const MIRROR_X = 0.36;
 const INSTANCE_TRANSFORM_WORDS = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11];
 
-const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
-const hasBloodCompiler = !process.env.CI && existsSync(bloodBin);
-
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  if (hasBloodCompiler) {
-    buildOutput = execFileSync(process.execPath, [buildScript], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, NO_COLOR: '1' },
-    });
-  }
-  wasmBytes = readFileSync(siteWasmPath);
+let buildOutput, wasmBytes, wasmPath, siteWasmPath, hasBloodCompiler;
+before(t => {
+  ({ buildOutput, wasmBytes, wasmPath, siteWasmPath, hasBloodCompiler } = buildTestWorld(t, 'studio3d', { allowPrebuilt: true }));
 });
 
 function loadSession(extra = {}) {
@@ -167,6 +148,7 @@ test('Aura Studio 3D builds a real Blood 0.0.26 bxr.abi v1 WASM module', async (
   assert.ok(gzipSize > 0 && gzipSize < rawSize, 'gzip size should be smaller than raw size');
   if (hasBloodCompiler) {
     assert.match(buildOutput, /Aura Studio 3D XR wasm/);
+    assert.deepEqual(readFileSync(wasmPath), wasmBytes);
   }
 
   const session = await loadSession();

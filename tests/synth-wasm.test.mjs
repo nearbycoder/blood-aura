@@ -7,18 +7,10 @@
 //   - 60 interactive frames and 720 soak frames grow wasm linear memory by exactly +0 pages
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { BloodXrWasmSession } from '../site/js/live-wasm-runner.js';
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-const buildScript = resolve(root, 'tools/build-synth.mjs');
-const wasmPath = resolve(root, 'dist/aura-synth.wasm');
-const siteWasmPath = resolve(root, 'site/xr/aura-synth.wasm');
+import { buildTestWorld } from './world-fixture.mjs';
 
 // Mirrors the layout constants in xr-engine/synth/synth.blood for aiming pointers and hands.
 const EYE = [0, 1.6, 0];
@@ -39,21 +31,9 @@ const S = {
   patch: 0, bay: 1, pulses: 2, step: 3, touches: 4, energy: 5, knobs: 6, harmonic: 7,
 };
 
-const bloodBin = process.env.BLOOD_BIN || resolve(homedir(), '.blood/bin/blood');
-const hasBloodCompiler = !process.env.CI && existsSync(bloodBin);
-
-let buildOutput = '';
-let wasmBytes = null;
-
-before(() => {
-  if (hasBloodCompiler) {
-    buildOutput = execFileSync(process.execPath, [buildScript], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, NO_COLOR: '1' },
-    });
-  }
-  wasmBytes = readFileSync(siteWasmPath);
+let buildOutput, wasmBytes, wasmPath, siteWasmPath, hasBloodCompiler;
+before(t => {
+  ({ buildOutput, wasmBytes, wasmPath, siteWasmPath, hasBloodCompiler } = buildTestWorld(t, 'synth', { allowPrebuilt: true }));
 });
 
 function bayX(bay) {

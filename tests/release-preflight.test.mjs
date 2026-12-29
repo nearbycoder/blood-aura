@@ -1,4 +1,4 @@
-// Blood Aura — v1.1.0 release readiness preflight test suite.
+// Blood Aura — release readiness preflight test suite.
 // Verifies the programmatic preflight runner (fast + perf modes), human report
 // formatting, and CLI `--fast --json` output against the live repository.
 
@@ -16,6 +16,7 @@ import {
   runReleasePreflight,
 } from '../scripts/release-preflight.mjs';
 
+const { version } = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
 const scriptPath = join(REPO_ROOT, 'scripts', 'release-preflight.mjs');
 
 function runCli(args = []) {
@@ -83,7 +84,7 @@ test('the release benchmark measures a full p99 sample for each world', async ()
   assert.match(bench.summary, /1000 frames each/);
 });
 
-test('a damaged world blocks preflight even when every module and file count still matches', async t => {
+test('preflight names every damaged world even when every module and file count still matches', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aura-damaged-world-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const protocol = 'shared/protocol/aura_commands.json';
@@ -97,10 +98,12 @@ test('a damaged world blocks preflight even when every module and file count sti
     if (file.endsWith('.wasm')) cpSync(join(REPO_ROOT, 'site/xr', file), join(root, 'site/xr', file));
   }
   writeSiteStats({ root });
-  const file = join(root, 'site/xr/aura-zen.wasm');
-  const bytes = readFileSync(file);
-  bytes[0] = 1;
-  writeFileSync(file, bytes);
+  for (const name of ['aura-zen.wasm', 'blood-aura.wasm']) {
+    const file = join(root, 'site/xr', name);
+    const bytes = readFileSync(file);
+    bytes[0] = 1;
+    writeFileSync(file, bytes);
+  }
 
   const report = await runReleasePreflight({ root });
   const gate = id => report.gates.find(g => g.id === id);
@@ -109,6 +112,7 @@ test('a damaged world blocks preflight even when every module and file count sti
   for (const id of ['perf-regression', 'wasm-bench']) {
     assert.equal(gate(id).ok, false);
     assert.match(gate(id).summary, /aura-zen/);
+    assert.match(gate(id).summary, /blood-aura/);
     assert.doesNotMatch(gate(id).summary, /\+0 page growth|requires >= 12/);
   }
 });
@@ -116,7 +120,7 @@ test('a damaged world blocks preflight even when every module and file count sti
 test('formatPreflightReport renders a crisp table and ready verdict', async () => {
   const result = await runReleasePreflight({ runBench: false });
   const report = formatPreflightReport(result);
-  assert.match(report, /Blood Aura — v1\.1\.0 Release Readiness Preflight/);
+  assert.ok(report.includes('Blood Aura — v' + version + ' Release Readiness Preflight'));
   assert.match(report, /Gate\s+Status\s+Time\s+Summary/);
   assert.match(report, /Site Verification\s+PASS/);
   assert.match(report, /Lighthouse Budget Gate\s+PASS/);
@@ -124,7 +128,7 @@ test('formatPreflightReport renders a crisp table and ready verdict', async () =
   assert.match(report, /Repo Manifest Freshness\s+PASS/);
   assert.match(report, /Bundle Size Budget Gate\s+PASS/);
   assert.match(report, /Gates: 5\/5 passed/);
-  assert.match(report, /Verdict: READY FOR V1\.1\.0 RELEASE/);
+  assert.ok(report.includes('Verdict: READY FOR V' + version + ' RELEASE'));
   assert.doesNotMatch(report, /BLOCKED/);
 });
 
@@ -164,7 +168,7 @@ test('CLI --help prints usage and exits 0', () => {
   assert.match(proc.stdout, /Usage:/);
   assert.match(proc.stdout, /--fast/);
   assert.match(proc.stdout, /--json/);
-  assert.match(proc.stdout, /v1\.1\.0/);
+  assert.ok(proc.stdout.includes('v' + version));
   assert.match(proc.stdout, /Bundle Size Budget Gate/);
   assert.match(proc.stdout, /Performance Regression Gate/);
   assert.match(proc.stdout, /All-12-WASM Benchmark Gate/);

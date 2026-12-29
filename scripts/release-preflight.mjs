@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Blood Aura — v1.1.0 Release Readiness Preflight Runner (zero dependencies).
+// Blood Aura — Release Readiness Preflight Runner (zero dependencies).
 //
 // Runs every release gate programmatically in-process:
 //   1. Site Verification            (tools/verify-site.mjs)
@@ -21,6 +21,7 @@
 //   }
 //   formatPreflightReport(result) -> string
 
+import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,7 +41,7 @@ const MIN_WASM_WORLDS = 12;
 const EXPECTED_COMMANDS = 24;
 const EXPECTED_MODES = 5;
 const EXPECTED_ANDROID_MODULES = 8;
-const RELEASE_VERSION = '1.1.0';
+const { version: RELEASE_VERSION } = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
 
 const formatMs = (ms) => `${ms.toFixed(0)}ms`;
 
@@ -181,8 +182,8 @@ export async function runReleasePreflight({
           count > 0 &&
           passed === count &&
           wasmBinaries >= MIN_WASM_WORLDS;
-        const failure = report.summary.failures.find(line => line.startsWith('wasm-steady-state/'))
-          ?? report.summary.failures[0];
+        // A slow workload must not hide a second failure in a damaged release binary.
+        const failure = report.summary.failures.join(' · ');
         const growth = report.cases.find(entry => entry.id === 'wasm-steady-state')?.memory?.zeroMemoryGrowth
           ? ' (+0 page growth)' : '';
         return {
@@ -206,10 +207,13 @@ export async function runReleasePreflight({
           passed === count;
         const worst = report.summary?.worstP99;
         const worstText = worst ? ` · worst p99 ${worst.name} ${Math.round(worst.p99Us)}µs (${worst.budgetPct}%)` : '';
-        const failed = report.binaries.find(binary => !binary.pass);
-        const reason = failed
-          ? `${failed.name} failed ${failed.error || Object.keys(failed.checks).filter(key => !failed.checks[key]).join(', ')}`
-          : `requires >= ${MIN_WASM_WORLDS} WASM worlds`;
+        const reason = report.binaries
+          .filter(binary => !binary.pass)
+          .map(binary => {
+            const why = binary.error || Object.keys(binary.checks).filter(key => !binary.checks[key]).join(', ');
+            return `${binary.name} failed ${why}`;
+          })
+          .join(' · ') || `requires >= ${MIN_WASM_WORLDS} WASM worlds`;
         return {
           ok,
           summary: `${passed}/${count} binaries within budget · ${report.workload.frames} frames each${worstText}${ok ? '' : ` — ${reason}`}`,

@@ -8,6 +8,8 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-29
+
 ### Added
 - The Android emulator checks can verify responsiveness after cold launches with `--startup`, motion in all 12 worlds with `--playback` and CPU and audio activity behind menus with `--idle`.
 - Restore a saved space with a local shortcut like **Open space Night Studio**. Recent spaces are available on the empty stage. Replacing or deleting a space requires confirmation.
@@ -23,13 +25,14 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 - Settings, the launcher and the quick wheel pause the worlds behind them. Hidden windows keep their simulation state and give up graphics resources after eight seconds. A running headset session keeps drawing.
 - Saved accounts now load off the Android UI thread. Commands entered during startup use local shortcuts until account restoration finishes.
 - The release build lets R8 shrink unused workspace code. World art reuses decoded images, and large rooms avoid sorting every window again when focus changes.
-- Rebuilt all 12 worlds for the web and both Android architectures with [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). WASM downloads total 800.3 KB at gzip level 9, down 2.9% at the same compression setting.
+- Rebuilt all 12 worlds for the web and both Android architectures with [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). WASM downloads total 802.8 KB at gzip level 9, down 2.6% from the Blood 0.0.25 build at the same compression setting.
 - Layout planning now ranks windows once. Secondary worlds follow a 30 fps cap and parked worlds stop rendering.
 - **Moved to Blood 0.0.25** (from 0.0.22), with the vendored Blood XR engine synced to upstream `875dbbe`. All twelve worlds are rebuilt for the web and Android. They behave the same frame for frame, and the web builds are 1.3% smaller compressed (837.9 KB).
 - **Rebuilt the app's interface.** The focused window takes the middle, others stand to the sides, and parked ones wait on a shelf. Panels are opaque, nothing overlaps a window, and the dock, launcher, quick wheel, captions, Watch and Play bars and the cinema, gaming, browser and widget panels share the same controls. Phones get their own layout.
 - Back closes the open menu before it leaves the app.
 
 ### Fixed
+- Closing any of the twelve worlds or the headset menu now frees the Blood storage behind its handle. Release checks reopen each module repeatedly and report all failing worlds.
 - Both performance reports count failed worlds and workloads correctly when a timing check fails. The site verifier parses all browser modules in one process and checks the service worker as a classic script.
 - Stopping speech also discards queued sentences. Slow caption readers can receive every word and audio chunk. Concurrent NeuTTS requests share the first model load.
 - Deleting a cloned voice waits for speech to finish. An interrupted save preserves other recordings, even if they have the same display name.
@@ -340,7 +343,8 @@ Initial open-source release of **Blood Aura** (`package.json` version `0.1.0`, M
 
 ---
 
-[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/nearbycoder/blood-aura/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/nearbycoder/blood-aura/releases/tag/v1.1.1
 [1.1.0]: https://github.com/nearbycoder/blood-aura/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/nearbycoder/blood-aura/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/nearbycoder/blood-aura/compare/v0.1.0...v0.2.0

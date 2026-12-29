@@ -797,7 +797,7 @@ const BODY_DRAWERS = {
       ['  ● ', `${world.windows.length} panels attached · ${world.mode.replace(/_/g, ' ')} · ${world.refreshHz}Hz`, '#e8fff7'],
       ['  ● ', `display 1920×1200×2 · 70° FOV · dim ${world.dimming}/5`, '#e8fff7'],
       ['  ● ', `voice ${world.voice.voiceId} · NeuTTS Mini 1 Q8_0 · 47 ms TTFA`, '#e8fff7'],
-      ['  ● ', `blood xr host · wasm 98.4 KB gz · android-arm64`, '#e8fff7'],
+      ['  ● ', `blood xr host · wasm 98.7 KB gz · android-arm64`, '#e8fff7'],
       ['$ ', 'aura voice --listen', appColor],
       ['  ◉ ', '“Open Discord and dim the lenses to 4.”', '#38bdf8'],
       ['  ✓ ', 'tool_call open_app → discord  ·  dimming → 4', '#9fb8b0'],

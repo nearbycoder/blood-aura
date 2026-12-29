@@ -66,7 +66,7 @@ export function verifyNativeLibrary(bytes, file) {
 
 export function verifyManifest(variant, badging, version) {
   const pkg = badging.match(/^package: name='com\.bloodaura\.app' versionCode='(\d+)' versionName='([^']+)'/m);
-  if (!pkg || pkg[2] !== version || Number(pkg[1]) < 2) {
+  if (!pkg || pkg[2] !== version || Number(pkg[1]) < 3) {
     throw new Error(`${variant} APK must identify Blood Aura ${version} with an upgradeable version code`);
   }
   if (badging.includes('android.permission.QUERY_ALL_PACKAGES')) throw new Error(`${variant} requests visibility of all packages`);

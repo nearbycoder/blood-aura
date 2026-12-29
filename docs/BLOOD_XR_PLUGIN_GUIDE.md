@@ -323,7 +323,7 @@ pub fn bxr_restore(h: u64, key: [u8], value: [u8]) {
 }
 
 @export("bxr_free")
-pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
+pub fn bxr_free(h: u64) { std.hot.box_drop<State>(h) }
 ```
 
 **Config words (`CFG_*`) checklist**
@@ -632,7 +632,7 @@ Write tests for your world:
 | Events | `CFG_MAX_EVENTS`; stage uses 128 |
 | Materials | Hard limit `128` (`bxr.abi.MAX_MATERIALS`) |
 | Meshes | Prefer procedural lean primitives (`quad` 2 tris, `plane`, `cuboid` 12, `soft_disc`, `torus`, `sphere` 528); join many static pieces with `World.join`, use `Mesh.coarse`/`World.set_far` for distance LOD |
-| Wasm size | The Blood Aura stage is **98.4 KB at gzip level 9**. Track bundle growth with `build-xr.mjs` size output; avoid pulling `sort_unstable`/`str.split` into hot paths if unneeded |
+| Wasm size | The Blood Aura stage is **98.7 KB at gzip level 9**. Track bundle growth with `build-xr.mjs` size output; avoid pulling `sort_unstable`/`str.split` into hot paths if unneeded |
 
 ### Common pitfalls
 

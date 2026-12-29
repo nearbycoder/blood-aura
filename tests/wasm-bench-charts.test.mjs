@@ -47,18 +47,18 @@ import {
 
 const manifest = JSON.parse(readFileSync(new URL('../site/assets/site-stats.json', import.meta.url)));
 const EXPECTED_WORLDS = [
-  { id: 'blood-aura', name: 'Blood Aura Stage', targetHz: 120, meanUs: 8.0, p99Us: 11.6, rawBytes: 265698 },
-  { id: 'aura-pulse', name: 'Aura Pulse', targetHz: 120, meanUs: 6.0, p99Us: 8.9, rawBytes: 155816 },
-  { id: 'aura-cinema', name: 'Aura Cinema', targetHz: 90, meanUs: 13.3, p99Us: 17.8, rawBytes: 254150 },
-  { id: 'aura-zen', name: 'Aura Zen Garden', targetHz: 90, meanUs: 11.0, p99Us: 14.6, rawBytes: 173138 },
-  { id: 'aura-solar', name: 'Aura Solar Orrery', targetHz: 120, meanUs: 5.9, p99Us: 8.7, rawBytes: 139166 },
-  { id: 'aura-beats', name: 'Aura Beat Grid', targetHz: 120, meanUs: 6.8, p99Us: 11.1, rawBytes: 152402 },
-  { id: 'aura-whiteboard', name: 'Aura Whiteboard 3D', targetHz: 120, meanUs: 5.5, p99Us: 8.3, rawBytes: 148962 },
-  { id: 'aura-tabletop', name: 'Aura Tabletop Chess', targetHz: 90, meanUs: 5.4, p99Us: 8.1, rawBytes: 150731 },
-  { id: 'aura-cyberdeck', name: 'Aura Cyber Deck', targetHz: 120, meanUs: 8.9, p99Us: 13.1, rawBytes: 183449 },
-  { id: 'aura-earth', name: 'Aura Earth', targetHz: 90, meanUs: 6.6, p99Us: 10.2, rawBytes: 171526 },
-  { id: 'aura-synth', name: 'Aura Synth', targetHz: 120, meanUs: 11.4, p99Us: 14.9, rawBytes: 154153 },
-  { id: 'aura-studio3d', name: 'Aura Studio 3D', targetHz: 120, meanUs: 6.8, p99Us: 9.8, rawBytes: 160236 },
+  { id: 'blood-aura', name: 'Blood Aura Stage', targetHz: 120, meanUs: 8.0, p99Us: 11.6, rawBytes: 266527 },
+  { id: 'aura-pulse', name: 'Aura Pulse', targetHz: 120, meanUs: 6.0, p99Us: 8.9, rawBytes: 156520 },
+  { id: 'aura-cinema', name: 'Aura Cinema', targetHz: 90, meanUs: 13.3, p99Us: 17.8, rawBytes: 254663 },
+  { id: 'aura-zen', name: 'Aura Zen Garden', targetHz: 90, meanUs: 11.0, p99Us: 14.6, rawBytes: 173651 },
+  { id: 'aura-solar', name: 'Aura Solar Orrery', targetHz: 120, meanUs: 5.9, p99Us: 8.7, rawBytes: 139679 },
+  { id: 'aura-beats', name: 'Aura Beat Grid', targetHz: 120, meanUs: 6.8, p99Us: 11.1, rawBytes: 153405 },
+  { id: 'aura-whiteboard', name: 'Aura Whiteboard 3D', targetHz: 120, meanUs: 5.5, p99Us: 8.3, rawBytes: 148569 },
+  { id: 'aura-tabletop', name: 'Aura Tabletop Chess', targetHz: 90, meanUs: 5.4, p99Us: 8.1, rawBytes: 151443 },
+  { id: 'aura-cyberdeck', name: 'Aura Cyber Deck', targetHz: 120, meanUs: 8.9, p99Us: 13.1, rawBytes: 184185 },
+  { id: 'aura-earth', name: 'Aura Earth', targetHz: 90, meanUs: 6.6, p99Us: 10.2, rawBytes: 172039 },
+  { id: 'aura-synth', name: 'Aura Synth', targetHz: 120, meanUs: 11.4, p99Us: 14.9, rawBytes: 154887 },
+  { id: 'aura-studio3d', name: 'Aura Studio 3D', targetHz: 120, meanUs: 6.8, p99Us: 9.8, rawBytes: 160749 },
 ];
 
 function assertWellFormedXml(xml, label = 'svg') {
@@ -298,7 +298,7 @@ test('helper accessors and formatters handle dataset and edge values', () => {
   assert.equal(getBudgetUs({ targetHz: 120 }), 8333.33);
   assert.equal(getBudgetUs({ targetHz: 60 }), 1_000_000 / 60);
   assert.equal(getBudgetUs(null), 0);
-  assert.equal(getGzipBytes(blood), 98392);
+  assert.equal(getGzipBytes(blood), 98697);
   assert.equal(getGzipBytes({ gzipKb: 10 }), 10000);
   assert.equal(getGzipBytes(null), 0);
   assert.equal(getPageGrowth(blood), 0);
@@ -342,11 +342,11 @@ test('helper accessors and formatters handle dataset and edge values', () => {
 test('computeFleetSummary produces exact totals, extremes, headroom and zero-leak label', () => {
   const summary = computeFleetSummary();
   assert.equal(summary.count, 12);
-  assert.equal(summary.totalRawBytes, 2109427);
-  assert.equal(summary.totalRawMb, 2.11);
-  assert.equal(summary.totalGzipKb, 800.3);
-  assert.equal(summary.totalGzipKB, 800.3);
-  assert.equal(summary.totalGzipBytes, 800305);
+  assert.equal(summary.totalRawBytes, 2116317);
+  assert.equal(summary.totalRawMb, 2.12);
+  assert.equal(summary.totalGzipKb, 802.8);
+  assert.equal(summary.totalGzipKB, 802.8);
+  assert.equal(summary.totalGzipBytes, 802777);
   assert.equal(summary.totalGrowthPages, 0);
   assert.equal(summary.zeroLeakCount, 12);
   assert.equal(summary.zeroLeakLabel, '12/12');
@@ -727,8 +727,8 @@ test('buildSizeComparisonSvg renders raw vs gzip KB for all 12 WASMs and escapes
     assert.ok(svg.includes(`${(entry.rawBytes / 1000).toFixed(1)} KB raw`), `${entry.id} raw label`);
     assert.ok(svg.includes(`${entry.gzipKb.toFixed(1)} KB gz`), `${entry.id} gzip label`);
   }
-  assert.ok(svg.includes('265.7 KB raw'));
-  assert.ok(svg.includes('98.4 KB gz'));
+  assert.ok(svg.includes('266.5 KB raw'));
+  assert.ok(svg.includes('98.7 KB gz'));
 
   const custom = buildSizeComparisonSvg(WASM_BENCHMARK_DATASET, {
     width: 700,
@@ -942,13 +942,13 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   assert.ok(html.includes('role="img"'));
   assert.ok(html.includes('wbc-size-svg'));
   assert.ok(html.includes('class="wbc-table"'));
-  assert.ok(html.includes('2,109,427 B'));
-  assert.ok(html.includes('800.3 KB'));
+  assert.ok(html.includes('2,116,317 B'));
+  assert.ok(html.includes('802.8 KB'));
   assert.ok(html.includes('12/12 with no page growth'));
   assert.ok(html.includes('data-wbc-selected-id="blood-aura"'));
   assert.ok(html.includes('Blood Aura Stage'));
   assert.ok(html.includes('11.6 µs'));
-  assert.ok(html.includes('98.4 KB'));
+  assert.ok(html.includes('98.7 KB'));
 
   const state = api.getState();
   assert.equal(state.metric, 'p99');
@@ -963,14 +963,14 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   assert.equal(state.probeRuns, 0);
   assert.equal(state.lastProbe, null);
   assert.equal(state.destroyed, false);
-  assert.equal(state.summary.totalRawBytes, 2109427);
-  assert.equal(state.summary.totalGzipKb, 800.3);
+  assert.equal(state.summary.totalRawBytes, 2116317);
+  assert.equal(state.summary.totalGzipKb, 802.8);
   assert.equal(state.summary.zeroLeakLabel, '12/12');
 
   // Mutating the state snapshot must not mutate internal state.
   state.summary.totalRawBytes = 0;
   state.visibleIds.push('mutated');
-  assert.equal(api.getState().summary.totalRawBytes, 2109427);
+  assert.equal(api.getState().summary.totalRawBytes, 2116317);
   assert.equal(api.getState().visibleIds.includes('mutated'), false);
   assert.equal(container._listenerCount(), 5, 'delegated listeners attached for click/keyboard/mouseover/focusin/mouseleave');
 
@@ -1174,7 +1174,7 @@ test('live timing probe button updates charts, table, detail and state; callback
   assert.equal(state.live['blood-aura'].meanUs, 4);
   assert.equal(state.live['blood-aura'].p99Us, 4);
   assert.equal(state.summary.zeroLeakLabel, '12/12');
-  assert.equal(state.summary.totalRawBytes, 2109427);
+  assert.equal(state.summary.totalRawBytes, 2116317);
 
   const html = container.innerHTML;
   assert.ok(html.includes('data-wbc-live="true"'));

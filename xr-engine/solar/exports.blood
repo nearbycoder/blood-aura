@@ -101,4 +101,4 @@ pub fn solar_select(h: u64, planet_idx: u32) {
 }
 
 @export("bxr_free")
-pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
+pub fn bxr_free(h: u64) { std.hot.box_drop<State>(h) }

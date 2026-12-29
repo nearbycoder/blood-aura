@@ -44,15 +44,16 @@ test('release checks reject a single misaligned ELF load segment or incorrect AB
 
 test('release checks enforce the APK identity, app drawer privacy and build type', () => {
   const badge = [
-    "package: name='com.bloodaura.app' versionCode='2' versionName='1.1.0'",
+    "package: name='com.bloodaura.app' versionCode='3' versionName='1.1.1'",
     "launchable-activity: name='com.bloodaura.app.MainActivity'",
   ].join('\n');
-  assert.equal(verifyManifest('release', badge, '1.1.0'), '2');
-  assert.equal(verifyManifest('debug', badge + '\napplication-debuggable', '1.1.0'), '2');
+  assert.equal(verifyManifest('release', badge, '1.1.1'), '3');
+  assert.equal(verifyManifest('debug', badge + '\napplication-debuggable', '1.1.1'), '3');
+  assert.throws(() => verifyManifest('release', badge.replace("versionCode='3'", "versionCode='2'"), '1.1.1'), /version code/);
   assert.throws(() => verifyManifest('release', badge, '1.2.0'), /version code/);
-  assert.throws(() => verifyManifest('release', badge + '\nandroid.permission.QUERY_ALL_PACKAGES', '1.1.0'), /visibility/);
-  assert.throws(() => verifyManifest('debug', badge, '1.1.0'), /debuggable/);
-  assert.throws(() => verifyManifest('release', badge.replace('MainActivity', 'Missing'), '1.1.0'), /launcher/);
+  assert.throws(() => verifyManifest('release', badge + '\nandroid.permission.QUERY_ALL_PACKAGES', '1.1.1'), /visibility/);
+  assert.throws(() => verifyManifest('debug', badge, '1.1.1'), /debuggable/);
+  assert.throws(() => verifyManifest('release', badge.replace('MainActivity', 'Missing'), '1.1.1'), /launcher/);
 });
 
 test('the Android shaders are the engine\'s', () => {

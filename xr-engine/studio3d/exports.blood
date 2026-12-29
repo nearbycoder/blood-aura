@@ -121,4 +121,4 @@ pub fn studio_reset(h: u64) {
 }
 
 @export("bxr_free")
-pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
+pub fn bxr_free(h: u64) { std.hot.box_drop<State>(h) }

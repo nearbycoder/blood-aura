@@ -496,7 +496,7 @@ test('steps cover the exact required titles, targets and demo actions', () => {
   assert.match(TOUR_STEPS[3].summary, /PKCE/);
   assert.match(TOUR_STEPS[4].demoAction, /#000000/);
   assert.match(TOUR_STEPS[4].demoAction, /0–5/);
-  assert.match(TOUR_STEPS[5].demoAction, /800\.3 KB/);
+  assert.match(TOUR_STEPS[5].demoAction, /802\.8 KB/);
   assert.equal(TOUR_STEPS[5].demo.worlds, 12);
   assert.deepEqual(TOUR_STEPS[5].demo.refreshRatesHz, [90, 120]);
   assert.match(TOUR_STEPS[5].title, /Blood 0\.0\.26/);

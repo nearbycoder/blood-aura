@@ -255,13 +255,13 @@ object PkceHelper {
     shortMetric: '120 Hz',
     summary: 'Single-source Blood 3D spatial stage compiled to WebAssembly and native ARM64/OpenXR.',
     description:
-      'Blood 0.0.26 compiles the same stage sources into a 98.4 KB gzipped WebAssembly module for the browser and a native ARM64 library for Android. The engine allocates 16 panels, 5 pedestals, 24 motes and 5 launchers at setup. Voice and interface controls send commands to the running scene.',
+      'Blood 0.0.26 compiles the same stage sources into a 98.7 KB gzipped WebAssembly module for the browser and a native ARM64 library for Android. The engine allocates 16 panels, 5 pedestals, 24 motes and 5 launchers at setup. Voice and interface controls send commands to the running scene.',
     latencyBudget: '120 Hz target · zero-allocation warm frames · 16-panel instanced pool · 14 live scene opcodes',
-    memoryFootprint: '98.4 KB gzipped WASM stage · fixed pools: 16 panels, 5 pedestals, 24 motes, 5 launchers · instanced draw buffers',
+    memoryFootprint: '98.7 KB gzipped WASM stage · fixed pools: 16 panels, 5 pedestals, 24 motes, 5 launchers · instanced draw buffers',
     metrics: [
       { label: 'Target framerate', value: '120 Hz' },
       { label: 'Panel pool', value: '16 instanced' },
-      { label: 'WASM payload', value: '98.4 KB gzip' },
+      { label: 'WASM payload', value: '98.7 KB gzip' },
       { label: 'Native target', value: 'android-arm64' },
     ],
     paths: [

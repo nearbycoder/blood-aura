@@ -5,7 +5,7 @@
  * with mocked globals for lifecycle and strategy testing.
  */
 
-const RELEASE = 'v1.1.0';
+const RELEASE = 'v1.1.1';
 const CACHE_VERSION = `blood-aura-${RELEASE}`;
 // Cache Storage belongs to the entire origin. A Pages project must not evict a sibling's data.
 const scope = getScope();

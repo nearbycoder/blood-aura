@@ -1,6 +1,6 @@
 {
   "name": "blood-aura",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Blood Aura — Open-source Android XR Spatial OS for XREAL Aura: unlimited floating apps, native hand UX, IMAX cinema, 120Hz gaming, on-device NeuTTS Mini 1 voice-to-voice with OpenAI Subscription OAuth, powered by Blood XR.",
   "type": "module",
   "license": "MIT",

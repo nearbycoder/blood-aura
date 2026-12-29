@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CACHE = 'blood-aura-v' + JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+const SHELL = CACHE + '-shell';
 const SW_SOURCE = readFileSync(join(ROOT, 'site', 'sw.js'), 'utf8');
 const ORIGIN = 'https://blood-aura.test';
 const BASE = `${ORIGIN}/`;
@@ -153,7 +155,7 @@ test('a navigation to a cached JSON asset returns and caches JSON, not the HTML 
   const jsonUrl = abs('./assets/aura_commands.json');
   const jsonBody = JSON.stringify({ schemaVersion: '1.0.0', tools: [] });
   const caches = createMockCaches({
-    'blood-aura-v1.1.0-shell': [[
+    [SHELL]: [[
       abs('./index.html'),
       new MockResponse('<html>shell</html>', { headers: { 'Content-Type': 'text/html' } }),
     ]],
@@ -185,7 +187,7 @@ test('a navigation to a cached JSON asset returns and caches JSON, not the HTML 
 
 test('an uncached JSON navigation offline returns 503 text instead of the HTML shell', async () => {
   const caches = createMockCaches({
-    'blood-aura-v1.1.0-shell': [[
+    [SHELL]: [[
       abs('./index.html'),
       new MockResponse('<html>shell</html>', { headers: { 'Content-Type': 'text/html' } }),
     ]],
@@ -205,7 +207,7 @@ test('an uncached JSON navigation offline returns 503 text instead of the HTML s
 
 test('extensionless deep navigations still use network-first HTML fallback offline', async () => {
   const caches = createMockCaches({
-    'blood-aura-v1.1.0-shell': [[
+    [SHELL]: [[
       abs('./index.html'),
       new MockResponse('<html>shell</html>', { headers: { 'Content-Type': 'text/html' } }),
     ]],
@@ -226,7 +228,7 @@ test('extensionless deep navigations still use network-first HTML fallback offli
 test('a 206 partial response is passed through but never stored over a cached full asset', async () => {
   const assetUrl = abs('./styles/site.css');
   const caches = createMockCaches({
-    'blood-aura-v1.1.0-shell': [[
+    [SHELL]: [[
       assetUrl,
       new MockResponse('full-css-copy', { headers: { 'Content-Type': 'text/css' } }),
     ]],

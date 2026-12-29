@@ -128,17 +128,17 @@ export const TOUR_STEPS = deepFreeze([
     title: '12 Compiled Blood 0.0.26 WASM Worlds',
     target: '#blood-xr',
     durationSec: 9,
-    metric: '12 worlds · 800.3 KB gzip · 90 or 120 Hz',
+    metric: '12 worlds · 802.8 KB gzip · 90 or 120 Hz',
     summary:
-      'The same Blood 0.0.26 sources power 12 worlds on Android and the web. The WebAssembly files total 800.3 KB gzipped. Each world targets 90 or 120 Hz.',
+      'The same Blood 0.0.26 sources power 12 worlds on Android and the web. The WebAssembly files total 802.8 KB gzipped. Each world targets 90 or 120 Hz.',
     description:
-      'The same Blood 0.0.26 sources power 12 worlds on Android and the web. The WebAssembly files total 800.3 KB gzipped. Each world targets 90 or 120 Hz.',
-    demoAction: 'Preview all 12 worlds, 800.3 KB gzipped, with 90 and 120 Hz targets',
+      'The same Blood 0.0.26 sources power 12 worlds on Android and the web. The WebAssembly files total 802.8 KB gzipped. Each world targets 90 or 120 Hz.',
+    demoAction: 'Preview all 12 worlds, 802.8 KB gzipped, with 90 and 120 Hz targets',
     demo: {
       type: 'wasm-preview',
       engine: 'Blood 0.0.26',
       worlds: 12,
-      bundleGzipKb: 800.3,
+      bundleGzipKb: 802.8,
       refreshRatesHz: [90, 120],
       refreshHz: 120,
     },

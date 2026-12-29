@@ -1,115 +1,29 @@
-# Blood Aura v1.0.0 — Open-Source Android XR Spatial OS for XREAL Aura
+# Blood Aura v1.1.1
 
-> **Release date:** December 2026 · **License:** MIT · **Project:** [Blood XR / Blood Aura](https://bloodxr.com/)
+Android build 3 brings twelve Blood XR worlds into one workspace. Open **Apps → Worlds**, launch Solar and Beats, then switch between Work, Watch, Play, Focus and Mix. Save your layout under **Settings → Your space** and reopen it from the empty room.
 
-## Headline
+[Try the worlds in a browser](https://nearbycoder.github.io/blood-aura/arcade.html) · [Read the changelog](https://github.com/nearbycoder/blood-aura/blob/v1.1.1/CHANGELOG.md)
 
-**Blood Aura v1.0.0** is the first complete open-source spatial operating layer for **XREAL Aura** on **Android XR** — a 120 Hz additive Micro-OLED canvas purpose-built for the glasses' **70° field of view**, dual Sony **1920×1200 per-eye**, **120 Hz**, **1,050-nit** panels, driven by the **Snapdragon Reality Elite** Compute Puck with **48 TOPS** of on-device NPU compute.
+## Choose a download
 
-It ships as one cohesive stack: a C++20 120 Hz Vulkan/OpenXR engine, nine real compiled **Blood 0.0.22** WASM XR worlds speaking `bxr.abi` v1, a private on-device voice agent with **NeuTTS Mini 1** and **Whisper** speech recognition, an IMAX-scale cinema and low-latency gaming cockpit, pro productivity and devtools, and a verified security and release pipeline.
+- **app-debug.apk** is the installable test build for ARM64 Android devices and x86-64 emulators. It requires Android 9 or newer. Open the APK on your device or use `adb install -r app-debug.apk`.
+- **app-release-unsigned.apk** is the smaller, optimized ARM64 build for developers. Sign it with your own release key before installing it.
+- **SHA256SUMS.txt** lists the files in the release bundle. With your APK and the manifest in the same directory, run `sha256sum --check --ignore-missing SHA256SUMS.txt` and check that the downloaded APK reports `OK`.
 
-## Try It Now
+Android can update an existing installation only when the signing keys match. A previous debug APK may use another key. Uninstalling removes saved rooms, voices and local settings. Back up anything you need before removing an installation.
 
-Live, zero-install, playable in any modern browser:
+## What changed
 
-| Experience | Link |
-| :--- | :--- |
-| **Showcase Home** | [https://nearbycoder.github.io/blood-aura/](https://nearbycoder.github.io/blood-aura/) |
-| **Live WASM Arcade** | [https://nearbycoder.github.io/blood-aura/arcade.html](https://nearbycoder.github.io/blood-aura/arcade.html) |
-| **Remote Desktop Demo** | [https://nearbycoder.github.io/blood-aura/remote.html](https://nearbycoder.github.io/blood-aura/remote.html) |
-| **Documentation** | [https://nearbycoder.github.io/blood-aura/docs.html](https://nearbycoder.github.io/blood-aura/docs.html) |
+- Closing a world or the headset menu frees its backing storage. Repeated visits no longer leave an allocation behind on each close.
+- Settings, Apps and the quick wheel pause covered worlds. After eight seconds, hidden worlds release graphics resources while keeping their simulation state.
+- The workspace reuses artwork and avoids sorting the whole room when focus moves. World rendering reuses graphics bindings and checks each OpenXR eye image before drawing.
+- Account restoration runs in the background. Local voice shortcuts work during startup. Stopping speech clears queued sentences.
+- The web player supports offline world launches. The benchmark panel can time all twelve worlds and restore its baseline.
 
-The arcade runs the actual compiled Blood WASM binaries in-browser through `bxr.abi` v1 — no mock videos, no server required.
+## Test coverage and limits
 
-## Headline Highlights
+The Android emulator checks covered all five layouts, saving and restoring a room, and motion in panel and full-screen views of every world. Desktop OpenXR simulation covered 7,200 stereo frames. Under heavy host load, an Android emulator showed intermittent focus timeouts on cold starts. Startup latency, tracking, comfort and sustained frame rates still need physical XREAL Aura testing.
 
-### 9 Real Compiled Blood 0.0.22 WASM XR Worlds
+The APKs use Android’s installed speech engine. They exclude the optional NeuTTS runtime, gated model weights and personal voices. Live ChatGPT authorization, microphone input and neural voice synthesis were outside the offline test. External Android apps follow the device’s multitasking rules.
 
-Nine genuine Blood 0.0.22 WebAssembly worlds ship in the release, all live-playable in-browser through the **`bxr.abi` v1** host contract:
-
-| World | Gzip size |
-| :--- | ---: |
-| `blood-aura` | 101.9 KB |
-| `aura-cinema` | 97.9 KB |
-| `aura-zen` | 71.7 KB |
-| `aura-cyberdeck` | 70.2 KB |
-| `aura-tabletop` | 63.7 KB |
-| `aura-pulse` | 63.2 KB |
-| `aura-beats` | 61.7 KB |
-| `aura-whiteboard` | 60.6 KB |
-| `aura-solar` | 58.7 KB |
-
-- **649.7 KB** gzip total (decimal KB, `tools/bench-all-xr.mjs` convention; `649,682` bytes) across all nine worlds, from `1,671,104` bytes raw.
-- **`+0` WASM memory page growth** after warm-up across all nine binaries, enforced by `WasmExecutionGuard` and the unified benchmark gate.
-- All nine binaries are real Blood 0.0.22 compiled outputs with valid `\0asm` headers and SHA-256 checksums recorded in [`site/assets/site-stats.json`](../site/assets/site-stats.json).
-- Shared `bxr.abi` v1 runtime with a 3-world warm LRU cache, sub-5 ms hot-swap targets, and a 120 Hz frame pacing budget.
-
-### On-Device NeuTTS Mini 1 + OpenAI Subscription PKCE + 100% Offline 24-Command NLU
-
-- **NeuTTS Mini 1** running on-device via Q8_0 GGUF (~80 MB), with **22 voices**, **9 languages**, and **47 ms median time-to-first-audio**.
-- **OpenAI subscription sign-in** through OAuth **PKCE S256** (plus API-key fallback), with encrypted token storage and no desktop dependency.
-- **Whisper STT** on-device, **"Hey Aura"** wake-word with low-power pre-wake capture, and **Bose-style NLMS echo cancellation** so the agent can hear you while speaking.
-- **100% offline 24-command natural-language understanding** — no network, no cloud, no telemetry required to control modes, windows, media, lighting, and the spatial stage.
-
-### IMAX 200" Cinema, 120 Hz Hyper Gaming & 6DoF Sim Cockpit
-
-- **IMAX 200-inch virtual cinema** with spatial audio, 3D LUT support, and **Watch Party** multi-viewer sync.
-- **120 Hz hyper gaming** with **Moonlight/Sunshine** streaming and **USB-C DP-In** passthrough.
-- **6DoF sim cockpit** with **TrackIR UDP `:4242`** head tracking, **Retro CRT** shader pipeline, and **OLED BFI** (black frame insertion).
-- **10-band Bose-tuned parametric EQ** with soft-knee limiting and loudness normalization.
-
-### Pro Productivity & Everyday Ecosystem
-
-- **5-monitor remote desktop**, **120×36 SSH terminal**, and in-headset **GitHub PR / CI** workflows.
-- **3D Tiling Window Manager** with spatial workspaces and hardware-aware LOD.
-- **Airplane 3DoF horizon stabilizer** for travel, plus a **57 W PD governor** matching the Compute Puck's charging envelope.
-- **6DoF smart-home control** with spatial calibration, **biometric vault** (Android Keystore-backed), **Guest Demo** mode, and a **RGB privacy LED shield** for camera-off assurance.
-
-### Security, Performance & Quality Proof
-
-| Gate | Result |
-| :--- | :--- |
-| **Lighthouse static budget gate** | **100/100** (`18/18` checks: 6 Performance, 8 Accessibility, 4 Best Practices) |
-| **Security Audit CLI** | **100/100 · Grade A+** (`16/16` checks) |
-| **Android JUnit 4 tests** | **7,576+** tests across 7 Gradle modules (148 test files) |
-| **Node test suite** | **1,871+** tests |
-| **C++20 strict audit** | **6 headers** compiled together with `-Wall -Wextra -Werror -Wpedantic` |
-| **R8 / ProGuard** | **7-module** release hardening rules (app + 6 library consumer rule files) |
-| **Web runtime dependencies** | **Zero** external npm runtime dependencies |
-
-## Sideloading & Verification Quick-Start
-
-Requirements: Node.js ≥ 20 (CI uses 22), Android SDK / Gradle for the APK build, and XREAL Aura glasses with the Snapdragon Reality Elite Compute Puck.
-
-```bash
-# 1. Run release preflight (site checks, security audit, WASM benchmark, test gates)
-node scripts/release-preflight.mjs
-
-# 2. Build and sideload Blood Aura to your XREAL Aura device
-node scripts/sideload-aura.mjs
-
-# 3. Download/quantize and verify the on-device NeuTTS Mini 1 model assets
-node scripts/setup-neutts.mjs
-```
-
-Individual verification commands are also available:
-
-```bash
-npm test                              # all Node tests
-node tools/lighthouse-budget.mjs --strict
-node tools/security-audit-cli.mjs
-node tools/bench-all-xr.mjs
-cd android && gradle testDebugUnitTest assembleDebug --no-daemon
-```
-
-See [`docs/SECURITY_AND_VERIFICATION.md`](SECURITY_AND_VERIFICATION.md) for the full verification matrix and [`docs/SPECS_XREAL_AURA.md`](SPECS_XREAL_AURA.md) for hardware specifications.
-
-## License & Credits
-
-- **License:** [MIT](../LICENSE) — free to use, modify, and distribute.
-- **Created by:** **Josh Hamilton** / **Blood XR** — [https://bloodxr.com/](https://bloodxr.com/)
-- **On-device neural TTS:** **Neuphonic NeuTTS Mini 1**
-- **Target hardware & platform:** **XREAL Aura** glasses and **Android XR**
-- **Built with:** Blood 0.0.22 / `bxr.abi` v1, Kotlin, C++20, WebAssembly, and zero-dependency web technologies.
-
-Thank you to everyone who tested, filed issues, and contributed to the Blood Aura 1.0.0 release.
+[Voice setup](https://github.com/nearbycoder/blood-aura/blob/v1.1.1/docs/VOICE_AND_OPENAI.md) · [Device checklist](https://github.com/nearbycoder/blood-aura/blob/v1.1.1/docs/ANDROID_DEVICE_VALIDATION.md) · [Source and license](https://github.com/nearbycoder/blood-aura/tree/v1.1.1)

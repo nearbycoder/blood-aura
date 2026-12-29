@@ -401,7 +401,7 @@ The catalog lives in `android/native-bloodxr/src/main/kotlin/com/bloodaura/blood
 
 **Shared invariants across all nine worlds**
 
-1. `bxr_boot` writes `CFG_VERSION = 1`, includes `WANT_AR` (bit `0x2`), and returns the `std.hot` box handle; `bxr_free` releases it with `std.hot.box_take`.
+1. `bxr_boot` writes `CFG_VERSION = 1`, includes `WANT_AR` (bit `0x2`), and returns the `std.hot` box handle; `bxr_free` releases it with `std.hot.box_drop`.
 2. Every reusable entity is spawned hidden during `setup()` via `w.spawn_hidden(...)`; warm frames only mutate transforms, tints, params and sparse `set_shown` edges.
 3. Fixed-size arrays only inside the frame loop — no `Vec.push`/`reserve`, no closures in hot paths, no division by `f.dt` (`f.dt == 0` freezes simulation while the host menu is open).
 4. `World.begin → step → World.finish` runs exactly once per `bxr_frame`; `f.dt` is clamped before integration; `out[OUT_BODIES] = 0`, `out[OUT_HOLDS] = 0`.

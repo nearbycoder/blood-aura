@@ -2,7 +2,7 @@
   <img src="./assets/icon.svg" width="112" height="112" alt="Blood Aura">
 </p>
 
-<h1 align="center">Blood Aura <sup>v1.1.0</sup></h1>
+<h1 align="center">Blood Aura <sup>v1.1.1</sup></h1>
 
 <p align="center">
   <strong>An open-source Android XR workspace for XREAL Aura</strong><br>
@@ -40,6 +40,8 @@
 ---
 
 ## Try a workspace
+
+[Download Blood Aura v1.1.1](https://github.com/nearbycoder/blood-aura/releases/tag/v1.1.1) · [Installation and upgrade notes](docs/RELEASE_NOTES_V1.md)
 
 Launch **Aura Solar** from **Apps → Worlds**, then open **Beats** beside it. Bring either window forward, park it on the shelf, or use **Step inside** for a full-screen view. In **Settings → Your space**, save the layout as **Night Studio**. After a restart, select **Open Night Studio** on the empty stage. It shows up to three recent spaces. In **Your space**, you can open or delete any saved layout. Reusing a name asks for confirmation. Deleting a layout leaves your open windows in place.
 
@@ -110,19 +112,19 @@ The Android and browser builds share world sources and the `bxr.abi` v1 contract
 
 | World (`id`) | Artifact | Target | Scenario | Gzip | Raw | Page Growth |
 | :--- | :--- | :---: | :--- | ---: | ---: | :---: |
-| **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | **120 Hz** | All 5 spatial modes · flagship OS stage | 98.4 KB | 265,698 B | **+0** |
-| **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | **120 Hz** | Playable arcade round | 59.2 KB | 155,816 B | **+0** |
-| **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | **90 Hz** | All 4 cinema environs | 94.0 KB | 254,150 B | **+0** |
-| **Aura Zen** (`aura-zen`) | `aura-zen.wasm` | **90 Hz** | Meditation ripples · steady scene | 67.7 KB | 173,138 B | **+0** |
-| **Aura Solar** (`aura-solar`) | `aura-solar.wasm` | **120 Hz** | Solar system orrery · steady scene | 55.2 KB | 139,166 B | **+0** |
-| **Aura Beats** (`aura-beats`) | `aura-beats.wasm` | **120 Hz** | Music grid / synth sequencer | 58.2 KB | 152,402 B | **+0** |
-| **Aura Whiteboard** (`aura-whiteboard`) | `aura-whiteboard.wasm` | **120 Hz** | Air-sculpting whiteboard | 57.0 KB | 148,962 B | **+0** |
-| **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | **90 Hz** | Holographic chess / tabletop | 58.7 KB | 150,731 B | **+0** |
-| **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | **120 Hz** | Holographic telemetry deck | 66.2 KB | 183,449 B | **+0** |
-| **Aura Earth** (`aura-earth`) | `aura-earth.wasm` | **90 Hz** | Faceted globe · city beacons & satellites | 64.3 KB | 171,526 B | **+0** |
-| **Aura Synth** (`aura-synth`) | `aura-synth.wasm` | **120 Hz** | 5-bay modular synth · patch cables | 59.4 KB | 154,153 B | **+0** |
-| **Aura Studio 3D** (`aura-studio3d`) | `aura-studio3d.wasm` | **120 Hz** | Voxel sculpt · CAD turntable | 62.2 KB | 160,236 B | **+0** |
-| **Total** | **12 binaries** | **8 × 120 Hz, 4 × 90 Hz** | Warm WASM benchmark | **800.3 KB** | **2,109,427 B** | **+0** |
+| **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | **120 Hz** | All 5 spatial modes · flagship OS stage | 98.7 KB | 266,527 B | **+0** |
+| **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | **120 Hz** | Playable arcade round | 59.4 KB | 156,520 B | **+0** |
+| **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | **90 Hz** | All 4 cinema environs | 94.2 KB | 254,663 B | **+0** |
+| **Aura Zen** (`aura-zen`) | `aura-zen.wasm` | **90 Hz** | Meditation ripples · steady scene | 67.9 KB | 173,651 B | **+0** |
+| **Aura Solar** (`aura-solar`) | `aura-solar.wasm` | **120 Hz** | Solar system orrery · steady scene | 55.3 KB | 139,679 B | **+0** |
+| **Aura Beats** (`aura-beats`) | `aura-beats.wasm` | **120 Hz** | Music grid / synth sequencer | 58.6 KB | 153,405 B | **+0** |
+| **Aura Whiteboard** (`aura-whiteboard`) | `aura-whiteboard.wasm` | **120 Hz** | Air-sculpting whiteboard | 56.9 KB | 148,569 B | **+0** |
+| **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | **90 Hz** | Holographic chess / tabletop | 58.9 KB | 151,443 B | **+0** |
+| **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | **120 Hz** | Holographic telemetry deck | 66.4 KB | 184,185 B | **+0** |
+| **Aura Earth** (`aura-earth`) | `aura-earth.wasm` | **90 Hz** | Faceted globe · city beacons & satellites | 64.4 KB | 172,039 B | **+0** |
+| **Aura Synth** (`aura-synth`) | `aura-synth.wasm` | **120 Hz** | 5-bay modular synth · patch cables | 59.6 KB | 154,887 B | **+0** |
+| **Aura Studio 3D** (`aura-studio3d`) | `aura-studio3d.wasm` | **120 Hz** | Voxel sculpt · CAD turntable | 62.3 KB | 160,749 B | **+0** |
+| **Total** | **12 binaries** | **8 × 120 Hz, 4 × 90 Hz** | Warm WASM benchmark | **802.8 KB** | **2,116,317 B** | **+0** |
 
 The [published manifest](site/assets/site-stats.json) records SHA-256 hashes and gzip level 9 sizes in bytes. This table uses decimal KB. The [engineering guide](docs/WORLDS_12_SHOWCASE.md) shows the same artifacts in KiB.
 
@@ -233,7 +235,7 @@ If you edit a world, set `ANDROID_NDK_HOME` to the NDK and run `node tools/andro
 | [PERFORMANCE_ENGINEERING.md](docs/PERFORMANCE_ENGINEERING.md) | 120 Hz frame budgets, C++20 hot path, 10 zero-GC Kotlin engines, WASM `+0` growth, adaptive web DPR, and perf regression SLA. |
 | [SECURITY_AND_VERIFICATION.md](docs/SECURITY_AND_VERIFICATION.md) | Threat model, crypto controls, R8/ProGuard rules, C++20 audit, and full continuous verification matrix. |
 | [SWARM_200_ROADMAP.md](docs/SWARM_200_ROADMAP.md) | 200-subagent expansion and performance roadmap across Waves 3–17. |
-| [RELEASE_NOTES_V1.md](docs/RELEASE_NOTES_V1.md) | Consolidated v1.0.0 and v1.1.0 release notes, upgrade guidance, and verification summary. |
+| [RELEASE_NOTES_V1.md](docs/RELEASE_NOTES_V1.md) | Current Android downloads, installation guidance and test coverage. |
 
 Additional references: [LICENSE](LICENSE), [shared/protocol/aura_commands.json](shared/protocol/aura_commands.json), [site/assets/site-stats.json](site/assets/site-stats.json), [site/media/blood-aura-demo-reel.mp4](site/media/blood-aura-demo-reel.mp4), and [site/docs.html](https://nearbycoder.github.io/blood-aura/docs.html).
 

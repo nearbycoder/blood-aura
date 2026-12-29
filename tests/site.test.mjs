@@ -5,8 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +35,7 @@ import {
   resolveLocaleCode,
   resolveVoiceId,
 } from '../site/js/protocol-data.js';
-import { verifySite, REQUIRED_FILES, REQUIRED_IDS, KEY_MARKERS } from '../tools/verify-site.mjs';
+import { clientSyntaxErrors, verifySite, REQUIRED_FILES, REQUIRED_IDS, KEY_MARKERS } from '../tools/verify-site.mjs';
 import { BLOODXR_ARCADE_WORLDS } from '../site/js/bloodxr-arcade.js';
 import { HERO_MODES, applyHeroMode } from '../site/js/home.js';
 import { createStaticServer } from '../tools/serve-site.mjs';
@@ -451,13 +450,22 @@ test('stylesheets define the obsidian + crimson/cyan design system and all five 
   }
 });
 
-test('all simulator modules pass node --check and export the expected classes', () => {
+test('client syntax checks keep module scopes separate and never link or evaluate code', () => {
+  const errors = clientSyntaxErrors({
+    'first.js': 'export default 1; throw new Error("must never run");',
+    'bad-return.js': 'return false;',
+    'second.js': 'import answer from "./unresolved.js"; export default await answer;',
+    'bad-export.js': 'export const missing = ;',
+  });
+  assert.equal(errors.length, 2);
+  assert.match(errors[0], /^bad-return\.js: .+/);
+  assert.match(errors[1], /^bad-export\.js: .+/);
+});
+
+test('all simulator modules parse and export the expected classes', () => {
   const modules = ['protocol-data.js', 'world.js', 'voice-parser.js', 'renderer.js', 'simulator.js', 'voice-console.js', 'site.js'];
-  for (const file of modules) {
-    const full = join(SITE, 'js', file);
-    assert.ok(existsSync(full), `module exists: js/${file}`);
-    execFileSync(process.execPath, ['--check', full], { stdio: 'pipe' });
-  }
+  const sources = Object.fromEntries(modules.map(file => [file, readSite(`js/${file}`)]));
+  assert.deepEqual(clientSyntaxErrors(sources), []);
   const simulator = readSite('js/simulator.js');
   assert.match(simulator, /export class SpatialStage/);
   assert.match(simulator, /export class PlaygroundUI/);
@@ -1806,7 +1814,9 @@ test('verify-site detects broken references, duplicate ids and missing protocol 
   try {
     // Build a minimal broken site by copying the real site with targeted sabotage.
     const siteCopy = join(temp, 'site');
-    execFileSync('cp', ['-R', join(SITE), siteCopy]);
+    cpSync(SITE, siteCopy, { recursive: true });
+    writeFileSync(join(siteCopy, 'sw.js'), 'export default 42;');
+    writeFileSync(join(siteCopy, 'js', 'broken-module.js'), 'export class {}');
     const indexPath = join(siteCopy, 'index.html');
     let brokenHtml = readFileSync(indexPath, 'utf8');
     brokenHtml = brokenHtml.replace('./styles/tokens.css', './styles/does-not-exist.css');
@@ -1820,6 +1830,8 @@ test('verify-site detects broken references, duplicate ids and missing protocol 
     assert.match(labels, /local asset references resolve|does-not-exist/);
     assert.match(labels, /in-page anchor links resolve|missing-anchor/);
     assert.match(labels, /HTML ids are unique|duplicate-id/);
+    assert.match(labels, /site\/sw\.js.*classic script/);
+    assert.match(labels, /broken-module\.js: .+/);
     // Canonical copies live outside the temp root, so those checks should skip rather than error.
     assert.ok(!labels.includes('site/assets/icon.svg matches'));
   } finally {

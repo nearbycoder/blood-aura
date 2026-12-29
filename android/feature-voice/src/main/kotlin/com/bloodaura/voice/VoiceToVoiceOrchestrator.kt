@@ -44,7 +44,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +63,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 data class OrchestratorConfig(
     val defaultVoiceId: String = "amelia",
@@ -114,7 +117,7 @@ class VoiceToVoiceOrchestrator(
             state = VoiceState.IDLE,
             activeVoiceId = config.defaultVoiceId,
             language = NeuTtsCatalog.normalizeLanguage(config.defaultLanguage),
-            authConnected = tokenStore.load()?.hasCredentials == true,
+            authConnected = auth.authState.value is OpenAiAuthState.SignedIn,
         ),
     )
     override val telemetry: StateFlow<VoiceTelemetry> = _telemetry.asStateFlow()
@@ -171,8 +174,14 @@ class VoiceToVoiceOrchestrator(
     init {
         scope.launch {
             auth.authState.collect { state ->
-                val connected = tokenStore.load()?.hasCredentials == true
-                _telemetry.update { it.copy(authConnected = connected) }
+                _telemetry.update { current ->
+                    val connected = when (state) {
+                        is OpenAiAuthState.SignedIn, is OpenAiAuthState.Refreshing -> true
+                        OpenAiAuthState.SignedOut, OpenAiAuthState.Restoring -> false
+                        is OpenAiAuthState.SigningIn, is OpenAiAuthState.Error -> current.authConnected
+                    }
+                    if (current.authConnected == connected) current else current.copy(authConnected = connected)
+                }
                 if (state is OpenAiAuthState.Error) _lastError.value = state.message
             }
         }
@@ -186,6 +195,21 @@ class VoiceToVoiceOrchestrator(
     private fun updateTelemetry(transform: (VoiceTelemetry) -> VoiceTelemetry) {
         _telemetry.update(transform)
     }
+
+    // Turns publish state, captions and speech starts under the same lock that
+    // interruptTurn uses to supersede them. Without this, an already-running turn
+    // can overwrite a barge-in, finish a cancelled reply as IDLE, or start a stale
+    // sentence after its audio was flushed.
+    private fun withCurrentTurn(gen: Long, block: () -> Unit): Boolean = synchronized(turnLock) {
+        if (gen != turnGeneration.get()) return@synchronized false
+        block()
+        true
+    }
+
+    private fun updateTurnTelemetry(
+        gen: Long,
+        transform: (VoiceTelemetry) -> VoiceTelemetry,
+    ): Boolean = withCurrentTurn(gen) { updateTelemetry(transform) }
 
     // --------------------------- AuraVoiceBridge ---------------------------
 
@@ -322,10 +346,18 @@ class VoiceToVoiceOrchestrator(
         return result.copy(summary = reply)
     }
 
+    // A prompt typed before account restoration finishes stays local even if
+    // a saved session becomes available while that command is running.
+    private fun useLocalShortcuts(): Boolean = when (auth.authState.value) {
+        OpenAiAuthState.SignedOut, OpenAiAuthState.Restoring -> true
+        is OpenAiAuthState.Error, is OpenAiAuthState.SigningIn -> !_telemetry.value.authConnected
+        else -> false
+    }
+
     override suspend fun submitTextPrompt(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val localOnly = auth.authState.value == OpenAiAuthState.SignedOut
+        val localOnly = useLocalShortcuts()
         if (_telemetry.value.state == VoiceState.CLONING) cancelVoiceClone()
         val gen = interruptTurn()
         listeningGeneration++
@@ -348,7 +380,7 @@ class VoiceToVoiceOrchestrator(
             val result = auth.login(
                 launchBrowser = { url -> OpenAiSubscriptionAuth.openInCustomTab(context, url) },
             )
-            val connected = tokenStore.load()?.hasCredentials == true
+            val connected = auth.isSignedIn
             when (result) {
                 is OpenAiLoginResult.Success -> updateTelemetry {
                     it.copy(
@@ -518,7 +550,8 @@ class VoiceToVoiceOrchestrator(
                 }
                 is OpenAiLoginResult.Failure -> {
                     _lastError.value = result.message
-                    updateTelemetry { it.copy(authConnected = tokenStore.load()?.hasCredentials == true) }
+                    val connected = auth.isSignedIn
+                    updateTelemetry { it.copy(authConnected = connected) }
                 }
                 OpenAiLoginResult.Cancelled -> Unit
             }
@@ -775,7 +808,7 @@ class VoiceToVoiceOrchestrator(
     // ------------------------------ turn loop ------------------------------
 
     private fun launchTurn(text: String) {
-        val localOnly = auth.authState.value == OpenAiAuthState.SignedOut
+        val localOnly = useLocalShortcuts()
         val gen = interruptTurn()
         listeningGeneration++
         scope.startTurn(text, gen, localOnly)
@@ -801,7 +834,7 @@ class VoiceToVoiceOrchestrator(
         return job
     }
 
-    private fun enterSpeakingState() {
+    private fun enterSpeakingState(gen: Long): Boolean = withCurrentTurn(gen) {
         updateTelemetry {
             it.copy(state = VoiceState.SPEAKING, activeWordIndex = -1, waveformRms = 0f)
         }
@@ -822,15 +855,17 @@ class VoiceToVoiceOrchestrator(
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
-            if (gen != turnGeneration.get()) return
-            _lastError.value = t.message ?: "Voice pipeline failure"
-            updateTelemetry {
-                it.copy(
-                    state = VoiceState.ERROR,
-                    assistantCaption = t.message ?: "Voice pipeline failure",
-                    activeWordIndex = -1,
-                    waveformRms = 0f,
-                )
+            val message = t.message ?: "Voice pipeline failure"
+            withCurrentTurn(gen) {
+                _lastError.value = message
+                updateTelemetry {
+                    it.copy(
+                        state = VoiceState.ERROR,
+                        assistantCaption = message,
+                        activeWordIndex = -1,
+                        waveformRms = 0f,
+                    )
+                }
             }
         }
     }
@@ -842,16 +877,19 @@ class VoiceToVoiceOrchestrator(
         resetUtterance()
         transcribing = false
         listeningGeneration++
-        updateTelemetry {
-            it.copy(
-                state = VoiceState.THINKING,
-                partialTranscript = "",
-                assistantCaption = "",
-                activeWordIndex = -1,
-                waveformRms = 0f,
-            )
+        val started = withCurrentTurn(gen) {
+            updateTelemetry {
+                it.copy(
+                    state = VoiceState.THINKING,
+                    partialTranscript = "",
+                    assistantCaption = "",
+                    activeWordIndex = -1,
+                    waveformRms = 0f,
+                )
+            }
+            _wordTimings.value = emptyList()
         }
-        _wordTimings.value = emptyList()
+        if (!started) return
 
         val chunker = SentenceStreamChunker(config.chunkerConfig)
         val speechQueue = Channel<String>(Channel.UNLIMITED)
@@ -859,7 +897,7 @@ class VoiceToVoiceOrchestrator(
         var wordOffset = 0
         var speakingStarted = false
         var firstTtfaMs: Double? = null
-        var errorMessage: String? = null
+        val errorMessage = AtomicReference<String?>(null)
 
         try {
             coroutineScope {
@@ -867,12 +905,12 @@ class VoiceToVoiceOrchestrator(
                     // Keep a single voice for the whole reply even if setup completes mid-sentence.
                     val install = modelManager.state.value
                     for (sentence in speechQueue) {
-                        if (gen != turnGeneration.get()) break
+                        if (gen != turnGeneration.get()) throw CancellationException("superseded")
                         val text = sentence.trim()
                         if (text.isEmpty()) continue
                         if (!speakingStarted) {
+                            if (!enterSpeakingState(gen)) throw CancellationException("superseded")
                             speakingStarted = true
-                            enterSpeakingState()
                         }
                         val language = currentLanguage
                         val voiceId = currentVoiceId
@@ -885,7 +923,11 @@ class VoiceToVoiceOrchestrator(
                             speechRate = currentSpeechRate,
                             playAudio = true,
                         )
-                        playback.speak(request).collect { event ->
+                        if (!withCurrentTurn(gen) { }) throw CancellationException("superseded")
+                        val events = playback.speak(request)
+                        if (!withCurrentTurn(gen) { }) throw CancellationException("superseded")
+                        currentCoroutineContext().ensureActive()
+                        events.collect { event ->
                             if (gen != turnGeneration.get()) throw CancellationException("superseded")
                             when (event) {
                                 is NeuTtsEvent.Word -> {
@@ -896,24 +938,33 @@ class VoiceToVoiceOrchestrator(
                                         startSec = event.timing.startMs / 1000.0,
                                         endSec = event.timing.endMs / 1000.0,
                                     )
-                                    _wordTimings.update { previous ->
-                                        previous.filterNot { it.index == globalIndex } + timing
+                                    val recorded = withCurrentTurn(gen) {
+                                        _wordTimings.update { previous ->
+                                            previous.filterNot { it.index == globalIndex } + timing
+                                        }
+                                        updateTelemetry {
+                                            it.copy(
+                                                activeWordIndex = globalIndex,
+                                                assistantCaption = assistantText.toString(),
+                                            )
+                                        }
                                     }
-                                    updateTelemetry {
-                                        it.copy(
-                                            activeWordIndex = globalIndex,
-                                            assistantCaption = assistantText.toString(),
-                                        )
-                                    }
+                                    if (!recorded) throw CancellationException("superseded")
                                 }
                                 is NeuTtsEvent.Completed -> {
                                     val ttfa = event.telemetry.ttfaMs.toDouble()
                                     if (firstTtfaMs == null) firstTtfaMs = ttfa
-                                    updateTelemetry { it.copy(ttfaMs = firstTtfaMs ?: ttfa) }
+                                    val firstTtfa = firstTtfaMs ?: ttfa
+                                    if (!updateTurnTelemetry(gen) { it.copy(ttfaMs = firstTtfa) }) {
+                                        throw CancellationException("superseded")
+                                    }
                                 }
                                 is NeuTtsEvent.Failed -> {
-                                    errorMessage = event.message
-                                    _lastError.value = event.message
+                                    val recorded = withCurrentTurn(gen) {
+                                        errorMessage.set(event.message)
+                                        _lastError.value = event.message
+                                    }
+                                    if (!recorded) throw CancellationException("superseded")
                                 }
                                 is NeuTtsEvent.AudioChunk -> Unit
                             }
@@ -943,8 +994,10 @@ class VoiceToVoiceOrchestrator(
                     when (event) {
                         is OpenAiStreamEvent.TextDelta -> {
                             assistantText.append(event.delta)
-                            updateTelemetry { it.copy(assistantCaption = assistantText.toString()) }
-                            if (errorMessage == null) {
+                            if (!updateTurnTelemetry(gen) { it.copy(assistantCaption = assistantText.toString()) }) {
+                                throw CancellationException("superseded")
+                            }
+                            if (errorMessage.get() == null) {
                                 chunker.feedToken(event.delta).forEach { chunk -> speechQueue.trySend(chunk) }
                             }
                         }
@@ -955,22 +1008,27 @@ class VoiceToVoiceOrchestrator(
 
                         is OpenAiStreamEvent.ResponseCompleted -> {
                             // Fallback for backends that only emit the final text without deltas.
-                            if (assistantText.isEmpty() && event.text.isNotBlank() && errorMessage == null) {
+                            if (assistantText.isEmpty() && event.text.isNotBlank() && errorMessage.get() == null) {
                                 assistantText.append(event.text)
-                                updateTelemetry { it.copy(assistantCaption = event.text) }
+                                if (!updateTurnTelemetry(gen) { it.copy(assistantCaption = event.text) }) {
+                                    throw CancellationException("superseded")
+                                }
                                 chunker.feedToken(event.text).forEach { chunk -> speechQueue.trySend(chunk) }
                             }
                         }
 
                         is OpenAiStreamEvent.Error -> {
-                            errorMessage = event.message
-                            _lastError.value = event.message
+                            val recorded = withCurrentTurn(gen) {
+                                errorMessage.set(event.message)
+                                _lastError.value = event.message
+                            }
+                            if (!recorded) throw CancellationException("superseded")
                         }
 
                         is OpenAiStreamEvent.ToolCallStarted -> Unit
                     }
                 }
-                if (errorMessage == null) {
+                if (errorMessage.get() == null) {
                     chunker.flush()?.let { chunk -> speechQueue.trySend(chunk) }
                 }
                 speechQueue.close()
@@ -981,21 +1039,23 @@ class VoiceToVoiceOrchestrator(
         }
 
         if (gen != turnGeneration.get()) return
-        val err = errorMessage
+        val err = errorMessage.get()
         if (err != null) {
-            _lastError.value = err
-            updateTelemetry {
-                it.copy(
-                    state = VoiceState.ERROR,
-                    assistantCaption = if (assistantText.isBlank()) err else assistantText.toString(),
-                    activeWordIndex = -1,
-                    waveformRms = 0f,
-                )
+            withCurrentTurn(gen) {
+                _lastError.value = err
+                updateTelemetry {
+                    it.copy(
+                        state = VoiceState.ERROR,
+                        assistantCaption = if (assistantText.isBlank()) err else assistantText.toString(),
+                        activeWordIndex = -1,
+                        waveformRms = 0f,
+                    )
+                }
             }
             return
         }
         if (!localOnly) appendHistory(userText, assistantText.toString().trim(), gen)
-        finishTurn()
+        finishTurn(gen)
     }
 
     private suspend fun handleToolSideEffect(outcome: ToolCallOutcome) {
@@ -1031,34 +1091,32 @@ class VoiceToVoiceOrchestrator(
             add(OpenAiConversationTurn.user(userText))
             if (assistantText.isNotBlank()) add(OpenAiConversationTurn.assistant(assistantText))
         }
-        _history.update { previous ->
-            if (gen != turnGeneration.get()) return@update previous
-            (previous + added).takeLast(config.maxConversationTurns.coerceAtLeast(2))
+        withCurrentTurn(gen) {
+            _history.update { previous ->
+                (previous + added).takeLast(config.maxConversationTurns.coerceAtLeast(2))
+            }
         }
     }
 
-    private fun finishTurn() {
-        if (_telemetry.value.state == VoiceState.CLONING) return
-        if (wantListening && config.continuousConversation) {
+    private fun finishTurn(gen: Long) {
+        val resumeListening: Boolean
+        synchronized(turnLock) {
+            if (gen != turnGeneration.get()) return
+            if (_telemetry.value.state == VoiceState.CLONING) return
+            resumeListening = wantListening && config.continuousConversation
             updateTelemetry {
                 it.copy(
-                    state = VoiceState.LISTENING,
+                    state = if (resumeListening) VoiceState.LISTENING else VoiceState.IDLE,
                     partialTranscript = "",
                     activeWordIndex = -1,
                     waveformRms = 0f,
                 )
             }
+        }
+        if (resumeListening) {
             startListeningSources()
         } else {
             stopListeningSources(keepLocalCapture = false)
-            updateTelemetry {
-                it.copy(
-                    state = VoiceState.IDLE,
-                    partialTranscript = "",
-                    activeWordIndex = -1,
-                    waveformRms = 0f,
-                )
-            }
         }
     }
 
@@ -1101,7 +1159,7 @@ class VoiceToVoiceOrchestrator(
             config: OrchestratorConfig = OrchestratorConfig(),
         ): VoiceToVoiceOrchestrator {
             val modelManager = NeuTtsModelManager(
-                context, httpClient ?: NeuTtsModelManager.defaultHttpClient(), deferInspection = true,
+                context, httpClient, deferInspection = true,
             )
             scope.launch { modelManager.checkInstalledFiles() }
             val deviceVoice = AndroidDeviceSpeech(context)
@@ -1110,12 +1168,12 @@ class VoiceToVoiceOrchestrator(
             } else {
                 deviceVoice
             }
-            val auth = OpenAiSubscriptionAuth(tokenStore, httpClient ?: OpenAiSubscriptionAuth.defaultHttpClient())
+            val auth = OpenAiSubscriptionAuth(tokenStore, httpClient, restoreScope = scope)
             val spatialClient = OpenAiSpatialClient(
                 toolExecutor = AuraCommandBusToolExecutor(commandBus),
                 credentialsProvider = { auth.ensureValidSession() },
                 refreshCredentialsProvider = { auth.ensureValidSession(forceRefresh = true) },
-                httpClient = httpClient ?: OpenAiSpatialClient.defaultHttpClient(),
+                httpClient = httpClient,
             )
             val capture = AuraVoiceCapture(context)
             val systemStt = AndroidSpeechRecognizerStt(context)

@@ -76,7 +76,7 @@ bool WorldRenderer::create() {
 
 void WorldRenderer::free_all() {
   for (const Mesh &mesh : meshes_) {
-    glDeleteVertexArrays(1, &mesh.vao);
+    glDeleteVertexArrays(kRing, mesh.vaos.data());
     glDeleteBuffers(1, &mesh.vertices);
     glDeleteBuffers(1, &mesh.indices);
   }
@@ -108,32 +108,35 @@ void WorldRenderer::set_mesh(uint32_t id, const float *vertices, uint32_t vertex
   Mesh &mesh = meshes_[id];
   mesh.count = static_cast<GLsizei>(index_count);
   if (index_count == 0) return;
-  if (!mesh.vao) {
-    glGenVertexArrays(1, &mesh.vao);
+  if (!mesh.vaos[0]) {
     glGenBuffers(1, &mesh.vertices);
     glGenBuffers(1, &mesh.indices);
-    glBindVertexArray(mesh.vao);
-    glBindBuffer(GL_ARRAY_BUFFER, mesh.vertices);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, kVertexBytes, offset(0));
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, kVertexBytes, offset(12));
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kVertexBytes, offset(24));
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.indices);
-    for (GLuint slot = 0; slot < 7; slot++) glEnableVertexAttribArray(slot);
-    if (separate_bindings_) {
-      // ES 3.1 lets the mesh remember all four formats. Only the instance offset changes per draw.
-      glVertexAttribFormat(3, 3, GL_FLOAT, GL_FALSE, INST_POS * 4);
-      glVertexAttribFormat(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, INST_COLOR * 4);
-      glVertexAttribFormat(5, 4, GL_FLOAT, GL_FALSE, INST_ROT * 4);
-      glVertexAttribFormat(6, 4, GL_FLOAT, GL_FALSE, INST_SCALE * 4);
-      for (GLuint slot = 3; slot < 7; slot++) glVertexAttribBinding(slot, kInstanceBinding);
-      glVertexBindingDivisor(kInstanceBinding, 1);
-    } else {
-      for (GLuint slot = 3; slot < 7; slot++) glVertexAttribDivisor(slot, 1);
+    mesh.instance_first.fill(UINT32_MAX);
+    glGenVertexArrays(kRing, mesh.vaos.data());
+    for (GLuint vao : mesh.vaos) {
+      glBindVertexArray(vao);
+      glBindBuffer(GL_ARRAY_BUFFER, mesh.vertices);
+      glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, kVertexBytes, offset(0));
+      glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, kVertexBytes, offset(12));
+      glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, kVertexBytes, offset(24));
+      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.indices);
+      for (GLuint array = 0; array < 7; array++) glEnableVertexAttribArray(array);
+      if (separate_bindings_) {
+        // ES 3.1 lets the mesh remember all four formats. Only the instance offset changes per draw.
+        glVertexAttribFormat(3, 3, GL_FLOAT, GL_FALSE, INST_POS * 4);
+        glVertexAttribFormat(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, INST_COLOR * 4);
+        glVertexAttribFormat(5, 4, GL_FLOAT, GL_FALSE, INST_ROT * 4);
+        glVertexAttribFormat(6, 4, GL_FLOAT, GL_FALSE, INST_SCALE * 4);
+        for (GLuint array = 3; array < 7; array++) glVertexAttribBinding(array, kInstanceBinding);
+        glVertexBindingDivisor(kInstanceBinding, 1);
+      } else {
+        for (GLuint array = 3; array < 7; array++) glVertexAttribDivisor(array, 1);
+      }
     }
   }
   // Fresh storage each time: the last frame may still be drawing from the old.
   const GLenum usage = streams ? GL_STREAM_DRAW : GL_STATIC_DRAW;
-  glBindVertexArray(mesh.vao);
+  glBindVertexArray(mesh.vaos[0]);
   glBindBuffer(GL_ARRAY_BUFFER, mesh.vertices);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertex_count) * kVertexBytes, vertices, usage);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(index_count) * sizeof(uint32_t), indices, usage);
@@ -351,6 +354,8 @@ bool WorldRenderer::draw_list(const WorldModule &world, bool see_through_ones) {
   uint32_t bound = UINT32_MAX;
   const uint32_t *draw = world.draws();
   const uint32_t instances = world.instance_count();
+  const int slot = slot_;
+  const GLuint buffer = instances_[slot];
   for (uint32_t i = 0; i < world.draw_count(); i++, draw += DRAW_STRIDE) {
     const uint32_t at = draw[DRAW_MATERIAL], first = draw[DRAW_FIRST], count = draw[DRAW_COUNT];
     if (at >= materials_.size() || draw[DRAW_MESH] >= meshes_.size()) continue;
@@ -371,19 +376,18 @@ bool WorldRenderer::draw_list(const WorldModule &world, bool see_through_ones) {
       glBindBufferRange(GL_UNIFORM_BUFFER, kBlockMaterial, material_buffer_, static_cast<GLintptr>(at) * kAlign, MATERIAL_STRIDE * sizeof(float));
       set_state(material.blend, !material.two_sided, material.writes_depth);
     }
-    if (vao_now_ != mesh.vao) {
-      vao_now_ = mesh.vao;
-      glBindVertexArray(mesh.vao);
+    const GLuint vao = mesh.vaos[slot];
+    if (vao_now_ != vao) {
+      vao_now_ = vao;
+      glBindVertexArray(vao);
     }
-    const GLuint buffer = instances_[slot_];
-    if (mesh.instance_buffer != buffer || mesh.instance_first != first) {
+    if (mesh.instance_first[slot] != first) {
       if (separate_bindings_) {
         glBindVertexBuffer(kInstanceBinding, buffer, static_cast<GLintptr>(first) * kInstanceBytes, kInstanceBytes);
       } else {
         point_instances(first);
       }
-      mesh.instance_buffer = buffer;
-      mesh.instance_first = first;
+      mesh.instance_first[slot] = first;
     }
     glDrawElementsInstanced(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(count));
     stats_.draws++;

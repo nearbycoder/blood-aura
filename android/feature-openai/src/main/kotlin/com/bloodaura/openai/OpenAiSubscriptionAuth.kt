@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,6 +39,7 @@ sealed interface OpenAiLoginResult {
 }
 
 sealed interface OpenAiAuthState {
+    data object Restoring : OpenAiAuthState
     data object SignedOut : OpenAiAuthState
     data class SigningIn(val authorizeUrl: String) : OpenAiAuthState
     data class SignedIn(val session: OpenAiAuthSession) : OpenAiAuthState
@@ -59,12 +62,16 @@ sealed interface OpenAiAuthState {
  */
 class OpenAiSubscriptionAuth(
     private val tokenStore: OpenAiTokenStore,
-    private val httpClient: OkHttpClient = defaultHttpClient(),
+    httpClient: OkHttpClient? = null,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val loginTimeoutMs: Long = 180_000L,
     private val callbackPort: Int = OpenAiAuthConfig.LOOPBACK_PORT,
+    restoreScope: CoroutineScope? = null,
 ) {
-    private val _authState = MutableStateFlow<OpenAiAuthState>(initialState())
+    private val client by lazy { httpClient ?: defaultHttpClient() }
+    private val _authState = MutableStateFlow(
+        if (restoreScope == null) initialState() else OpenAiAuthState.Restoring,
+    )
     val authState: StateFlow<OpenAiAuthState> = _authState.asStateFlow()
 
     // Never hold the monitor across a network request. A response may commit only to the login
@@ -76,14 +83,39 @@ class OpenAiSubscriptionAuth(
     private var pendingDeferred: CompletableDeferred<OpenAiLoginResult>? = null
     private val activeServer = AtomicReference<LoopbackListener?>(null)
 
+    init {
+        // Opening encrypted preferences can require Keystore IPC. Never hold
+        // the account lock during that read. A newer login or sign-out wins.
+        restoreScope?.launch(Dispatchers.IO) {
+            val restored = initialState()
+            ensureActive()
+            _authState.compareAndSet(OpenAiAuthState.Restoring, restored)
+        }
+    }
 
     val isSignedIn: Boolean
-        get() = tokenStore.load()?.hasCredentials == true
+        get() = currentSession() != null
 
-    fun currentSession(): OpenAiAuthSession? = tokenStore.load()
+    fun currentSession(): OpenAiAuthSession? = (initialState() as? OpenAiAuthState.SignedIn)?.session
 
-    private fun initialState(): OpenAiAuthState =
+    // A transient Keystore read failure is different from an empty store.
+    // Preserve the account for a retry and keep private diagnostics out of the UI.
+    private fun initialState(): OpenAiAuthState = try {
         tokenStore.load()?.takeIf { it.hasCredentials }?.let { OpenAiAuthState.SignedIn(it) } ?: OpenAiAuthState.SignedOut
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        OpenAiAuthState.Error("Couldn’t read the saved account. You can still use local shortcuts.")
+    }
+
+    private inline fun readForRequest(onError: () -> Nothing): OpenAiAuthSession? {
+        val account = initialState()
+        if (account is OpenAiAuthState.Error) {
+            _authState.value = account
+            onError()
+        }
+        return (account as? OpenAiAuthState.SignedIn)?.session
+    }
 
     // ------------------------------ login ------------------------------
 
@@ -293,7 +325,7 @@ class OpenAiSubscriptionAuth(
                     .header("User-Agent", OpenAiAuthConfig.USER_AGENT)
                     .post(form)
                     .build()
-                httpClient.newCall(request).execute().use { response ->
+                client.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         val detail = parseOAuthError(body) ?: "HTTP ${response.code}"
@@ -337,7 +369,7 @@ class OpenAiSubscriptionAuth(
     private suspend fun resolveSession(forceRefresh: Boolean, refreshOnly: Boolean): OpenAiAuthSession? {
         val (revision, original) = synchronized(lock) {
             if (pendingLogin != null) return null
-            val current = tokenStore.load()
+            val current = readForRequest { return null }
             if (current == null || !current.hasCredentials) {
                 _authState.value = OpenAiAuthState.SignedOut
                 return null
@@ -360,7 +392,7 @@ class OpenAiSubscriptionAuth(
             val toRefresh = synchronized(lock) {
                 if (revision != accountRevision) return@withLock null
                 // Another caller may have already rotated this refresh token.
-                val latest = tokenStore.load()
+                val latest = readForRequest { return@withLock null }
                 if (latest == null || !latest.hasCredentials) {
                     _authState.value = OpenAiAuthState.SignedOut
                     return@withLock null
@@ -392,7 +424,7 @@ class OpenAiSubscriptionAuth(
             }
             synchronized(lock) {
                 if (revision != accountRevision) return@withLock null
-                val stored = tokenStore.load()
+                val stored = readForRequest { return@withLock null }
                 if (stored != toRefresh) {
                     // The stored account changed while the request was in flight.
                     _authState.value = initialState()
@@ -434,7 +466,7 @@ class OpenAiSubscriptionAuth(
                     .header("User-Agent", OpenAiAuthConfig.USER_AGENT)
                     .post(form)
                     .build()
-                httpClient.newCall(request).execute().use { response ->
+                client.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         return@withContext RefreshResponse(revoked = response.code == 400 || response.code == 401)

@@ -15,6 +15,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.Closeable
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
@@ -170,13 +171,28 @@ class AuraVoiceCapture(
         try {
             val buffer = ShortArray(frameSamples)
             var written = 0
+            var zeroReads = 0
+            val startedAtNanos = System.nanoTime()
+            // Capture should finish in roughly durationMs; a record that stalls or
+            // trickles samples must not hold the microphone indefinitely.
+            val budgetMs = durationMs.coerceAtLeast(0L).let {
+                if (it > Long.MAX_VALUE - SAMPLE_TIMEOUT_SLACK_MS) Long.MAX_VALUE
+                else it + SAMPLE_TIMEOUT_SLACK_MS
+            }
+            val budgetNanos = TimeUnit.MILLISECONDS.toNanos(budgetMs)
             while (written < totalSamples) {
                 currentCoroutineContext().ensureActive()
                 if (active !== capture) return@withContext null
+                if (System.nanoTime() - startedAtNanos >= budgetNanos) return@withContext null
                 val toRead = minOf(buffer.size, totalSamples - written)
                 val read = capture.record.read(buffer, 0, toRead)
                 if (read < 0) return@withContext null
-                if (read == 0) continue
+                if (read == 0) {
+                    if (++zeroReads > MAX_CONSECUTIVE_ZERO_READS) return@withContext null
+                    if (!backOffZeroRead(capture)) return@withContext null
+                    continue
+                }
+                zeroReads = 0
                 if (active !== capture) return@withContext null
                 var energy = 0.0
                 for (i in 0 until read) {
@@ -316,6 +332,7 @@ class AuraVoiceCapture(
         var speechMs = 0
         var silenceMs = 0
         var aboveBargeFrames = 0
+        var zeroReads = 0
         while (active === capture) {
             val read = try {
                 record.read(buffer, 0, buffer.size)
@@ -324,7 +341,11 @@ class AuraVoiceCapture(
                 break
             }
             if (read < 0) break
-            if (read == 0) continue
+            if (read == 0) {
+                if (++zeroReads > MAX_CONSECUTIVE_ZERO_READS || !backOffZeroRead(capture)) break
+                continue
+            }
+            zeroReads = 0
             if (active !== capture) break
             val rms = computeRms(buffer, read)
             capture.rms = rms
@@ -387,6 +408,7 @@ class AuraVoiceCapture(
         val buffer = ShortArray(frameSamples)
         var aboveFrames = 0
         var fired = false
+        var zeroReads = 0
         while (active === capture && !fired) {
             val read = try {
                 record.read(buffer, 0, buffer.size)
@@ -394,7 +416,11 @@ class AuraVoiceCapture(
                 break
             }
             if (read < 0) break
-            if (read == 0) continue
+            if (read == 0) {
+                if (++zeroReads > MAX_CONSECUTIVE_ZERO_READS || !backOffZeroRead(capture)) break
+                continue
+            }
+            zeroReads = 0
             if (active !== capture) break
             val rms = computeRms(buffer, read)
             capture.rms = rms
@@ -413,6 +439,22 @@ class AuraVoiceCapture(
         }
     }
 
+    /**
+     * A blocking AudioRecord read normally waits for data and returns > 0, but
+     * can transiently return 0 when the record starves or loses its route.
+     * Treat zero reads as a retryable stall: sleep instead of spinning the CPU,
+     * bound the retries, and stop once another capture took ownership.
+     */
+    private fun backOffZeroRead(capture: Capture): Boolean {
+        try {
+            Thread.sleep(ZERO_READ_RETRY_MS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return false
+        }
+        return active === capture
+    }
+
     private fun computeRms(samples: ShortArray, count: Int): Float {
         var sum = 0.0
         for (i in 0 until count) {
@@ -420,5 +462,11 @@ class AuraVoiceCapture(
             sum += v * v
         }
         return sqrt(sum / count).toFloat().coerceIn(0f, 1f)
+    }
+
+    private companion object {
+        private const val ZERO_READ_RETRY_MS = 5L
+        private const val MAX_CONSECUTIVE_ZERO_READS = 100
+        private const val SAMPLE_TIMEOUT_SLACK_MS = 1_000L
     }
 }

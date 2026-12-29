@@ -55,11 +55,5 @@
     @kotlinx.serialization.SerialName <fields>;
 }
 
-# ── Public state models for Compose and JSON persistence ────────────────────
-# Preserve public constructors, fields and methods on workspace state models
-# so Compose state reads/writes and persisted snapshot payloads remain stable.
--keep class com.bloodaura.workspace.** {
-    public <init>(...);
-    public <fields>;
-    public <methods>;
-}
+# Compose calls the workspace directly. The persistence rules above cover
+# serialized state, so R8 can remove unreachable screens and helpers.

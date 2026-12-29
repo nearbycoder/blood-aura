@@ -1,6 +1,7 @@
 package com.bloodaura.openai
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -25,6 +26,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -56,14 +58,16 @@ class OpenAiSpatialClient(
     private val toolExecutor: AuraToolExecutor,
     private val credentialsProvider: suspend () -> OpenAiAuthSession?,
     private val refreshCredentialsProvider: (suspend () -> OpenAiAuthSession?)? = null,
-    private val httpClient: OkHttpClient = defaultHttpClient(),
+    httpClient: OkHttpClient? = null,
     private val config: OpenAiSpatialConfig = OpenAiSpatialConfig(),
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
+    private val client by lazy { httpClient ?: defaultHttpClient() }
+
     constructor(
         auth: OpenAiSubscriptionAuth,
         toolExecutor: AuraToolExecutor,
-        httpClient: OkHttpClient = defaultHttpClient(),
+        httpClient: OkHttpClient? = null,
         config: OpenAiSpatialConfig = OpenAiSpatialConfig(),
     ) : this(
         toolExecutor = toolExecutor,
@@ -74,10 +78,16 @@ class OpenAiSpatialClient(
     )
 
     private val activeTurn = AtomicReference<Job?>(null)
+    private val turnLock = Any()
+    @Volatile private var cancelGeneration = 0L
 
     /** Cancels the in-flight HTTP stream immediately (voice barge-in). */
     fun cancelCurrentRequest() {
-        activeTurn.getAndSet(null)?.cancel()
+        val job = synchronized(turnLock) {
+            cancelGeneration++
+            activeTurn.getAndSet(null)
+        }
+        job?.cancel()
     }
 
     /**
@@ -91,12 +101,19 @@ class OpenAiSpatialClient(
         workspaceSummary: String? = null,
         language: String = "en",
     ): Flow<OpenAiStreamEvent> = channelFlow {
-        launch(Dispatchers.IO) {
+        val generation = cancelGeneration
+        val turnJob = launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val currentJob = currentCoroutineContext().job
-            activeTurn.set(currentJob)
             try {
-                var session = credentialsProvider()
-                if (session == null || !session.hasCredentials) {
+                val initialSession = try {
+                    credentialsProvider()
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (_: Exception) {
+                    send(OpenAiStreamEvent.Error("Could not load your OpenAI account. Sign in again in Voice Studio."))
+                    return@launch
+                }
+                if (initialSession == null || !initialSession.hasCredentials) {
                     send(
                         OpenAiStreamEvent.Error(
                             "Not signed in to OpenAI. Connect a ChatGPT subscription or API key in Voice Studio.",
@@ -105,6 +122,7 @@ class OpenAiSpatialClient(
                     return@launch
                 }
 
+                var session: OpenAiAuthSession = initialSession
                 val inputItems = mutableListOf<JsonObject>()
                 val trimmedHistory = if (config.maxHistoryTurns > 0) {
                     history.takeLast(config.maxHistoryTurns)
@@ -132,7 +150,7 @@ class OpenAiSpatialClient(
 
                 for (round in 0 until maxRounds) {
                     val model = config.model?.takeIf { it.isNotBlank() }
-                        ?: OpenAiAuthConfig.defaultModel(session!!.mode)
+                        ?: OpenAiAuthConfig.defaultModel(session.mode)
                     val instructions = AuraToolDefinitions.systemPrompt(workspaceSummary, language)
                     val body = AuraToolDefinitions.buildRequestBody(
                         input = inputItems,
@@ -146,7 +164,7 @@ class OpenAiSpatialClient(
                     while (true) {
                         try {
                             streamRound(
-                                session = session!!,
+                                session = session,
                                 sessionId = sessionId,
                                 body = body,
                                 accumulator = accumulator,
@@ -159,10 +177,20 @@ class OpenAiSpatialClient(
                         } catch (c: CancellationException) {
                             throw c
                         } catch (e: OpenAiHttpException) {
-                            if (e.code == 401 && !retriedAuth) {
+                            if (e.code == 401 && !retriedAuth && session.isSubscription) {
                                 retriedAuth = true
-                                val refreshed = refreshCredentialsProvider?.invoke()
-                                if (refreshed != null && refreshed.hasCredentials) {
+                                val refreshed = try {
+                                    refreshCredentialsProvider?.invoke()
+                                } catch (c: CancellationException) {
+                                    throw c
+                                } catch (_: Exception) {
+                                    send(OpenAiStreamEvent.Error("OpenAI session refresh failed. Sign in again in Voice Studio."))
+                                    return@launch
+                                }
+                                if (refreshed != null &&
+                                    refreshed.hasCredentials &&
+                                    isSameAccount(session, refreshed)
+                                ) {
                                     session = refreshed
                                     continue
                                 }
@@ -226,6 +254,16 @@ class OpenAiSpatialClient(
                 activeTurn.compareAndSet(currentJob, null)
             }
         }
+        // A turn cancelled while it was being created must never overwrite a
+        // newer job's cancellation handle or start its own network work.
+        synchronized(turnLock) {
+            if (cancelGeneration != generation) {
+                turnJob.cancel()
+                return@channelFlow
+            }
+            activeTurn.set(turnJob)
+        }
+        if (!turnJob.start()) activeTurn.compareAndSet(turnJob, null)
     }
 
     /** Convenience non-streaming collection of [streamConversation]. */
@@ -256,8 +294,10 @@ class OpenAiSpatialClient(
     }
 
     private suspend fun executeToolCall(call: ToolCallRequest, args: JsonObject): ToolCallOutcome {
+        currentCoroutineContext().ensureActive()
         return try {
             val result = toolExecutor.execute(call.name, args)
+            currentCoroutineContext().ensureActive()
             ToolCallOutcome(call.callId, call.name, args, result.ok, result.output)
         } catch (c: CancellationException) {
             throw c
@@ -308,43 +348,54 @@ class OpenAiSpatialClient(
             }
         }
 
-        val call = httpClient.newCall(requestBuilder.build())
+        val call = client.newCall(requestBuilder.build())
+        val activeResponse = AtomicReference<Response?>(null)
         // OkHttp may block waiting for the next byte. The awaiting coroutine can
         // still cancel this call when the collector leaves or the user interrupts.
         supervisorScope {
             val request = async(Dispatchers.IO) {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        val errorBody = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
-                        val detail = parseApiErrorMessage(errorBody)
-                        val message = when (response.code) {
-                            401 -> "OpenAI rejected the session (401). ${detail ?: "Sign in again in Voice Studio."}"
-                            403 -> "OpenAI denied access (403). ${detail ?: "Your ChatGPT plan may not include Codex access."}"
-                            429 -> "OpenAI rate limit reached (429). ${detail ?: "Try again in a moment."}"
-                            else -> "OpenAI request failed (HTTP ${response.code})${detail?.let { ": $it" } ?: ""}"
+                val response = call.execute()
+                activeResponse.set(response)
+                try {
+                    response.use {
+                        if (call.isCanceled()) throw IOException("Canceled")
+                        if (!response.isSuccessful) {
+                            val errorBody = runCatching { response.peekBody(8_192).string() }.getOrDefault("")
+                            val detail = parseApiErrorMessage(errorBody)
+                            val message = when (response.code) {
+                                401 -> "OpenAI rejected the session (401). ${detail ?: "Sign in again in Voice Studio."}"
+                                403 -> "OpenAI denied access (403). ${detail ?: "Your ChatGPT plan may not include Codex access."}"
+                                429 -> "OpenAI rate limit reached (429). ${detail ?: "Try again in a moment."}"
+                                else -> "OpenAI request failed (HTTP ${response.code})${detail?.let { ": $it" } ?: ""}"
+                            }
+                            throw OpenAiHttpException(response.code, message)
                         }
-                        throw OpenAiHttpException(response.code, message)
+                        val reader = response.body?.charStream() ?: throw IOException("OpenAI returned an empty response body")
+                        val parser = SseFrameParser()
+                        val buffer = CharArray(4096)
+                        val events = mutableListOf<OpenAiStreamEvent>()
+                        val accept: (SseFrame) -> Unit = { frame -> handleFrame(frame, accumulator, events::add) }
+                        while (!accumulator.completed) {
+                            currentCoroutineContext().ensureActive()
+                            val count = reader.read(buffer)
+                            if (count == -1) parser.finish(accept) else parser.feed(String(buffer, 0, count), accept)
+                            // Backpressure matters here. Dropped deltas are missing words in speech.
+                            for (event in events) emit(event)
+                            events.clear()
+                            if (count == -1) break
+                        }
                     }
-                    val reader = response.body?.charStream() ?: throw IOException("OpenAI returned an empty response body")
-                    val parser = SseFrameParser()
-                    val buffer = CharArray(4096)
-                    val events = mutableListOf<OpenAiStreamEvent>()
-                    val accept: (SseFrame) -> Unit = { frame -> handleFrame(frame, accumulator, events::add) }
-                    while (!accumulator.completed) {
-                        currentCoroutineContext().ensureActive()
-                        val count = reader.read(buffer)
-                        if (count == -1) parser.finish(accept) else parser.feed(String(buffer, 0, count), accept)
-                        // Backpressure matters here. Dropped deltas are missing words in speech.
-                        for (event in events) emit(event)
-                        events.clear()
-                        if (count == -1) break
-                    }
+                } finally {
+                    activeResponse.compareAndSet(response, null)
                 }
             }
             try {
                 request.await()
             } finally {
-                if (!request.isCompleted) call.cancel()
+                if (!request.isCompleted) {
+                    call.cancel()
+                    runCatching { activeResponse.getAndSet(null)?.close() }
+                }
             }
         }
     }
@@ -370,20 +421,47 @@ class OpenAiSpatialClient(
         return OpenAiAuthConfig.responsesEndpoint(session.mode)
     }
 
+    /**
+     * A 401 refresh may rotate the token for the same principal, but it must not
+     * replay the user's in-flight conversation on a different account, mode, key
+     * or endpoint that was selected while the request was pending.
+     */
+    private fun isSameAccount(original: OpenAiAuthSession, refreshed: OpenAiAuthSession): Boolean {
+        if (original.mode != refreshed.mode) return false
+        if (responsesEndpoint(original) != responsesEndpoint(refreshed)) return false
+        return when (original.mode) {
+            OpenAiAuthMode.SUBSCRIPTION_OAUTH -> {
+                val originalAccountId = original.accountId?.takeIf { it.isNotBlank() }
+                val refreshedAccountId = refreshed.accountId?.takeIf { it.isNotBlank() }
+                if (originalAccountId != null) return originalAccountId == refreshedAccountId
+                // With no account ID, only an unchanged, nonempty refresh
+                // credential can establish continuity across an access-token rotation.
+                refreshedAccountId == null && !original.refreshToken.isNullOrBlank() &&
+                    original.refreshToken == refreshed.refreshToken
+            }
+            OpenAiAuthMode.API_KEY -> original.apiKey == refreshed.apiKey
+        }
+    }
+
     private fun parseApiErrorMessage(body: String): String? {
-        if (body.isBlank()) return null
-        val parsed = runCatching {
-            val root = Json.parseToJsonElement(body).jsonObject
-            val error = root["error"]
-            val fromErrorObj = runCatching {
-                error?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+        val trimmed = body.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("<")) return null
+        val parsed = if (trimmed.startsWith("{")) {
+            runCatching {
+                val root = Json.parseToJsonElement(trimmed).jsonObject
+                val error = root["error"]
+                val fromErrorObj = runCatching {
+                    error?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+                }.getOrNull()
+                val fromErrorString = runCatching { error?.jsonPrimitive?.contentOrNull }.getOrNull()
+                fromErrorObj ?: fromErrorString
+                    ?: root["message"]?.jsonPrimitive?.contentOrNull
+                    ?: root["detail"]?.jsonPrimitive?.contentOrNull
             }.getOrNull()
-            val fromErrorString = runCatching { error?.jsonPrimitive?.contentOrNull }.getOrNull()
-            fromErrorObj ?: fromErrorString
-                ?: root["message"]?.jsonPrimitive?.contentOrNull
-                ?: root["detail"]?.jsonPrimitive?.contentOrNull
-        }.getOrNull()
-        return parsed?.takeIf { it.isNotBlank() } ?: body.trim().take(240).takeIf { !it.startsWith("<") }
+        } else {
+            null
+        }
+        return parsed?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("<") }?.take(240)
     }
 
     companion object {

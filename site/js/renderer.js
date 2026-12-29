@@ -54,15 +54,62 @@ function strokeRound(ctx, x, y, w, h, r, stroke, width = 2) {
   ctx.stroke();
 }
 
+// Canvas gradients are canvas-neutral coordinate/stop descriptions: they are
+// transformed at paint time. Reuse them per context across idle/static frames
+// instead of re-creating + re-adding stops every animation tick.
+const GRADIENT_CACHE_LIMIT = 128;
+const gradientCaches = new WeakMap();
+
+function gradientCache(ctx) {
+  let cache = gradientCaches.get(ctx);
+  if (!cache) {
+    cache = new Map();
+    gradientCaches.set(ctx, cache);
+  }
+  return cache;
+}
+
+function cachedGradientGet(cache, key) {
+  const cached = cache.get(key);
+  if (cached !== undefined) {
+    cache.delete(key);
+    cache.set(key, cached);
+  }
+  return cached;
+}
+
+function cachedGradientPut(cache, key, gradient) {
+  if (cache.size >= GRADIENT_CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  cache.set(key, gradient);
+}
+
+function stopsKey(stops) {
+  let key = '';
+  for (let i = 0; i < stops.length; i += 1) {
+    key += `${i ? '\u0001' : ''}${stops[i][0]}\u0002${stops[i][1]}`;
+  }
+  return key;
+}
+
 function grad(ctx, x0, y0, x1, y1, stops) {
+  const cache = gradientCache(ctx);
+  const key = `L\u0003${x0}\u0002${y0}\u0002${x1}\u0002${y1}\u0003${stopsKey(stops)}`;
+  const cached = cachedGradientGet(cache, key);
+  if (cached !== undefined) return cached;
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
   for (const [offset, color] of stops) g.addColorStop(offset, color);
+  cachedGradientPut(cache, key, g);
   return g;
 }
 
 function radial(ctx, cx, cy, r0, r1, stops) {
+  const cache = gradientCache(ctx);
+  const key = `R\u0003${cx}\u0002${cy}\u0002${r0}\u0002${r1}\u0003${stopsKey(stops)}`;
+  const cached = cachedGradientGet(cache, key);
+  if (cached !== undefined) return cached;
   const g = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
   for (const [offset, color] of stops) g.addColorStop(offset, color);
+  cachedGradientPut(cache, key, g);
   return g;
 }
 
@@ -1528,9 +1575,10 @@ export class SpatialRenderer {
     const vignette = this._vignetteLayer(W, H, this.dpr);
     if (vignette) ctx.drawImage(vignette, 0, 0, W, H);
     else {
-      const gradient = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
-      gradient.addColorStop(0, 'rgba(0,0,0,0)');
-      gradient.addColorStop(1, 'rgba(0,0,0,0.42)');
+      const gradient = radial(ctx, W / 2, H / 2, Math.min(W, H) * 0.32, Math.max(W, H) * 0.72, [
+        [0, 'rgba(0,0,0,0)'],
+        [1, 'rgba(0,0,0,0.42)'],
+      ]);
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, W, H);
     }
@@ -1567,9 +1615,10 @@ export class SpatialRenderer {
     if (!lctx) return null;
     lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     lctx.clearRect(0, 0, W, H);
-    const gradient = lctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0.42)');
+    const gradient = radial(lctx, W / 2, H / 2, Math.min(W, H) * 0.32, Math.max(W, H) * 0.72, [
+      [0, 'rgba(0,0,0,0)'],
+      [1, 'rgba(0,0,0,0.42)'],
+    ]);
     lctx.fillStyle = gradient;
     lctx.fillRect(0, 0, W, H);
     this._vignetteCache = { key, canvas: layer };
@@ -1933,10 +1982,11 @@ export class SpatialRenderer {
     ctx.beginPath();
     this.tracePolygon(ctx, outline);
     const fillAlpha = clamp(world.panelOpacity * (0.24 + 0.44 * dimNorm) + (focused ? 0.06 : 0) + (hovered ? 0.035 : 0), 0.12, 0.9);
-    const fill = ctx.createLinearGradient(0, minY, 0, maxY);
-    fill.addColorStop(0, `rgba(11, 13, 24, ${(fillAlpha * 0.94).toFixed(3)})`);
-    fill.addColorStop(0.5, `rgba(6, 8, 17, ${fillAlpha.toFixed(3)})`);
-    fill.addColorStop(1, `rgba(3, 4, 10, ${Math.min(0.94, fillAlpha * 1.12).toFixed(3)})`);
+    const fill = grad(ctx, 0, minY, 0, maxY, [
+      [0, `rgba(11, 13, 24, ${(fillAlpha * 0.94).toFixed(3)})`],
+      [0.5, `rgba(6, 8, 17, ${fillAlpha.toFixed(3)})`],
+      [1, `rgba(3, 4, 10, ${Math.min(0.94, fillAlpha * 1.12).toFixed(3)})`],
+    ]);
     ctx.fillStyle = fill;
     ctx.fill();
 
@@ -1944,17 +1994,19 @@ export class SpatialRenderer {
     ctx.save();
     ctx.clip();
     // Accent wash across the glass.
-    const wash = ctx.createLinearGradient(TL.x, TL.y, TR.x, BR.y);
-    wash.addColorStop(0, rgba(appColor, 0.13 + 0.06 * (1 - dimNorm)));
-    wash.addColorStop(0.45, 'rgba(255,255,255,0.018)');
-    wash.addColorStop(1, rgba(palette.primary, 0.07));
+    const wash = grad(ctx, TL.x, TL.y, TR.x, BR.y, [
+      [0, rgba(appColor, 0.13 + 0.06 * (1 - dimNorm))],
+      [0.45, 'rgba(255,255,255,0.018)'],
+      [1, rgba(palette.primary, 0.07)],
+    ]);
     ctx.fillStyle = wash;
     ctx.fillRect(minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8);
     // Sheen band.
-    const sheen = ctx.createLinearGradient(TL.x, TL.y, TR.x, BR.y);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.1)');
-    sheen.addColorStop(0.22, 'rgba(255,255,255,0.015)');
-    sheen.addColorStop(0.6, 'rgba(255,255,255,0)');
+    const sheen = grad(ctx, TL.x, TL.y, TR.x, BR.y, [
+      [0, 'rgba(255,255,255,0.1)'],
+      [0.22, 'rgba(255,255,255,0.015)'],
+      [0.6, 'rgba(255,255,255,0)'],
+    ]);
     ctx.fillStyle = sheen;
     ctx.fillRect(minX - 4, minY - 4, maxX - minX + 8, Math.min(90, (maxY - minY) * 0.4));
 
@@ -1982,12 +2034,13 @@ export class SpatialRenderer {
     ctx.save();
     ctx.beginPath();
     this.tracePolygon(ctx, outline);
-    const rim = ctx.createLinearGradient(TL.x, TL.y, BR.x, BR.y);
     const rimA = (0.6 + 0.4 * glow) * (focused ? 1 : 0.78);
-    rim.addColorStop(0, rgba(palette.primary, rimA));
-    rim.addColorStop(0.35, rgba(palette.hot, (focused ? 0.85 : 0.42) * (0.6 + 0.4 * glow)));
-    rim.addColorStop(0.68, rgba(palette.secondary, rimA * 0.85));
-    rim.addColorStop(1, rgba(palette.primary, rimA * 0.65));
+    const rim = grad(ctx, TL.x, TL.y, BR.x, BR.y, [
+      [0, rgba(palette.primary, rimA)],
+      [0.35, rgba(palette.hot, (focused ? 0.85 : 0.42) * (0.6 + 0.4 * glow))],
+      [0.68, rgba(palette.secondary, rimA * 0.85)],
+      [1, rgba(palette.primary, rimA * 0.65)],
+    ]);
     if (focused || hovered) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -2049,9 +2102,10 @@ export class SpatialRenderer {
   drawChrome(ctx, world, win, DW, DH, palette, appColor, focused, hovered, state) {
     // Title bar plate.
     ctx.save();
-    const plate = ctx.createLinearGradient(0, 14, 0, 72);
-    plate.addColorStop(0, 'rgba(255,255,255,0.075)');
-    plate.addColorStop(1, 'rgba(255,255,255,0.02)');
+    const plate = grad(ctx, 0, 14, 0, 72, [
+      [0, 'rgba(255,255,255,0.075)'],
+      [1, 'rgba(255,255,255,0.02)'],
+    ]);
     fillRound(ctx, 18, 14, DW - 36, 54, 16, plate);
     // Subtle divider.
     ctx.fillStyle = 'rgba(255,255,255,0.07)';
@@ -2267,10 +2321,11 @@ export class SpatialRenderer {
       const ty = target ? target.center.y : H * 0.46;
       const pulse = 0.7 + 0.3 * Math.sin(t * 2.4);
       const drawRay = (from, color, phase) => {
-        const g = ctx.createLinearGradient(from.x, from.y, tx, ty);
-        g.addColorStop(0, rgba(color, 0.55));
-        g.addColorStop(0.6, rgba(color, 0.24));
-        g.addColorStop(1, rgba(color, 0.04));
+        const g = grad(ctx, from.x, from.y, tx, ty, [
+          [0, rgba(color, 0.55)],
+          [0.6, rgba(color, 0.24)],
+          [1, rgba(color, 0.04)],
+        ]);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.setLineDash([2, 7]);

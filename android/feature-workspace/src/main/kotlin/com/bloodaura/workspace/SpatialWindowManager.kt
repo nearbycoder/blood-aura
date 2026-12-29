@@ -9,13 +9,10 @@ import com.bloodaura.core.protocol.WindowKind
 import com.bloodaura.core.protocol.WindowLod
 import com.bloodaura.core.protocol.WindowSlot
 import com.bloodaura.core.protocol.WorkspaceLayout
-import com.bloodaura.core.protocol.withFocusFlags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** State owned by [SpatialWindowManager]. */
 data class WindowManagerState(
@@ -84,7 +81,7 @@ class SpatialWindowManager(
         nowMillis: Long = clock(),
     ): SpatialWindow {
         val current = _state.value
-        val width = (request.widthMeters ?: when (request.kind) {
+        val width = (request.widthMeters?.takeUnless { it.isNaN() } ?: when (request.kind) {
             WindowKind.DP_IN_STREAM -> 1.6f
             WindowKind.BLOOD_XR_WORLD -> 1.25f
             WindowKind.MEDIA_PLAYER -> 0.92f
@@ -93,7 +90,7 @@ class SpatialWindowManager(
             AuraHardwareProfile.MIN_WINDOW_WIDTH_METERS,
             AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS,
         )
-        val aspect = (request.aspectRatio ?: when (request.kind) {
+        val aspect = (request.aspectRatio?.takeUnless { it.isNaN() } ?: when (request.kind) {
             WindowKind.DP_IN_STREAM -> 16f / 9f
             WindowKind.BLOOD_XR_WORLD -> 16f / 9f
             WindowKind.MEDIA_PLAYER -> 16f / 9f
@@ -102,7 +99,7 @@ class SpatialWindowManager(
             AuraHardwareProfile.MIN_ASPECT_RATIO,
             AuraHardwareProfile.MAX_ASPECT_RATIO,
         )
-        val curve = (request.curveDeg ?: current.layoutCurvatureDeg).coerceIn(
+        val curve = (request.curveDeg?.takeUnless { it.isNaN() } ?: current.layoutCurvatureDeg).coerceIn(
             AuraHardwareProfile.MIN_CURVE_DEG,
             AuraHardwareProfile.MAX_CURVE_DEG,
         )
@@ -147,32 +144,32 @@ class SpatialWindowManager(
         )
         val slotAdjustedBase = applySlotOverride(solved, focusedIndex, request.slot, current.layoutRadiusMeters)
         // Honor an explicit per-window curve override from `open_app`.
-        val explicitCurve = request.curveDeg?.coerceIn(
+        val explicitCurve = request.curveDeg?.takeUnless { it.isNaN() }?.coerceIn(
             AuraHardwareProfile.MIN_CURVE_DEG,
             AuraHardwareProfile.MAX_CURVE_DEG,
         )
         val slotAdjusted = if (explicitCurve != null) {
-            slotAdjustedBase.mapIndexed { index, window ->
-                if (index == focusedIndex) window.copy(pose = window.pose.copy(curveDeg = explicitCurve)) else window
+            val focusedWindow = slotAdjustedBase[focusedIndex]
+            if (focusedWindow.pose.curveDeg == explicitCurve) {
+                slotAdjustedBase
+            } else {
+                slotAdjustedBase.replaceAt(
+                    focusedIndex,
+                    focusedWindow.copy(pose = focusedWindow.pose.copy(curveDeg = explicitCurve)),
+                )
             }
         } else {
             slotAdjustedBase
         }
 
         val focusId = newWindow.id
-        val windows = slotAdjusted.map { window ->
-            window.copy(
-                focused = window.id == focusId,
-                audioFocus = window.id == focusId,
-            )
-        }
         val next = current.copy(
-            windows = windows,
+            windows = slotAdjusted,
             focusedWindowId = focusId,
             activeWorldId = request.worldId ?: current.activeWorldId,
         )
         publishWithPowerStates(next, nowMillis)
-        return _state.value.windows.first { it.id == focusId }
+        return _state.value.windows[focusedIndex]
     }
 
     // ── Closing ──────────────────────────────────────────────────────────────
@@ -181,12 +178,8 @@ class SpatialWindowManager(
         val current = _state.value
         val target = current.windows.firstOrNull { it.id == windowId } ?: return null
         val remaining = current.windows.filterNot { it.id == windowId }
-        val wasActiveWorld = target.worldId != null && target.worldId == current.activeWorldId
-        val activeWorldId = if (wasActiveWorld) {
-            remaining.lastOrNull { it.worldId != null && it.kind == WindowKind.BLOOD_XR_WORLD }?.worldId
-        } else {
-            current.activeWorldId
-        }
+        val activeWorldClosed = target.worldId != null && target.worldId == current.activeWorldId
+        val activeWorldId = nextActiveWorldId(current.activeWorldId, remaining, activeWorldClosed)
         val nextFocus = if (current.focusedWindowId == windowId) {
             pickNextFocus(remaining)
         } else {
@@ -197,39 +190,59 @@ class SpatialWindowManager(
             focusedWindowId = nextFocus,
             activeWorldId = activeWorldId,
         )
-        publishWithPowerStates(normalizeFocus(next), nowMillis)
+        publishWithPowerStates(next, nowMillis)
         return target
     }
 
     fun closeByTitleMatch(query: String, nowMillis: Long = clock()): List<SpatialWindow> {
         val needle = query.trim()
         if (needle.isEmpty()) return emptyList()
-        val matches = _state.value.windows.filter {
+        val current = _state.value
+        val matches = current.windows.filter {
             it.title.contains(needle, ignoreCase = true) ||
                 it.target.contains(needle, ignoreCase = true)
         }
-        for (window in matches) {
-            closeWindow(window.id, nowMillis)
-        }
+        if (matches.isEmpty()) return matches
+        val closedIds = matches.mapTo(HashSet<String>(matches.size)) { it.id }
+        val remaining = current.windows.filterNot { it.id in closedIds }
+        val focusedClosed = current.focusedWindowId?.let(closedIds::contains) == true
+        val nextFocus = if (focusedClosed) pickNextFocus(remaining) else current.focusedWindowId
+        val activeWorldClosed = matches.any { it.worldId != null && it.worldId == current.activeWorldId }
+        val activeWorldId = nextActiveWorldId(current.activeWorldId, remaining, activeWorldClosed)
+        publishWithPowerStates(
+            current.copy(
+                windows = remaining,
+                focusedWindowId = nextFocus,
+                activeWorldId = activeWorldId,
+            ),
+            nowMillis,
+        )
         return matches
     }
 
     fun closeAllNonPinned(nowMillis: Long = clock()): List<SpatialWindow> {
         val current = _state.value
-        val closed = current.windows.filter { !it.pinned }
+        val closed = ArrayList<SpatialWindow>()
+        val remaining = ArrayList<SpatialWindow>(current.windows.size)
+        for (window in current.windows) {
+            if (window.pinned) remaining += window else closed += window
+        }
         if (closed.isEmpty()) return emptyList()
-        val remaining = current.windows.filter { it.pinned }
         val nextFocus = current.focusedWindowId?.takeIf { id -> remaining.any { it.id == id } }
             ?: pickNextFocus(remaining)
-        val activeWorldId = current.activeWorldId?.takeIf { world ->
-            remaining.any { it.worldId == world }
+        val activeWorldId = current.activeWorldId?.let { active ->
+            when {
+                remaining.any { it.worldId == active } -> active
+                closed.any { it.worldId == active } -> nextActiveWorldId(active, remaining, activeWorldClosed = true)
+                else -> null
+            }
         }
         val next = current.copy(
             windows = remaining,
             focusedWindowId = nextFocus,
             activeWorldId = activeWorldId,
         )
-        publishWithPowerStates(normalizeFocus(next), nowMillis)
+        publishWithPowerStates(next, nowMillis)
         return closed
     }
 
@@ -237,10 +250,14 @@ class SpatialWindowManager(
 
     fun focusWindow(windowId: String, nowMillis: Long = clock()): SpatialWindow? {
         val current = _state.value
-        val target = current.windows.firstOrNull { it.id == windowId } ?: return null
+        val index = current.windows.indexOfFirst { it.id == windowId }
+        if (index < 0) return null
+        val target = current.windows[index]
         val distance = target.pose.distanceMeters.coerceIn(1.2f, 3.5f)
         val centered = target.copy(
             minimized = false,
+            focused = true,
+            audioFocus = true,
             lastFocusedAtMillis = nowMillis,
             pose = target.pose.copy(
                 x = 0f,
@@ -250,15 +267,13 @@ class SpatialWindowManager(
                 pitchDeg = 0f,
             ),
         )
-        val updated = current.windows.map { window ->
-            when {
-                window.id == windowId -> centered.copy(focused = true, audioFocus = true)
-                else -> window // normalizeFocus updates the previous selection.
-            }
+        val updated = current.windows.replaceAt(index, centered)
+        if (updated === current.windows && current.focusedWindowId == windowId) {
+            return target
         }
         val next = current.copy(windows = updated, focusedWindowId = windowId)
         publishWithPowerStates(next, nowMillis)
-        return _state.value.windows.firstOrNull { it.id == windowId }
+        return _state.value.windows[index]
     }
 
     fun moveResizeWindow(
@@ -271,13 +286,15 @@ class SpatialWindowManager(
         nowMillis: Long = clock(),
     ): SpatialWindow? {
         val current = _state.value
-        val target = current.windows.firstOrNull { it.id == windowId } ?: return null
+        val index = current.windows.indexOfFirst { it.id == windowId }
+        if (index < 0) return null
+        val target = current.windows[index]
         var pose = target.pose.copy(
             x = x?.takeIf { it.isFinite() } ?: target.pose.x,
             y = y?.takeIf { it.isFinite() } ?: target.pose.y,
             z = z?.takeIf { it.isFinite() } ?: target.pose.z,
-            scale = (scale ?: target.pose.scale).coerceIn(0.4f, 3.0f),
-            curveDeg = (curveDeg ?: target.pose.curveDeg).coerceIn(
+            scale = (scale?.takeUnless { it.isNaN() } ?: target.pose.scale).coerceIn(0.4f, 3.0f),
+            curveDeg = (curveDeg?.takeUnless { it.isNaN() } ?: target.pose.curveDeg).coerceIn(
                 AuraHardwareProfile.MIN_CURVE_DEG,
                 AuraHardwareProfile.MAX_CURVE_DEG,
             ),
@@ -292,9 +309,10 @@ class SpatialWindowManager(
                 ),
             ).toFloat(),
         )
-        val updated = current.windows.map { if (it.id == windowId) it.copy(pose = pose) else it }
+        if (pose == target.pose) return target
+        val updated = current.windows.replaceAt(index, target.copy(pose = pose))
         publishWithPowerStates(current.copy(windows = updated), nowMillis)
-        return _state.value.windows.firstOrNull { it.id == windowId }
+        return _state.value.windows[index]
     }
 
     fun pinWindow(
@@ -303,75 +321,68 @@ class SpatialWindowManager(
         nowMillis: Long = clock(),
     ): SpatialWindow? {
         val current = _state.value
-        val target = current.windows.firstOrNull { it.id == windowId } ?: return null
-        val updated = current.windows.map { window ->
-            if (window.id == windowId) {
-                window.copy(
-                    pinned = true,
-                    anchorMode = anchorMode,
-                    minimized = false,
-                )
-            } else {
-                window
-            }
-        }
+        val index = current.windows.indexOfFirst { it.id == windowId }
+        if (index < 0) return null
+        val target = current.windows[index]
+        val pinned = target.copy(
+            pinned = true,
+            anchorMode = anchorMode,
+            minimized = false,
+        )
+        if (pinned == target) return target
+        val updated = current.windows.replaceAt(index, pinned)
         publishWithPowerStates(current.copy(windows = updated), nowMillis)
-        return _state.value.windows.firstOrNull { it.id == windowId }
+        return _state.value.windows[index]
     }
 
     /** Clears the pin and restores a free-floating world anchor. */
     fun unpinWindow(windowId: String, nowMillis: Long = clock()): SpatialWindow? {
         val current = _state.value
-        if (current.windows.none { it.id == windowId }) return null
-        val updated = current.windows.map { window ->
-            if (window.id == windowId) {
-                window.copy(pinned = false, anchorMode = AnchorMode.WORLD_6DOF)
-            } else {
-                window
-            }
-        }
+        val index = current.windows.indexOfFirst { it.id == windowId }
+        if (index < 0) return null
+        val target = current.windows[index]
+        val unpinned = target.copy(pinned = false, anchorMode = AnchorMode.WORLD_6DOF)
+        if (unpinned == target) return target
+        val updated = current.windows.replaceAt(index, unpinned)
         publishWithPowerStates(current.copy(windows = updated), nowMillis)
-        return _state.value.windows.firstOrNull { it.id == windowId }
+        return _state.value.windows[index]
     }
 
     fun setMinimized(windowId: String, minimized: Boolean, nowMillis: Long = clock()): SpatialWindow? {
         val current = _state.value
-        val target = current.windows.firstOrNull { it.id == windowId } ?: return null
-        val updated = if (target.minimized == minimized) {
-            current.windows
-        } else {
-            current.windows.map { window ->
-                if (window.id == windowId) window.copy(minimized = minimized) else window
-            }
+        val index = current.windows.indexOfFirst { it.id == windowId }
+        if (index < 0) return null
+        val target = current.windows[index]
+        if (target.minimized == minimized) return target
+        val focusId = when {
+            !minimized -> windowId
+            current.focusedWindowId == windowId -> pickNextFocus(current.windows, excludingId = windowId)
+            else -> current.focusedWindowId
         }
-        var focusId = current.focusedWindowId
-        if (minimized && focusId == windowId) {
-            focusId = pickNextFocus(updated)
-        } else if (!minimized) {
-            focusId = windowId
+        // Only a window that gains focus gets a new timestamp.
+        val updated = current.windows.toMutableList()
+        updated[index] = target.copy(
+            minimized = minimized,
+            lastFocusedAtMillis = if (!minimized) nowMillis else target.lastFocusedAtMillis,
+        )
+        if (minimized && focusId != null && focusId != current.focusedWindowId) {
+            val nextIndex = updated.indexOfFirst { it.id == focusId }
+            updated[nextIndex] = updated[nextIndex].copy(lastFocusedAtMillis = nowMillis)
         }
-        // Only a window that actually gains focus gets a new focus timestamp;
-        // parking an unrelated window leaves the focused record untouched.
-        val focusChanged = focusId != current.focusedWindowId
-        val withFocus = if (focusChanged) {
-            updated.map { window ->
-                if (window.id == focusId) window.copy(lastFocusedAtMillis = nowMillis) else window
-            }
-        } else {
-            updated
-        }
-        publishWithPowerStates(current.copy(windows = withFocus, focusedWindowId = focusId), nowMillis)
-        return _state.value.windows.firstOrNull { it.id == windowId }
+        publishWithPowerStates(current.copy(windows = updated, focusedWindowId = focusId), nowMillis)
+        return _state.value.windows[index]
     }
 
     /** Records whether a world fills the whole view or sits in its window. */
     fun setImmersive(windowId: String, immersive: Boolean): SpatialWindow? {
         val current = _state.value
-        if (current.windows.none { it.id == windowId }) return null
-        _state.value = current.copy(
-            windows = current.windows.map { if (it.id == windowId) it.copy(immersive = immersive) else it },
-        )
-        return _state.value.windows.firstOrNull { it.id == windowId }
+        val index = current.windows.indexOfFirst { it.id == windowId }
+        if (index < 0) return null
+        val target = current.windows[index]
+        if (target.immersive == immersive) return target
+        val updated = current.windows.replaceAt(index, target.copy(immersive = immersive))
+        _state.value = current.copy(windows = updated)
+        return _state.value.windows[index]
     }
 
     // ── Layouts / recenter ──────────────────────────────────────────────────
@@ -383,16 +394,24 @@ class SpatialWindowManager(
         nowMillis: Long = clock(),
     ): ArrangeOutcome {
         val current = _state.value
-        val radius = (radiusMeters ?: layout.defaultRadiusMeters).coerceIn(
+        val radius = (radiusMeters?.takeUnless { it.isNaN() } ?: layout.defaultRadiusMeters).coerceIn(
             AuraHardwareProfile.MIN_RADIUS_METERS,
             AuraHardwareProfile.MAX_RADIUS_METERS,
         )
-        val curvature = (curvatureDeg ?: layout.defaultCurvatureDeg).coerceIn(
+        val curvature = (curvatureDeg?.takeUnless { it.isNaN() } ?: layout.defaultCurvatureDeg).coerceIn(
             AuraHardwareProfile.MIN_CURVE_DEG,
             AuraHardwareProfile.MAX_CURVE_DEG,
         )
         if (current.windows.isEmpty()) {
-            _state.value = current.copy(layout = layout, layoutRadiusMeters = radius, layoutCurvatureDeg = curvature)
+            if (current.layout != layout || current.layoutRadiusMeters != radius ||
+                current.layoutCurvatureDeg != curvature
+            ) {
+                _state.value = current.copy(
+                    layout = layout,
+                    layoutRadiusMeters = radius,
+                    layoutCurvatureDeg = curvature,
+                )
+            }
             return ArrangeOutcome(layout, radius, curvature, 0, emptyList())
         }
         val focusedIndex = current.windows.indexOfFirst { it.id == current.focusedWindowId }
@@ -405,22 +424,24 @@ class SpatialWindowManager(
             focusedIndex = focusedIndex,
             preservePinned = true,
         )
-        val arrangedIds = arranged.mapIndexedNotNull { index, window ->
-            window.id.takeIf { window.pose != current.windows[index].pose }
+        val skipped = current.windows.mapNotNull { if (it.pinned) it.id else null }
+        val layoutChanged = current.layout != layout ||
+            current.layoutRadiusMeters != radius ||
+            current.layoutCurvatureDeg != curvature
+        if (arranged !== current.windows || layoutChanged) {
+            val next = current.copy(
+                windows = arranged,
+                layout = layout,
+                layoutRadiusMeters = radius,
+                layoutCurvatureDeg = curvature,
+            )
+            publishWithPowerStates(next, nowMillis)
         }
-        val skipped = current.windows.filter { it.pinned }.map { it.id }
-        val next = current.copy(
-            windows = arranged,
-            layout = layout,
-            layoutRadiusMeters = radius,
-            layoutCurvatureDeg = curvature,
-        )
-        publishWithPowerStates(next, nowMillis)
         return ArrangeOutcome(
             layout = layout,
             radiusMeters = radius,
             curvatureDeg = curvature,
-            arrangedCount = current.windows.count { !it.pinned },
+            arrangedCount = current.windows.size - skipped.size,
             skippedPinnedIds = skipped,
         )
     }
@@ -444,7 +465,9 @@ class SpatialWindowManager(
             preservePinned = !includePinned,
         )
         val moved = solved.indices.count { solved[it].pose != current.windows[it].pose }
-        publishWithPowerStates(current.copy(windows = solved), nowMillis)
+        if (solved !== current.windows) {
+            publishWithPowerStates(current.copy(windows = solved), nowMillis)
+        }
         return moved
     }
 
@@ -456,82 +479,99 @@ class SpatialWindowManager(
     }
 
     private fun publishWithPowerStates(state: WindowManagerState, nowMillis: Long) {
-        val normalized = normalizeFocus(state)
-        _state.value = normalized.copy(windows = computeLod(normalized, nowMillis))
+        val windows = state.windows
+        val focus = state.focusedWindowId?.takeIf { id -> windows.any { it.id == id && !it.minimized } }
+            ?: pickNextFocus(windows)
+        val lods = selectResidents(windows, focus)
+        // Normalize focus, audio ownership and power together. A window that
+        // changes all three needs a single record and observers see one state.
+        var updated: MutableList<SpatialWindow>? = null
+        for (index in windows.indices) {
+            val window = windows[index]
+            val focused = window.id == focus
+            val lod = lods[index] ?: WindowLod.HIBERNATED
+            if (window.lod == lod && window.focused == focused && window.audioFocus == focused) continue
+            val list = updated ?: windows.toMutableList().also { updated = it }
+            list[index] = window.copy(focused = focused, audioFocus = focused, lod = lod)
+        }
+        _state.value = if (updated == null && focus == state.focusedWindowId) state
+            else state.copy(windows = updated ?: windows, focusedWindowId = focus)
     }
 
-    private fun computeLod(state: WindowManagerState, nowMillis: Long): List<SpatialWindow> {
-        val windows = state.windows
-        if (windows.isEmpty()) return windows
-        val focusedId = state.focusedWindowId
-        val lods = mutableMapOf<String, WindowLod>()
-        var fullCount = 0
-        var residentCount = 0
-        val maxResident = maxResidentWindows.coerceAtLeast(1)
-        val maxTotalResident = maxResident + reducedWindowAllowance.coerceAtLeast(0)
-
-        // 1. Focused window is always fully live.
-        windows.firstOrNull { it.id == focusedId }?.let {
-            lods[it.id] = WindowLod.FULL
-            fullCount++
-            residentCount++
-        }
-        // 2. Pinned windows never hibernate; off-FOV pins drop to REDUCED.
-        for (window in windows) {
-            if (window.id == focusedId) continue
-            if (window.pinned && !window.minimized) {
-                val inView = isVisibleInFov(window.pose)
-                if (inView && fullCount < maxResident) {
-                    lods[window.id] = WindowLod.FULL
-                    fullCount++
-                    residentCount++
-                } else {
-                    lods[window.id] = WindowLod.REDUCED
-                    residentCount++
-                }
-            }
-        }
-        // Only visible candidates can receive a slot. Evaluate visibility once,
-        // outside the sort comparator, and leave other windows hibernated.
-        val candidates = windows
-            .filter { it.id != focusedId && !it.pinned && !it.minimized && isVisibleInFov(it.pose) }
-            .sortedWith(compareByDescending<SpatialWindow> { it.lastFocusedAtMillis }.thenByDescending { it.createdAtMillis })
-        for (window in candidates) {
-            lods[window.id] = when {
-                fullCount < maxResident -> {
-                    fullCount++
+    private fun selectResidents(windows: List<SpatialWindow>, focus: String?): Array<WindowLod?> {
+        val lods = arrayOfNulls<WindowLod>(windows.size)
+        if (windows.isEmpty()) return lods
+        val budget = maxResidentWindows.coerceIn(1, windows.size)
+        val total = budget + reducedWindowAllowance.coerceIn(0, windows.size - budget)
+        var full = if (focus == null) 0 else 1
+        var live = full
+        // Reserve the focus first. Visible pins take full slots in room order.
+        // Every other non-parked pin stays at least reduced, even over budget.
+        for (index in windows.indices) {
+            val window = windows[index]
+            if (window.id == focus) {
+                lods[index] = WindowLod.FULL
+            } else if (window.pinned && !window.minimized) {
+                lods[index] = if (full < budget && isVisibleInFov(window.pose)) {
+                    full++
                     WindowLod.FULL
-                }
-                residentCount < maxTotalResident -> WindowLod.REDUCED
-                else -> break
+                } else WindowLod.REDUCED
+                live++
             }
-            residentCount++
         }
-        return windows.map { window ->
-            val lod = lods[window.id] ?: WindowLod.HIBERNATED
-            if (window.lod == lod) window else window.copy(lod = lod)
+        val fullSlots = budget - full
+        val slots = maxOf(fullSlots, total - live)
+        if (slots == 0) return lods
+
+        // Keep just the best few candidates (at most seven by default).
+        // Equal timestamps retain room order. Check recency before doing
+        // angular geometry for a candidate that cannot displace the last one.
+        val best = IntArray(slots)
+        var count = 0
+        for (index in windows.indices) {
+            val window = windows[index]
+            if (lods[index] != null || window.minimized) continue
+            if (count == slots && !window.newerThan(windows[best[count - 1]])) continue
+            if (!isVisibleInFov(window.pose)) continue
+            var at = minOf(count, slots - 1)
+            while (at > 0 && window.newerThan(windows[best[at - 1]])) {
+                best[at] = best[at - 1]
+                at--
+            }
+            best[at] = index
+            if (count < slots) count++
         }
+        for (rank in 0 until count) {
+            lods[best[rank]] = if (rank < fullSlots) WindowLod.FULL else WindowLod.REDUCED
+        }
+        return lods
     }
 
     private fun isVisibleInFov(pose: SpatialPose): Boolean {
         if (!pose.isInFront) return false
-        val (wDeg, hDeg) = AuraHardwareProfile.angularSizeDeg(pose)
+        if (pose.x == 0f && pose.y == 0f) return true
         val yaw = abs(pose.azimuthDeg)
         val elev = abs(pose.elevationDeg)
-        return yaw - wDeg / 2f <= AuraHardwareProfile.FOV_HORIZONTAL_DEG / 2f &&
-            elev - hDeg / 2f <= AuraHardwareProfile.FOV_VERTICAL_DEG / 2f
+        if (AuraHardwareProfile.isInFov(yaw, elev)) return true
+        val distance = pose.distanceMeters
+        return yaw - AuraHardwareProfile.angularWidthDeg(pose.effectiveWidthMeters, distance) / 2f <=
+            AuraHardwareProfile.FOV_HORIZONTAL_DEG / 2f &&
+            elev - AuraHardwareProfile.angularHeightDeg(pose.effectiveHeightMeters, distance) / 2f <=
+            AuraHardwareProfile.FOV_VERTICAL_DEG / 2f
     }
 
     // ── Restore / snapshot support ──────────────────────────────────────────
 
     /** Marks a Blood XR world window as the currently active world. */
     fun setActiveWorldId(worldId: String?) {
-        _state.value = _state.value.copy(activeWorldId = worldId)
+        val current = _state.value
+        if (current.activeWorldId == worldId) return
+        _state.value = current.copy(activeWorldId = worldId)
     }
 
     fun restore(state: WindowManagerState, nowMillis: Long? = null) {
-        _state.value = normalizeFocus(state)
-        publishWithPowerStates(_state.value, nowMillis ?: clock())
+        if (state == _state.value) return
+        publishWithPowerStates(state, nowMillis ?: clock())
     }
 
     fun snapshotState(): WindowManagerState = _state.value
@@ -547,7 +587,9 @@ class SpatialWindowManager(
         preservePinned: Boolean,
     ): List<SpatialWindow> {
         if (windows.isEmpty()) return windows
+        var hasPinned = false
         val specs = windows.map { window ->
+            if (window.pinned) hasPinned = true
             LayoutWindowSpec(
                 widthMeters = window.pose.widthMeters,
                 aspectRatio = window.pose.aspectRatio,
@@ -563,17 +605,19 @@ class SpatialWindowManager(
             curvatureDeg = curvatureDeg,
             focusedIndex = focusedIndex,
             preservePinned = preservePinned,
-            currentPoses = windows.map { it.pose },
+            // The solver only reads currentPoses for pinned placements.
+            currentPoses = if (preservePinned && hasPinned) windows.map { it.pose } else emptyList(),
         )
         // Placements carry the original window index regardless of layout order.
-        val placed = windows.toMutableList()
+        var placed: MutableList<SpatialWindow>? = null
         for (placement in solution.placements) {
             val window = windows[placement.index]
             if (window.pose != placement.pose || window.slotLabel != placement.slotLabel) {
-                placed[placement.index] = window.copy(pose = placement.pose, slotLabel = placement.slotLabel)
+                val list = placed ?: windows.toMutableList().also { placed = it }
+                list[placement.index] = window.copy(pose = placement.pose, slotLabel = placement.slotLabel)
             }
         }
-        return placed
+        return placed ?: windows
     }
 
     private fun applySlotOverride(
@@ -606,24 +650,44 @@ class SpatialWindowManager(
             curveDeg = window.pose.curveDeg,
             scale = window.pose.scale,
         )
-        return windows.mapIndexed { index, item ->
-            if (index == focusedIndex) item.copy(pose = pose, slotLabel = slot.wire) else item
+        val updated = window.copy(pose = pose, slotLabel = slot.wire)
+        return windows.replaceAt(focusedIndex, updated)
+    }
+
+    private fun List<SpatialWindow>.replaceAt(index: Int, updated: SpatialWindow): List<SpatialWindow> {
+        if (this[index] == updated) return this
+        val copy = toMutableList()
+        copy[index] = updated
+        return copy
+    }
+
+    private fun SpatialWindow.newerThan(other: SpatialWindow): Boolean =
+        lastFocusedAtMillis > other.lastFocusedAtMillis ||
+            (lastFocusedAtMillis == other.lastFocusedAtMillis && createdAtMillis > other.createdAtMillis)
+
+    private fun nextActiveWorldId(
+        activeWorldId: String?,
+        remaining: List<SpatialWindow>,
+        activeWorldClosed: Boolean,
+    ): String? {
+        if (activeWorldId == null || !activeWorldClosed) return activeWorldId
+        if (remaining.any { it.kind == WindowKind.BLOOD_XR_WORLD && it.worldId == activeWorldId }) {
+            return activeWorldId
         }
+        var best: SpatialWindow? = null
+        for (window in remaining) {
+            if (window.kind != WindowKind.BLOOD_XR_WORLD || window.worldId == null) continue
+            if (best == null || window.newerThan(best)) best = window
+        }
+        return best?.worldId
     }
 
-    private fun normalizeFocus(state: WindowManagerState): WindowManagerState {
-        // A parked window never holds focus; with everything parked, nothing does.
-        val validFocus = state.focusedWindowId?.takeIf { id -> state.windows.any { it.id == id && !it.minimized } }
-            ?: pickNextFocus(state.windows)
-        val windows = state.windows.withFocusFlags(validFocus)
-        if (validFocus == state.focusedWindowId && windows === state.windows) return state
-        return state.copy(focusedWindowId = validFocus, windows = windows)
-    }
-
-    private fun pickNextFocus(candidates: List<SpatialWindow>): String? {
-        return candidates
-            .filter { !it.minimized }
-            .maxWithOrNull(compareBy({ it.lastFocusedAtMillis }, { it.createdAtMillis }))
-            ?.id
+    private fun pickNextFocus(candidates: List<SpatialWindow>, excludingId: String? = null): String? {
+        var best: SpatialWindow? = null
+        for (window in candidates) {
+            if (window.minimized || window.id == excludingId) continue
+            if (best == null || window.newerThan(best)) best = window
+        }
+        return best?.id
     }
 }

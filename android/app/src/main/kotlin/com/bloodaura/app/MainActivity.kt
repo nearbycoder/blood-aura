@@ -62,23 +62,18 @@ class MainActivity : ComponentActivity() {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) xrController.start(runtime::onHandFrame)
     }
 
-    private var pendingRecording: (() -> Unit)? = null
     private var microphoneBlocked by mutableStateOf(false)
+    private val microphoneRequests = MicrophoneRequestGate(
+        isStarted = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+        isResumed = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },
+    )
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val record = pendingRecording ?: return@registerForActivityResult
-        pendingRecording = null
-        if (!granted) {
-            microphoneBlocked = true
-        } else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            record()
-        }
+        microphoneRequests.onPermissionResult(granted) { microphoneBlocked = true }
     }
 
     private fun withMicrophone(record: () -> Unit) {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            record()
-        } else if (pendingRecording == null) {
-            pendingRecording = record
+        val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (microphoneRequests.request(granted, record)) {
             microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -157,8 +152,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        runtime.platform.attach(this)
         xrController.start(runtime::onHandFrame)
+        microphoneRequests.onResume()
     }
 
     override fun onPause() {
@@ -167,6 +162,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        microphoneRequests.onStop()
         runtime.voiceBridge.stopListening()
         (runtime.voiceBridge as? AuraVoiceCloning)?.cancelVoiceClone()
         super.onStop()
@@ -175,5 +171,49 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runtime.platform.detach(this)
         super.onDestroy()
+    }
+}
+
+/**
+ * Holds a microphone action across the permission prompt and starts it only while
+ * the activity is resumed. A result delivered during onStart is deferred to onResume;
+ * one delivered after the activity stopped is dropped instead of recording in the background.
+ */
+internal class MicrophoneRequestGate(
+    private val isStarted: () -> Boolean,
+    private val isResumed: () -> Boolean,
+) {
+    private var waitingForPermission: (() -> Unit)? = null
+    private var waitingForResume: (() -> Unit)? = null
+
+    /** Returns true when the caller must launch the permission request. */
+    fun request(granted: Boolean, record: () -> Unit): Boolean {
+        if (granted) {
+            if (isResumed()) record()
+            return false
+        }
+        if (waitingForPermission != null) return false
+        waitingForPermission = record
+        return true
+    }
+
+    fun onPermissionResult(granted: Boolean, onDenied: () -> Unit) {
+        val record = waitingForPermission ?: return
+        waitingForPermission = null
+        when {
+            !granted -> onDenied()
+            isResumed() -> record()
+            isStarted() -> waitingForResume = record
+        }
+    }
+
+    fun onResume() {
+        val record = waitingForResume ?: return
+        waitingForResume = null
+        record()
+    }
+
+    fun onStop() {
+        waitingForResume = null
     }
 }

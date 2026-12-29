@@ -236,6 +236,21 @@ class AuraCommandDispatcherTest {
     }
 
     @Test
+    fun compactAdaptersCaptureTheExactRevisionWithoutSerializingWindows() = runTest {
+        val h = Harness()
+        val (result, first) = h.dispatcher.dispatchWithSnapshot(
+            OpenAppCommand("https://reader:private@example.org/?code=hidden", WindowKind.WEB_PANEL),
+        )
+        assertTrue(result.success)
+        assertEquals("{}", result.stateJson)
+        assertEquals("Example", first.focusedWindow?.title)
+        h.dispatcher.dispatchLocal(OpenAppCommand("com.example.app"))
+        assertEquals(1, first.windows.size)
+        assertEquals(first.revision + 1, h.state().revision)
+        assertEquals(2, h.state().windows.size)
+    }
+
+    @Test
     fun localControlsShareUnchangedWindowsWhileProtocolResponsesKeepFullState() = runTest {
         val h = Harness()
         repeat(32) { index ->

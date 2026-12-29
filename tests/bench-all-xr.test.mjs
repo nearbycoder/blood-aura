@@ -106,6 +106,16 @@ test('markdown summary table lists every binary with verdicts and metrics', () =
   }
 });
 
+test('failed benchmark verdict counts the failures in a mixed run', () => {
+  const mixed = {
+    ...report,
+    pass: false,
+    binaries: report.binaries.slice(0, 3).map((entry, index) => ({ ...entry, pass: index === 0 })),
+    summary: { ...report.summary, count: 3, passed: 1, failed: 2 },
+  };
+  assert.match(formatMarkdownReport(mixed), /Verdict: FAIL — 2\/3 binaries failed the benchmark gate\./);
+});
+
 test('CLI --json emits valid JSON and exits zero', () => {
   const result = spawnSync(process.execPath, [toolPath, '--json', '--frames', '600'], {
     cwd: root,

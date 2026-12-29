@@ -636,7 +636,7 @@ node tools/lighthouse-budget.mjs --site <dir>
 - protocol JSON parses; `site/assets/aura_commands.json` byte-identical to `shared/protocol/aura_commands.json`; schema v1.0.0, 24 unique commands, 5 modes;
 - `site/js/protocol-data.js` imports cleanly, modes/commands/categories/themes match protocol, 22 unique voices / 9 languages / 10 locales, 7 Blood XR worlds wired to apps, ≥16 unique apps, voice prompts;
 - HTML integrity: unique IDs, required DOM hooks, anchor links, local `href`/`src` references resolve, favicon/brand links, all DOM IDs requested by scripts exist, key spec markers present, JSON-LD `SoftwareApplication` valid;
-- CSS/JS: stylesheets populated, CSS `url()` local refs resolve, JS imports resolve, `node --check` on all client JS modules;
+- Each stylesheet contains rules, local CSS `url()` references and JS imports resolve, each client JS file parses as an ES module, and the service worker parses as a classic script.
 - protocol coverage: all 24 commands in protocol-data/world/voice-parser, all 5 modes wired in data/world/HTML buttons, native XR handshake strings (`xr/blood-aura.wasm`, `isSessionSupported('immersive-vr')`, `WebAssembly.validate`, `speechSynthesis`);
 - CLI `--quiet` for tests; exit non-zero on any failed check.
 

@@ -38,13 +38,31 @@ bool start_gl() {
   return eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context);
 }
 
-GLuint buffer(GLenum format, GLenum attachment, int samples, int width, int height) {
+void buffer(GLenum format, GLenum attachment, int samples, int width, int height) {
   GLuint name;
   glGenRenderbuffers(1, &name);
   glBindRenderbuffer(GL_RENDERBUFFER, name);
   glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, width, height);
   glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, name);
-  return name;
+}
+
+void make_targets(GLuint targets[2], int width, int height) {
+  glGenFramebuffers(2, targets);
+  glBindFramebuffer(GL_FRAMEBUFFER, targets[0]);
+  buffer(GL_RGBA8, GL_COLOR_ATTACHMENT0, 4, width, height);
+  buffer(GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT, 4, width, height);
+  glBindFramebuffer(GL_FRAMEBUFFER, targets[1]);
+  buffer(GL_RGBA8, GL_COLOR_ATTACHMENT0, 0, width, height);
+}
+
+std::vector<unsigned char> read_frame(const GLuint targets[2], int width, int height) {
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, targets[0]);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets[1]);
+  glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  glBindFramebuffer(GL_FRAMEBUFFER, targets[1]);
+  std::vector<unsigned char> pixels(size_t(width) * height * 4);
+  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+  return pixels;
 }
 
 }  // namespace
@@ -54,12 +72,7 @@ int main(int count, char **args) {
   const int frames = std::atoi(args[3]), width = std::atoi(args[4]), height = std::atoi(args[5]);
   if (!start_gl()) return 77;  // no graphics here: the caller skips
   GLuint targets[2];
-  glGenFramebuffers(2, targets);
-  glBindFramebuffer(GL_FRAMEBUFFER, targets[0]);
-  buffer(GL_RGBA8, GL_COLOR_ATTACHMENT0, 4, width, height);
-  buffer(GL_DEPTH_COMPONENT24, GL_DEPTH_ATTACHMENT, 4, width, height);
-  glBindFramebuffer(GL_FRAMEBUFFER, targets[1]);
-  buffer(GL_RGBA8, GL_COLOR_ATTACHMENT0, 0, width, height);
+  make_targets(targets, width, height);
 
   std::string problem;
   auto world = WorldModule::open(args[1], problem);
@@ -83,19 +96,30 @@ int main(int count, char **args) {
       if (feedback.words[at] > 0 && feedback.words[at + 1] > 0) ++sounds;
     }
   }
-  const auto &stats = session.renderer().stats();
+  const auto stats = session.renderer().stats();
   GLint major = 0, minor = 0;
   glGetIntegerv(GL_MAJOR_VERSION, &major);
   glGetIntegerv(GL_MINOR_VERSION, &minor);
-  std::printf("{\"draws\":%u,\"triangles\":%u,\"skipped\":%u,\"glError\":%u,\"gles\":\"%d.%d\",\"sounds\":%d}\n",
-              stats.draws, stats.triangles, stats.skipped, glGetError(), major, minor, sounds);
+  const auto pixels = read_frame(targets, width, height);
+  const GLenum error = glGetError();
+  const bool restore = std::getenv("AURA_VERIFY_CONTEXT_RESTORE") != nullptr;
+  if (restore) {
+    // Destroy all GL resources, keep the native world, then draw its last frame
+    // without advancing the simulation. This catches lost mesh and material data.
+    const auto display = eglGetCurrentDisplay();
+    const auto context = eglGetCurrentContext();
+    if (!eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT) ||
+        !eglDestroyContext(display, context) || !start_gl()) return fail("Could not recreate the GL context");
+    make_targets(targets, width, height);
+    if (!session.start_graphics() || !session.world().sync(session.renderer())) return fail(session.error());
+    session.renderer().begin(session.world(), 1);
+    session.renderer().draw(session.world(), 0, {targets[0], 0, 0, width, height});
+    if (pixels != read_frame(targets, width, height)) return fail("Pixels changed on context restoration");
+    if (glGetError() != GL_NO_ERROR) return fail("GL error after context restoration");
+  }
+  std::printf("{\"draws\":%u,\"triangles\":%u,\"skipped\":%u,\"glError\":%u,\"gles\":\"%d.%d\",\"sounds\":%d,\"restored\":%s}\n",
+              stats.draws, stats.triangles, stats.skipped, error, major, minor, sounds, restore ? "true" : "false");
 
-  glBindFramebuffer(GL_READ_FRAMEBUFFER, targets[0]);
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targets[1]);
-  glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-  glBindFramebuffer(GL_FRAMEBUFFER, targets[1]);
-  std::vector<unsigned char> pixels(size_t(width) * height * 4);
-  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
   FILE *out = std::fopen(args[2], "wb");
   if (!out) return fail(std::string("can't write ") + args[2]);
   std::fprintf(out, "P6\n%d %d\n255\n", width, height);

@@ -36,6 +36,11 @@ interface AuraCommandBus {
      */
     suspend fun dispatchLocal(command: AuraCommand): AuraCommandResult = dispatch(command)
 
+    /** Capture the state that produced this result for adapters that need a compact
+     * response. A bus with concurrent writers should capture both under its lock. */
+    suspend fun dispatchWithSnapshot(command: AuraCommand): Pair<AuraCommandResult, AuraWorkspaceState> =
+        dispatchLocal(command) to state.value
+
     /** Removes a saved layout after local confirmation. Never exposed as a voice tool. */
     suspend fun deleteSnapshot(name: String): AuraCommandResult =
         AuraCommandResult(false, "This workspace can’t remove saved spaces.")

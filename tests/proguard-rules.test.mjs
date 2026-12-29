@@ -201,6 +201,14 @@ test('native-neutts and native-bloodxr consumer rules preserve native methods', 
   );
 });
 
+test('workspace keeps persisted data without exposing the whole implementation to R8 as entry points', () => {
+  const { text } = readPro(path.join('feature-workspace', 'consumer-rules.pro'));
+  const rules = stripComments(text);
+  assert.match(rules, /-keep\s+@kotlinx\.serialization\.Serializable\s+class\s+com\.bloodaura\.workspace\.\*\*/);
+  assert.match(rules, /com\.bloodaura\.workspace\.\*\*\$\$serializer/);
+  assert.doesNotMatch(rules, /-keep\s+class\s+com\.bloodaura\.workspace\.\*\*\s*\{/);
+});
+
 test('app/proguard-rules.pro keeps app manifest components', () => {
   const { text } = readPro(path.join('app', 'proguard-rules.pro'));
   const cleaned = stripComments(text);

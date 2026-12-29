@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,7 @@ import kotlinx.coroutines.delay
 
 /** Shows Blood XR worlds. Null where they can't be shown, and then nothing offers to. */
 val LocalWorldViews = staticCompositionLocalOf<WorldViews?> { null }
+internal val LocalWorldsCovered = compositionLocalOf { false }
 
 private val SpatialWindow.world: String get() = worldId ?: target
 
@@ -102,7 +104,12 @@ private fun LiveWorld(world: WorldView, worldId: String, modifier: Modifier = Mo
     val status by world.status.collectAsState()
     Box(modifier) {
         key(world) {
-            AndroidView({ world.view }, Modifier.fillMaxSize().testTag("world"))
+            val covered = LocalWorldsCovered.current
+            AndroidView(
+                factory = { world.view },
+                modifier = Modifier.fillMaxSize().testTag("world"),
+                update = { world.setCovered(covered) },
+            )
         }
         AnimatedVisibility(status == WorldStatus.STARTING, enter = EnterTransition.None, exit = fadeOut(tween(260))) {
             WorldArt(worldId, Modifier.fillMaxSize())

@@ -21,8 +21,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * One running world and the thread it runs and draws on. It outlives the views that show it, so a world
- * goes on where it was when its window is brought back or opened to the full screen. While nothing shows
- * it, it stands still and costs nothing but its memory.
+ * goes on where it was when its window is brought back or opened to the full screen. A hidden world
+ * stops immediately. After a short grace period it keeps its simulation but releases the GL context.
  */
 internal class WorldSession(
     val worldId: String,
@@ -69,6 +69,13 @@ internal class WorldSession(
     private var onHeadsetEnd: ((String?) -> Unit)? = null
 
     private val tick = Choreographer.FrameCallback(::frame)
+    private val retireGraphics = Runnable {
+        // The headset can be presenting a world while its ordinary view is hidden.
+        if (!released && headset == 0L && !visible) {
+            dropSurface()
+            closeGraphics()
+        }
+    }
 
     // ── Called from the UI thread ───────────────────────────────────────────────────────────────
 
@@ -109,6 +116,7 @@ internal class WorldSession(
                 onHaptic = null
                 visible = false
                 if (world != 0L) WorldNative.letGo(world)
+                retireWhenIdle()
             }
         } finally {
             texture.release()
@@ -124,7 +132,19 @@ internal class WorldSession(
         } else {
             stopFrames()
             if (world != 0L) WorldNative.letGo(world)
+            retireWhenIdle()
         }
+    }
+
+    private fun retireWhenIdle() {
+        if (context == EGL14.EGL_NO_CONTEXT || headset != 0L || released) return
+        handler.removeCallbacks(retireGraphics)
+        handler.postDelayed(retireGraphics, GRAPHICS_GRACE_MS)
+    }
+
+    /** A delayed touch, focus loss or sensor sample must not reach a replacement view. */
+    fun input(source: SurfaceTexture, action: (Long) -> Unit) = post {
+        if (source === texture && visible && interactive && headset == 0L && world != 0L) action(world)
     }
 
     /** Runs [action] with the world's handle, unless there is no world just now. */
@@ -202,7 +222,8 @@ internal class WorldSession(
 
     /** Opens whatever isn't open yet, and starts the frames. */
     private fun begin() {
-        if (released || !visible || texture == null || headset != 0L || mutableStatus.value == WorldStatus.FAILED) return
+        if (released || headset != 0L || mutableStatus.value == WorldStatus.FAILED) return
+        if (!visible || texture == null) return retireWhenIdle()
         if (!openWorld()) return
         if (surface == EGL14.EGL_NO_SURFACE && !openSurface()) return
         if (ticking) return
@@ -220,18 +241,25 @@ internal class WorldSession(
 
     /** Makes sure there is a world and something to draw it with. */
     private fun openWorld(): Boolean {
-        if (context == EGL14.EGL_NO_CONTEXT && !openGraphics()) {
-            fail("This device can’t draw 3D worlds.")
-            return false
+        handler.removeCallbacks(retireGraphics)
+        if (context != EGL14.EGL_NO_CONTEXT && world != 0L) return true
+        if (context == EGL14.EGL_NO_CONTEXT) {
+            mutableStatus.value = WorldStatus.STARTING
+            if (!openGraphics()) {
+                fail("This device can’t draw 3D worlds.")
+                return false
+            }
         }
-        if (world != 0L) return true
-        world = WorldNative.open(library, lookUp)
         if (world == 0L) {
-            fail(WorldNative.openError())
-            return false
+            world = WorldNative.open(library, lookUp)
+            if (world == 0L) {
+                fail(WorldNative.openError())
+                return false
+            }
+            WorldNative.resize(world, dpWidth, dpHeight)
+            prepare(world)
         }
-        WorldNative.resize(world, dpWidth, dpHeight)
-        prepare(world)
+        // A retained world needs a fresh renderer and a new upload of its existing meshes.
         if (WorldNative.startGraphics(world)) return true
         fail(WorldNative.error(world))
         return false
@@ -315,6 +343,7 @@ internal class WorldSession(
     }
 
     private fun closeAll() {
+        handler.removeCallbacks(retireGraphics)
         headsetEnded(null, resume = false)
         dropSurface()
         if (world != 0L) WorldNative.close(world)
@@ -323,11 +352,13 @@ internal class WorldSession(
     }
 
     private fun openGraphics(): Boolean {
-        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        val version = IntArray(2)
-        if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
-        // Smooth edges where there are any to be had.
-        config = chooseConfig(samples = 4) ?: chooseConfig(samples = 0) ?: return false
+        if (config == null) {
+            display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val version = IntArray(2)
+            if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
+            // The display and its configurations are shared, even across context recreation.
+            config = chooseConfig(samples = 4) ?: chooseConfig(samples = 0) ?: return false
+        }
         val wanted = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
         context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, wanted, 0) ?: EGL14.EGL_NO_CONTEXT
         if (context == EGL14.EGL_NO_CONTEXT) return false
@@ -386,6 +417,8 @@ internal class WorldSession(
 
         const val HEADSET_WAIT_MS = 10L
         const val LAST_REFRESH_MS = 200L
+        // Keep rapid focus changes and view replacements off the shader compilation path.
+        const val GRAPHICS_GRACE_MS = 8_000L
         /** Aim a little early so posting and dispatch delays still catch the intended vsync. */
         const val SCHEDULE_SLACK_NS = 2_000_000L
         const val EGL_OPENGL_ES3_BIT = 0x40

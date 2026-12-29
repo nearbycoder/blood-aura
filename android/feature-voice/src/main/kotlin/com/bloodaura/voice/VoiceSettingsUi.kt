@@ -127,10 +127,14 @@ fun VoiceSettingsPanel(
             override fun useApiKey(key: String) = orchestrator.signInWithApiKey(key)
             override fun selectVoice(voice: NeuTtsVoice) = onSelectVoice(voice.id, voice.language)
             override fun deleteVoice(voice: NeuTtsVoice) {
-                val wasActive = orchestrator.telemetry.value.activeVoiceId == voice.id
-                orchestrator.tts.deleteClonedVoice(voice.id)
-                // Never leave a voice selected that no longer exists.
-                if (wasActive) NeuTtsCatalog.resolveVoice(null, voice.language).let { onSelectVoice(it.id, it.language) }
+                scope.launch {
+                    if (orchestrator.tts.deleteClonedVoice(voice.id) &&
+                        orchestrator.telemetry.value.activeVoiceId == voice.id
+                    ) {
+                        val fallback = NeuTtsCatalog.resolveVoice(null, voice.language)
+                        onSelectVoice(fallback.id, fallback.language)
+                    }
+                }
             }
             override fun downloadModel(token: String, options: NeuTtsDownloadOptions) {
                 installFiles { orchestrator.downloadNeuTtsModel(token, options) }
@@ -214,6 +218,7 @@ fun AccountSection(state: OpenAiAuthState, connected: Boolean, actions: VoiceSet
     AuraSection("Account") {
         Card(Modifier.testTag("account")) {
             when {
+                state is OpenAiAuthState.Restoring -> Note("Checking for a saved account…")
                 state is OpenAiAuthState.SigningIn -> {
                     Text("Finish signing in", style = MaterialTheme.typography.titleMedium)
                     Note("A browser window is open. Come back here when you’re done.")

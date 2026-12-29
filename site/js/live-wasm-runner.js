@@ -47,17 +47,10 @@ const IN_HEAD = 8;
 const IN_VIEWS = 16;
 const VIEW_STRIDE = 32;
 const IN_POINTERS = 544;
-const POINTER_STRIDE = 8;
 const IN_DESKTOP = 560;
 const DESK_X = 0;
 const DESK_Y = 1;
 const DESK_BUTTONS = 2;
-const DESK_WHEEL = 3;
-const DESK_MOVE_X = 4;
-const DESK_MOVE_Z = 5;
-const DESK_KEYS = 6;
-const DESK_LOOK_X = 7;
-const DESK_LOOK_Y = 8;
 
 const MODE_FLAT = 0;
 const MODE_VR = 1;
@@ -140,6 +133,7 @@ const DEG_TO_RAD = Math.PI / 180;
 const DEFAULT_FOV_DEG = 70;
 const MAX_STORED_MESH_EDGES = 160;
 const DIMMING_LUT = Object.freeze([1, 0.9, 0.8, 0.7, 0.6, 0.5]);
+const HEX_BYTE = Object.freeze(Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, '0')));
 
 /* ─────────────────────────────────────────────────────────────────────────────
  * 2. Catalog of all twelve compiled Blood XR WASM worlds
@@ -250,45 +244,70 @@ function resolveDevice(value, fallback = DEVICE_ANDROID_XR) {
 }
 
 /** Quaternion `x y z w` from yaw/pitch (same q = qYaw * qPitch convention as the host). */
-function quatYawPitch(yaw, pitch) {
+function quatYawPitch(yaw, pitch, out = []) {
   const cy = Math.cos(yaw / 2);
   const sy = Math.sin(yaw / 2);
   const cp = Math.cos(pitch / 2);
   const sp = Math.sin(pitch / 2);
-  return [cy * sp, sy * cp, -sy * sp, cy * cp];
+  out[0] = cy * sp;
+  out[1] = sy * cp;
+  out[2] = -sy * sp;
+  out[3] = cy * cp;
+  return out;
 }
 
-function normalizeQuat(quat) {
-  if (!quat || quat.length < 4) return [0, 0, 0, 1];
-  const x = finiteOr(Number(quat[0]), 0);
-  const y = finiteOr(Number(quat[1]), 0);
-  const z = finiteOr(Number(quat[2]), 0);
-  const w = finiteOr(Number(quat[3]), 1);
+function normalizeQuat(quat, out = []) {
+  const x = finiteOr(Number(quat?.[0]), 0);
+  const y = finiteOr(Number(quat?.[1]), 0);
+  const z = finiteOr(Number(quat?.[2]), 0);
+  const w = finiteOr(Number(quat?.[3]), 1);
   const len = Math.hypot(x, y, z, w);
-  if (!(len > 1e-8)) return [0, 0, 0, 1];
-  return [x / len, y / len, z / len, w / len];
+  if (quat?.length >= 4 && len > 1e-8) {
+    out[0] = x / len;
+    out[1] = y / len;
+    out[2] = z / len;
+    out[3] = w / len;
+  } else {
+    out[0] = out[1] = out[2] = 0;
+    out[3] = 1;
+  }
+  return out;
 }
 
-function quatToMatrix(q) {
-  const [x, y, z, w] = normalizeQuat(q);
-  return [
-    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
-    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
-    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
-  ];
+function quatToMatrix(quat, out = []) {
+  normalizeQuat(quat, out);
+  const x = out[0], y = out[1], z = out[2], w = out[3];
+  out[0] = 1 - 2 * (y * y + z * z);
+  out[1] = 2 * (x * y - z * w);
+  out[2] = 2 * (x * z + y * w);
+  out[3] = 2 * (x * y + z * w);
+  out[4] = 1 - 2 * (x * x + z * z);
+  out[5] = 2 * (y * z - x * w);
+  out[6] = 2 * (x * z - y * w);
+  out[7] = 2 * (y * z + x * w);
+  out[8] = 1 - 2 * (x * x + y * y);
+  return out;
 }
 
-function quatFromTo(from, to) {
-  const dot = from[0] * to[0] + from[1] * to[1] + from[2] * to[2];
-  if (dot > 0.99999) return [0, 0, 0, 1];
-  const cross = [
-    from[1] * to[2] - from[2] * to[1],
-    from[2] * to[0] - from[0] * to[2],
-    from[0] * to[1] - from[1] * to[0],
-  ];
-  const q = [cross[0], cross[1], cross[2], 1 + dot];
-  const len = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
-  return [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
+function writeQuatFromTo(out, fx, fy, fz, tx, ty, tz) {
+  const dot = fx * tx + fy * ty + fz * tz;
+  if (dot > 0.99999) {
+    out[0] = 0;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 1;
+    return out;
+  }
+  const cx = fy * tz - fz * ty;
+  const cy = fz * tx - fx * tz;
+  const cz = fx * ty - fy * tx;
+  const cw = 1 + dot;
+  const len = Math.hypot(cx, cy, cz, cw) || 1;
+  out[0] = cx / len;
+  out[1] = cy / len;
+  out[2] = cz / len;
+  out[3] = cw / len;
+  return out;
 }
 
 /** Column-major OpenGL-style perspective, exactly like the Blood XR host's view buffer. */
@@ -304,8 +323,11 @@ function writePerspective(out, fovY, aspect, near, far) {
 }
 
 /** Column-major view matrix from an eye position and quaternion. */
-function writeView(out, eye, quat) {
-  const [qx, qy, qz, qw] = quat;
+function writeView(out, eyeX, eyeY, eyeZ, quat) {
+  const qx = quat[0];
+  const qy = quat[1];
+  const qz = quat[2];
+  const qw = quat[3];
   const r00 = 1 - 2 * (qy * qy + qz * qz);
   const r01 = 2 * (qx * qy - qz * qw);
   const r02 = 2 * (qx * qz + qy * qw);
@@ -318,9 +340,9 @@ function writeView(out, eye, quat) {
   out[0] = r00; out[1] = r10; out[2] = r20; out[3] = 0;
   out[4] = r01; out[5] = r11; out[6] = r21; out[7] = 0;
   out[8] = r02; out[9] = r12; out[10] = r22; out[11] = 0;
-  out[12] = -(r00 * eye[0] + r01 * eye[1] + r02 * eye[2]);
-  out[13] = -(r10 * eye[0] + r11 * eye[1] + r12 * eye[2]);
-  out[14] = -(r20 * eye[0] + r21 * eye[1] + r22 * eye[2]);
+  out[12] = -(r00 * eyeX + r01 * eyeY + r02 * eyeZ);
+  out[13] = -(r10 * eyeX + r11 * eyeY + r12 * eyeZ);
+  out[14] = -(r20 * eyeX + r21 * eyeY + r22 * eyeZ);
   out[15] = 1;
   return out;
 }
@@ -330,6 +352,9 @@ writePerspective(CAMERA_PROJECTION, DEFAULT_FOV_DEG * DEG_TO_RAD, 16 / 10, 0.05,
 
 const VIEW_SCRATCH_LEFT = new Float32Array(16);
 const VIEW_SCRATCH_RIGHT = new Float32Array(16);
+const QUAT_SCRATCH = new Float64Array(4);
+const QUAT_MATRIX_SCRATCH = new Float64Array(9);
+const POINTER_QUAT_SCRATCH = new Float64Array(4);
 
 /**
  * Builds a reusable world -> screen projector that matches the WASM view matrix.
@@ -505,7 +530,7 @@ function readScale(instance) {
 function readQuat(instance) {
   const rot = instance?.rotation ?? instance?.rot ?? instance?.quaternion;
   if (rot && typeof rot === 'object' && rot.length >= 4) {
-    return normalizeQuat([rot[0], rot[1], rot[2], rot[3]]);
+    return normalizeQuat(rot);
   }
   return [0, 0, 0, 1];
 }
@@ -1124,6 +1149,8 @@ export class BloodXrWasmSession {
   }) {
     this.#refreshViews();
     const input = this.input;
+    // Worlds and hosts share writable memory. Clear unused hand joints,
+    // button flags and reserved words before publishing the next input.
     input.fill(0);
     input[IN_TIME] = finiteOr(timeSec, 0);
     input[IN_DT] = finiteOr(dt, 1 / this.targetHz);
@@ -1134,21 +1161,22 @@ export class BloodXrWasmSession {
     input[IN_BLEND] = blend;
     input[IN_BEAT] = finiteOr(beat, NO_BEAT);
 
-    const eye = [finiteOr(eyeX, 0), finiteOr(eyeY, 1.6), finiteOr(eyeZ, 0)];
-    const quat = quatYawPitch(finiteOr(yaw, 0), finiteOr(pitch, 0));
-    input[IN_HEAD] = eye[0];
-    input[IN_HEAD + 1] = eye[1];
-    input[IN_HEAD + 2] = eye[2];
+    const ex = finiteOr(eyeX, 0);
+    const ey = finiteOr(eyeY, 1.6);
+    const ez = finiteOr(eyeZ, 0);
+    const quat = quatYawPitch(finiteOr(yaw, 0), finiteOr(pitch, 0), QUAT_SCRATCH);
+    input[IN_HEAD] = ex;
+    input[IN_HEAD + 1] = ey;
+    input[IN_HEAD + 2] = ez;
     input[IN_HEAD + 3] = quat[0];
     input[IN_HEAD + 4] = quat[1];
     input[IN_HEAD + 5] = quat[2];
     input[IN_HEAD + 6] = quat[3];
 
-    writePerspective(CAMERA_PROJECTION, DEFAULT_FOV_DEG * DEG_TO_RAD, 16 / 10, 0.05, 120);
-    writeView(VIEW_SCRATCH_LEFT, eye, quat);
+    writeView(VIEW_SCRATCH_LEFT, ex, ey, ez, quat);
     input.set(VIEW_SCRATCH_LEFT, IN_VIEWS);
     input.set(CAMERA_PROJECTION, IN_VIEWS + 16);
-    writeView(VIEW_SCRATCH_RIGHT, [eye[0] + 0.032, eye[1], eye[2]], quat);
+    writeView(VIEW_SCRATCH_RIGHT, ex + 0.032, ey, ez, quat);
     input.set(VIEW_SCRATCH_RIGHT, IN_VIEWS + VIEW_STRIDE);
     input.set(CAMERA_PROJECTION, IN_VIEWS + VIEW_STRIDE + 16);
 
@@ -1161,19 +1189,13 @@ export class BloodXrWasmSession {
     input[desk + DESK_X] = ndcX;
     input[desk + DESK_Y] = ndcY;
     input[desk + DESK_BUTTONS] = pointerDown ? 1 : 0;
-    input[desk + DESK_WHEEL] = 0;
-    input[desk + DESK_MOVE_X] = 0;
-    input[desk + DESK_MOVE_Z] = 0;
-    input[desk + DESK_KEYS] = 0;
-    input[desk + DESK_LOOK_X] = 0;
-    input[desk + DESK_LOOK_Y] = 0;
 
     // Pointer ray pose: use the projection's half-view to build a world ray.
     const projF = CAMERA_PROJECTION[5] || 1.4;
     const aspect = 16 / 10;
     const halfWide = (ndcX * aspect) / projF;
     const halfHigh = ndcY / projF;
-    const rot = quatToMatrix(quat);
+    const rot = quatToMatrix(quat, QUAT_MATRIX_SCRATCH);
     const dirX = rot[0] * halfWide + rot[1] * halfHigh - rot[2];
     const dirY = rot[3] * halfWide + rot[4] * halfHigh - rot[5];
     const dirZ = rot[6] * halfWide + rot[7] * halfHigh - rot[8];
@@ -1181,19 +1203,16 @@ export class BloodXrWasmSession {
     const nx = dirX / dirLen;
     const ny = dirY / dirLen;
     const nz = dirZ / dirLen;
-    const pq = quatFromTo([0, 0, -1], [nx, ny, nz]);
+    const pq = writeQuatFromTo(POINTER_QUAT_SCRATCH, 0, 0, -1, nx, ny, nz);
     const ptr = IN_POINTERS;
     input[ptr] = pointerDown ? POINTER_LEFT : POINTER_NONE;
-    input[ptr + 1] = eye[0] + nx * 1.5;
-    input[ptr + 2] = eye[1] + ny * 1.5;
-    input[ptr + 3] = eye[2] + nz * 1.5;
+    input[ptr + 1] = ex + nx * 1.5;
+    input[ptr + 2] = ey + ny * 1.5;
+    input[ptr + 3] = ez + nz * 1.5;
     input[ptr + 4] = pq[0];
     input[ptr + 5] = pq[1];
     input[ptr + 6] = pq[2];
     input[ptr + 7] = pq[3];
-
-    // Clear the second transient pointer slot.
-    reflectZeroPointer(input, ptr + POINTER_STRIDE);
   }
 
   #parseFrame({ elapsedUs, timeSec, dt, mode, pointerX, pointerY, pointerDown, isBoot }) {
@@ -1235,7 +1254,8 @@ export class BloodXrWasmSession {
         let qy = instFloats[at + INST_ROT + 1];
         let qz = instFloats[at + INST_ROT + 2];
         let qw = instFloats[at + INST_ROT + 3];
-        if (![qx, qy, qz, qw].every(Number.isFinite) || Math.hypot(qx, qy, qz, qw) < 1e-8) {
+        if (!Number.isFinite(qx) || !Number.isFinite(qy) || !Number.isFinite(qz) || !Number.isFinite(qw)
+          || (qx * qx + qy * qy + qz * qz + qw * qw) < 1e-16) {
           qx = 0; qy = 0; qz = 0; qw = 1;
         }
         const sx = Math.abs(finiteOr(instFloats[at + INST_SCALE], 1));
@@ -1259,7 +1279,7 @@ export class BloodXrWasmSession {
           color: [cr / 255, cg / 255, cb / 255, ca / 255],
           colorBytes: [cr, cg, cb, ca],
           colorPacked: packed,
-          colorHex: `#${[cr, cg, cb].map((v) => v.toString(16).padStart(2, '0')).join('')}`,
+          colorHex: `#${HEX_BYTE[cr]}${HEX_BYTE[cg]}${HEX_BYTE[cb]}`,
           material: materialList[materialId] || null,
           mesh: this.meshes[meshId] || null,
         });
@@ -1267,12 +1287,15 @@ export class BloodXrWasmSession {
     }
 
     const eventRecords = [];
+    const events = this.events;
     for (let i = 0; i < eventCount; i += 1) {
       const base = i * EVENT_STRIDE;
+      const payload = new Array(EVENT_STRIDE - 1);
+      for (let k = 1; k < EVENT_STRIDE; k += 1) payload[k - 1] = events[base + k];
       eventRecords.push({
         index: i,
-        kind: this.events[base] >>> 0,
-        payload: Array.from(this.events.slice(base + 1, base + EVENT_STRIDE)),
+        kind: events[base] >>> 0,
+        payload,
       });
     }
 
@@ -1287,6 +1310,11 @@ export class BloodXrWasmSession {
     this.zeroMemoryGrowth = memoryGrowthPages === 0;
 
     const us = Math.max(0, finiteOr(elapsedUs, 0));
+    const outputSnapshot = new Array(OUT_WORDS);
+    for (let i = 0; i < OUT_WORDS; i += 1) outputSnapshot[i] = out[i];
+    const envView = this.env;
+    const envSnapshot = new Array(ENV_WORDS);
+    for (let i = 0; i < ENV_WORDS; i += 1) envSnapshot[i] = envView[i];
     const result = {
       frame: this.frameCount,
       isBoot,
@@ -1319,8 +1347,8 @@ export class BloodXrWasmSession {
       entities: out[OUT_ENTITIES] >>> 0,
       culled: out[OUT_CULLED] >>> 0,
       pointed: out[OUT_POINTED] >>> 0,
-      output: Array.from(out),
-      env: Array.from(this.env),
+      output: outputSnapshot,
+      env: envSnapshot,
       memoryPages: pages,
       wasmMemoryPages: pages,
       wasmPages: pages,
@@ -1354,13 +1382,16 @@ export class BloodXrWasmSession {
    * memory, calls `bxr_frame`, measures exact microseconds with performance.now(),
    * parses emitted draws/instances, and verifies WASM memory growth.
    */
-  stepFrame({ dt, timeSec, pointerX = 0.5, pointerY = 0.5, pointerDown = false, mode, ...input } = {}) {
+  stepFrame(input = {}) {
     if (this.disposed) throw new Error('BloodXrWasmSession: session has been disposed');
     if (!this.e || !this.h) throw new Error('BloodXrWasmSession: session is not booted');
 
+    const { dt, timeSec, pointerX = 0.5, pointerY = 0.5, pointerDown = false } = input;
+    const down = Boolean(pointerDown);
+
     const stepDt = finiteOr(Number(dt), 1 / this.targetHz);
     const stepTime = finiteOr(Number(timeSec), this.timeSec);
-    const stepMode = resolveMode(mode ?? input.mode ?? this.mode, this.mode);
+    const stepMode = resolveMode(input.mode ?? this.mode, this.mode);
     const blend = resolveBlend(input.blend, this.blend);
     const device = resolveDevice(input.device, this.device);
     const viewCount = clamp(Math.trunc(finiteOr(Number(input.viewCount), this.viewCount)), 1, 2);
@@ -1376,7 +1407,7 @@ export class BloodXrWasmSession {
       timeSec: stepTime,
       pointerX,
       pointerY,
-      pointerDown: Boolean(pointerDown),
+      pointerDown: down,
       mode: stepMode,
       blend,
       device,
@@ -1409,7 +1440,7 @@ export class BloodXrWasmSession {
       mode: stepMode,
       pointerX,
       pointerY,
-      pointerDown: Boolean(pointerDown),
+      pointerDown: down,
       isBoot: false,
     });
   }
@@ -1451,10 +1482,6 @@ export class BloodXrWasmSession {
     this.h = null;
     return freed;
   }
-}
-
-function reflectZeroPointer(input, base) {
-  for (let k = 0; k < POINTER_STRIDE; k += 1) input[base + k] = 0;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

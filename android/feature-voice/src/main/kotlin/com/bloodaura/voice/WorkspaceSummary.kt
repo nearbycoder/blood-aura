@@ -1,6 +1,9 @@
 package com.bloodaura.voice
 
 import com.bloodaura.core.protocol.AuraWorkspaceState
+import com.bloodaura.core.protocol.SpatialWindow
+import com.bloodaura.core.protocol.WindowKind
+import java.util.Locale
 
 /**
  * Compresses the live [AuraWorkspaceState] into a compact, model-readable summary
@@ -9,6 +12,10 @@ import com.bloodaura.core.protocol.AuraWorkspaceState
  * hardware values to act on.
  */
 object WorkspaceSummaryFormatter {
+
+    /** Large rooms keep the most actionable panels in the prompt and count the rest. */
+    private const val MAX_SUMMARY_WINDOWS = 12
+    private const val MAX_SAVED_NAMES = 12
 
     fun summarize(state: AuraWorkspaceState): String = buildString {
         append("mode=").append(state.mode.wire).append(" (").append(state.mode.label).append(")")
@@ -44,13 +51,13 @@ object WorkspaceSummaryFormatter {
         append(", gridIntensity=").append(fmt(state.xrScene.gridIntensity))
         append(", particles=").append(state.xrScene.ambientParticles).append('\n')
 
-        append("voice: voiceId=").append(state.voice.voiceId)
-        append(", language=").append(state.voice.language)
+        append("voice: voiceId=").append(field(state.voice.voiceId))
+        append(", language=").append(field(state.voice.language))
         append(", rate=").append(fmt(state.voice.speechRate))
         append(", captions=").append(state.voice.spatialCaptions)
         state.voiceClone?.let { vc ->
-            append(", cloneSession=").append(vc.voiceName)
-                .append('/').append(vc.language)
+            append(", cloneSession=").append(field(vc.voiceName))
+                .append('/').append(field(vc.language))
         }
         append('\n')
 
@@ -63,7 +70,7 @@ object WorkspaceSummaryFormatter {
         append(", palmMenuHand=").append(state.input.palmMenuHand.wire)
         append(", puckMode=").append(state.input.puckTouchpadMode.wire).append('\n')
 
-        append("focusedWindowId=").append(state.focusedWindowId ?: "none")
+        append("focusedWindowId=").append(field(state.focusedWindowId ?: "none"))
         append("; pinned=").append(state.pinnedWindowCount)
         append("; resident=").append(state.residentWindowCount)
         append("; hibernated=").append(state.hibernatedWindowCount).append('\n')
@@ -72,12 +79,13 @@ object WorkspaceSummaryFormatter {
         if (state.windows.isEmpty()) {
             append(" none")
         } else {
-            state.windows.forEach { w ->
-                append("\n  - id=").append(w.id)
+            val shown = prioritizedWindows(state)
+            shown.forEach { w ->
+                append("\n  - id=").append(field(w.id))
                 append(" title=").append(quote(w.title))
                 append(" kind=").append(w.kind.wire)
-                append(" target=").append(w.target)
-                append(" slot=").append(w.slotLabel)
+                append(" target=").append(field(safeTarget(w)))
+                append(" slot=").append(field(w.slotLabel))
                 append(" focused=").append(w.focused)
                 append(" pinned=").append(w.pinned)
                 append(" anchor=").append(w.anchorMode.wire)
@@ -86,15 +94,73 @@ object WorkspaceSummaryFormatter {
                 append(" pose=(").append(fmt(w.pose.x)).append(',').append(fmt(w.pose.y)).append(',').append(fmt(w.pose.z)).append("m")
                 append(" scale=").append(fmt(w.pose.scale)).append(" curve=").append(fmt(w.pose.curveDeg)).append("deg)")
             }
+            val omitted = state.windows.size - shown.size
+            if (omitted > 0) {
+                append("\n  - ... +").append(omitted)
+                    .append(" more windows omitted (focused, pinned and live shown first; call list_open_windows for all ids)")
+            }
         }
         if (state.snapshotNames.isNotEmpty()) {
-            append("\nsavedSnapshots: ").append(state.snapshotNames.joinToString(", "))
+            append("\nsavedSnapshots: ").append(
+                state.snapshotNames.joinToString(", ", limit = MAX_SAVED_NAMES, truncated = "… more saved") { field(it) },
+            )
         }
         append("\nstateRevision=").append(state.revision)
     }
 
-    private fun fmt(value: Float): String =
-        if (value == value.toInt().toFloat()) value.toInt().toString() else "%.2f".format(value)
+    /**
+     * Keeps prompt size bounded for large rooms without dropping the panels the
+     * agent is most likely to act on. Order inside each priority band stays stable.
+     */
+    private fun prioritizedWindows(state: AuraWorkspaceState): List<SpatialWindow> {
+        if (state.windows.size <= MAX_SUMMARY_WINDOWS) return state.windows
+        val focusedId = state.focusedWindowId ?: state.windows.firstOrNull { it.focused }?.id
+        val selected = ArrayList<SpatialWindow>(MAX_SUMMARY_WINDOWS)
+        // At most four linear passes, with no room-sized intermediate arrays.
+        for (priority in 0..3) {
+            for (window in state.windows) {
+                val band = when {
+                    window.id == focusedId || window.focused -> 0
+                    window.pinned -> 1
+                    !window.hibernated && !window.minimized -> 2
+                    else -> 3
+                }
+                if (band != priority) continue
+                selected += window
+                if (selected.size == MAX_SUMMARY_WINDOWS) return selected
+            }
+        }
+        return selected
+    }
 
-    private fun quote(text: String): String = "\"${text.replace("\"", "'")}\""
+    private fun safeTarget(window: SpatialWindow): String {
+        val target = window.target.trim()
+        if (window.kind == WindowKind.MEDIA_PLAYER && !target.contains("://")) return "media"
+        if (window.kind != WindowKind.WEB_PANEL && !target.contains("://")) return target.take(128)
+        // Omit user info, paths, fragments and query strings from the model context.
+        return target.substringAfter("://").substringBefore('/').substringBefore('?')
+            .substringBefore('#').substringAfterLast('@').take(128)
+    }
+
+    private fun fmt(value: Float): String =
+        if (value == value.toInt().toFloat()) value.toInt().toString()
+        else "%.2f".format(Locale.ROOT, value)
+
+    private fun field(text: String): String = buildString {
+        for (ch in text.take(128)) {
+            append(when {
+                ch.isISOControl() || ch == '\u2028' || ch == '\u2029' -> ' '
+                ch == '<' -> '‹'
+                ch == '>' -> '›'
+                ch == '"' -> '\''
+                else -> ch
+            })
+        }
+        if (text.length > length) {
+            if (last().isHighSurrogate()) deleteCharAt(lastIndex)
+            append('…')
+        }
+    }
+
+    private fun quote(text: String): String = "\"${field(text)}\""
 }

@@ -428,6 +428,25 @@ class ShellBehaviorTest : ShellHarness() {
         assertEquals(listOf("recenter"), worlds.opened.single { it.touchable }.calls)
     }
 
+    @Test fun overlaysPauseBothWorldsAndDismissWithoutReopeningThem() {
+        run(LaunchBloodXrWorldCommand("aura-solar"), LaunchBloodXrWorldCommand("aura-zen"))
+        show()
+        rule.waitForIdle()
+        val original = worlds.opened.toList()
+        assertEquals(2, original.size)
+        for (label in listOf("Settings", "Apps", "Quick wheel")) {
+            assertTrue(original.none { it.pausedByOverlay })
+            tap(label)
+            rule.waitForIdle()
+            assertTrue(label, original.all { it.pausedByOverlay })
+            back()
+            rule.waitForIdle()
+            assertEquals(original, worlds.opened)
+            assertTrue(label, original.none { it.pausedByOverlay })
+            rule.onAllNodes(hasTestTag("world")).assertCountEquals(2)
+        }
+    }
+
     @Test fun steppingIntoAWorldAndBack() {
         run(LaunchBloodXrWorldCommand("aura-zen"))
         show()

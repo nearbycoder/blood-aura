@@ -450,6 +450,48 @@ object BloodXrCatalog {
     }
 }
 
+/** Shared launcher fallback order and display names for known Android packages. */
+object AndroidAppCatalog {
+    val defaults = mapOf(
+        "com.android.chrome" to "Chrome",
+        "com.google.android.youtube" to "YouTube",
+        "com.google.android.apps.youtube.music" to "YouTube Music",
+        "com.spotify.music" to "Spotify",
+        "com.netflix.mediaclient" to "Netflix",
+        "com.google.android.gm" to "Gmail",
+        "com.google.android.apps.docs" to "Drive",
+        "com.google.android.calendar" to "Calendar",
+        "com.google.android.apps.maps" to "Maps",
+        "com.google.android.apps.photos" to "Photos",
+        "com.google.android.apps.messaging" to "Messages",
+        "com.discord" to "Discord",
+        "com.slack" to "Slack",
+        "com.android.settings" to "Settings",
+        "com.android.deskclock" to "Clock",
+    )
+    private val labels = defaults + mapOf(
+        "com.android.camera" to "Camera",
+        "com.android.calculator2" to "Calculator",
+        "org.mozilla.firefox" to "Firefox",
+        "com.microsoft.office.officehubrow" to "Office",
+        "com.google.android.apps.nexuslauncher" to "Launcher",
+    )
+    private val byName = defaults.entries.associate { (pkg, label) -> label.lowercase() to pkg }
+
+    fun labelFor(packageName: String): String? = labels[packageName.lowercase()]
+
+    /** Let the device resolve other labels such as Camera or Calculator. */
+    fun packageFor(name: String): String? {
+        val key = name.trim().lowercase()
+        if (key in labels) return key
+        return byName[key] ?: when (key) {
+            "google chrome", "google drive", "google calendar", "google maps", "google photos" ->
+                byName[key.removePrefix("google ")]
+            else -> null
+        }
+    }
+}
+
 /** Catalog of the remote / web apps surfaced by the launcher drawer. */
 object WebAppCatalog {
     data class Entry(val id: String, val label: String, val url: String, val category: String)

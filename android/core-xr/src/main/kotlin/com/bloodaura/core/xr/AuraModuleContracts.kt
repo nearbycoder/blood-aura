@@ -83,6 +83,9 @@ interface WorldView {
     val view: View
     val status: StateFlow<WorldStatus>
 
+    /** A shell overlay covers the view. Retain its last frame and simulation until dismissed. */
+    fun setCovered(covered: Boolean) = Unit
+
     /** Back to where the person started. */
     fun recenter()
 

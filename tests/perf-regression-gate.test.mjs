@@ -260,7 +260,7 @@ test('synthetic SLA failures mark the gate failed and render failure diagnostics
   }
 
   const text = formatPerfReport(synthetic);
-  assert.match(text, /Verdict: FAIL — 0\/4 workloads failed the performance regression gate\./);
+  assert.match(text, /Verdict: FAIL — 4\/4 workloads failed the performance regression gate\./);
   assert.match(text, /Failures:/);
   assert.match(text, /protocol-commands: p99 .* exceeds SLA/);
   assert.match(text, /wasm-steady-state: p99 .* exceeds SLA/);

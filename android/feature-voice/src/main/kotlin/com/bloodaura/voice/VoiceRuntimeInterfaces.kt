@@ -59,7 +59,7 @@ interface VoiceTtsEngine : Closeable {
         language: String,
     ): Result<NeuTtsVoice>
 
-    fun deleteClonedVoice(voiceId: String): Boolean = false
+    suspend fun deleteClonedVoice(voiceId: String): Boolean = false
 
     fun refreshClonedVoices() {}
 
@@ -88,7 +88,7 @@ class NeuTtsVoiceEngineAdapter(
         language: String,
     ): Result<NeuTtsVoice> = engine.cloneVoice(displayName, samples, sampleRate, transcript, language)
 
-    override fun deleteClonedVoice(voiceId: String): Boolean = engine.deleteClonedVoice(voiceId)
+    override suspend fun deleteClonedVoice(voiceId: String): Boolean = engine.deleteClonedVoice(voiceId)
 
     override fun refreshClonedVoices() = engine.refreshClonedVoices()
 

@@ -54,6 +54,16 @@ class GazeTest {
     }
 
     @Test
+    fun badAndStationaryReadingsDoNotMoveTheViewOrLoseThePreviousHeading() {
+        gaze.turned(held(0.0, 0.0))
+        assertNull(gaze.turned(held(0.0, 0.0)))
+        assertNull(gaze.turned(floatArrayOf(1f)))
+        assertNull(gaze.turned(floatArrayOf(0f, Float.NaN, 0f, 1f)))
+        assertNull(gaze.turned(floatArrayOf(0f, 0f, 0f, Float.POSITIVE_INFINITY)))
+        assertTurn(0.3, 0.1, gaze.turned(held(0.3, 0.1)))
+    }
+
+    @Test
     fun forgettingStartsAgain() {
         gaze.turned(held(0.0, 0.0))
         gaze.forget()

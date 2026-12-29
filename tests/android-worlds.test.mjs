@@ -84,7 +84,28 @@ test('touches become a head and hands', { skip: !has('g++') && 'needs g++' }, ()
   }
 });
 
-test('all bundled worlds draw completely with both instance binding paths', (t) => {
+test('native world lifetime, streaming revisions and context re-uploads', (t) => {
+  const work = mkdtempSync(path.join(tmpdir(), 'aura-module-'));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const probe = spawnSync('g++', ['-x', 'c++', '-fsyntax-only', '-'], {
+    input: '#include <GLES3/gl3.h>\n', encoding: 'utf8',
+  });
+  if (process.platform !== 'linux' || probe.status !== 0) {
+    const reason = 'needs Linux, g++ and GLES headers';
+    if (process.env.AURA_REQUIRE_RENDERER === '1') assert.fail(reason);
+    return t.skip(reason);
+  }
+  const cpp = path.join(ROOT, 'android/native-bloodxr/src/main/cpp');
+  const program = path.join(work, 'world_module_check');
+  const built = spawnSync('g++', ['-std=c++20', '-O1', '-Wall', '-Wextra', '-Werror', '-rdynamic', '-I', cpp,
+    path.join(ROOT, 'android/native-bloodxr/src/test/cpp/world_module_check.cpp'),
+    path.join(cpp, 'render/world_module.cpp'), '-ldl', '-o', program], { encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stderr);
+  const ran = spawnSync(program, { encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stdout + ran.stderr);
+});
+
+test('all bundled worlds draw completely and survive graphics suspension with both instance binding paths', (t) => {
   const required = process.env.AURA_REQUIRE_RENDERER === '1';
   const unavailable = (reason) => required ? assert.fail(reason) : t.skip(reason);
   const blood = process.env.BLOOD_BIN || path.join(homedir(), '.blood/bin/blood');
@@ -109,11 +130,12 @@ test('all bundled worlds draw completely with both instance binding paths', (t) 
     for (const version of ['3.0', '3.2']) {
       const picture = path.join(work, `${id}-${version}.ppm`);
       const ran = spawnSync(program, [path.join(work, libraryName(id)), picture, '60', '320', '200', String(pitches[id])], {
-        encoding: 'utf8', env: { ...process.env, MESA_GLES_VERSION_OVERRIDE: version },
+        encoding: 'utf8', env: { ...process.env, MESA_GLES_VERSION_OVERRIDE: version, AURA_VERIFY_CONTEXT_RESTORE: '1' },
       });
       if (ran.status === 77) return unavailable(`no graphics for GLES ${version}`);
       assert.equal(ran.status, 0, ran.stderr);
-      const { draws, skipped, glError, gles, sounds } = JSON.parse(ran.stdout);
+      const { draws, skipped, glError, gles, sounds, restored } = JSON.parse(ran.stdout);
+      assert.equal(restored, true, `${id} must redraw the same frame in a new GLES ${version} context`);
       if (id === 'aura-beats' || id === 'aura-synth') assert.ok(sounds > 0, `${id} produced no audible events`);
       if (required) assert.equal(gles, version, 'Mesa must exercise both GLES paths');
       assert.ok(draws >= 4, `${id} drew ${draws}`);

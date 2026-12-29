@@ -110,15 +110,18 @@ class SpatialLayoutEngine {
         preservePinned: Boolean = false,
         currentPoses: List<SpatialPose> = emptyList(),
     ): LayoutSolution {
-        val clampedRadius = radiusMeters.coerceIn(
+        val safeRadius = if (radiusMeters.isNaN()) layout.defaultRadiusMeters else radiusMeters
+        val clampedRadius = safeRadius.coerceIn(
             AuraHardwareProfile.MIN_RADIUS_METERS,
             AuraHardwareProfile.MAX_RADIUS_METERS,
         )
-        val curve = (curvatureDeg ?: layout.defaultCurvatureDeg).coerceIn(
+        val requestedCurve = curvatureDeg?.takeUnless { it.isNaN() } ?: layout.defaultCurvatureDeg
+        val curve = requestedCurve.coerceIn(
             AuraHardwareProfile.MIN_CURVE_DEG,
             AuraHardwareProfile.MAX_CURVE_DEG,
         )
-        val n = windows.size
+        val sanitizedWindows = sanitizeWindows(windows)
+        val n = sanitizedWindows.size
         if (n == 0) {
             return LayoutSolution(
                 layout = layout,
@@ -129,21 +132,25 @@ class SpatialLayoutEngine {
         }
         val focus = ((focusedIndex % n) + n) % n
         val draft: Draft = when (layout) {
-            WorkspaceLayout.PANORAMIC_ARC -> solvePanoramicArc(windows, clampedRadius, curve, focus)
-            WorkspaceLayout.CINEMA_HERO -> solveCinemaHero(windows, clampedRadius, curve, focus)
-            WorkspaceLayout.TIERED_WALL -> solveTieredWall(windows, clampedRadius, curve, focus)
-            WorkspaceLayout.CAROUSEL_RING -> solveCarouselRing(windows, clampedRadius, curve, focus)
-            WorkspaceLayout.GAMING_COCKPIT -> solveGamingCockpit(windows, clampedRadius, curve, focus)
-            WorkspaceLayout.STACKED_FOCUS -> solveStackedFocus(windows, clampedRadius, curve, focus)
+            WorkspaceLayout.PANORAMIC_ARC -> solvePanoramicArc(sanitizedWindows, clampedRadius, curve, focus)
+            WorkspaceLayout.CINEMA_HERO -> solveCinemaHero(sanitizedWindows, clampedRadius, curve, focus)
+            WorkspaceLayout.TIERED_WALL -> solveTieredWall(sanitizedWindows, clampedRadius, curve, focus)
+            WorkspaceLayout.CAROUSEL_RING -> solveCarouselRing(sanitizedWindows, clampedRadius, curve, focus)
+            WorkspaceLayout.GAMING_COCKPIT -> solveGamingCockpit(sanitizedWindows, clampedRadius, curve, focus)
+            WorkspaceLayout.STACKED_FOCUS -> solveStackedFocus(sanitizedWindows, clampedRadius, curve, focus)
         }
         val placements = draft.placements
 
-        val finalPlacements = if (preservePinned && currentPoses.size == n) {
+        val finalPlacements = if (preservePinned && currentPoses.size == n && sanitizedWindows.any { it.pinned }) {
             placements.map { placement ->
-                val original = windows[placement.index]
+                val original = sanitizedWindows[placement.index]
                 if (original.pinned) {
                     val pose = currentPoses[placement.index]
-                    evaluate(placement.index, pose, placement.slotLabel)
+                    if (pose.isFiniteLayoutPose()) {
+                        evaluate(placement.index, pose, placement.slotLabel)
+                    } else {
+                        placement
+                    }
                 } else {
                     placement
                 }
@@ -169,7 +176,6 @@ class SpatialLayoutEngine {
         focusedIndex: Int,
     ): Draft {
         val n = windows.size
-        val widths = windows.map { it.widthMeters.coerceAtLeast(0.2f) }
 
         if (n <= 3) {
             // Fit the whole group inside the 54° comfort cone by solving for radius.
@@ -177,7 +183,7 @@ class SpatialLayoutEngine {
             //   Σ 2·atan(w_i / 2r) + (n-1)·GAP <= 54°
             val available = AuraHardwareProfile.COMFORT_CONE_H_DEG
             fun totalAngleAt(r: Float): Float =
-                widths.sumOf { angularWidthDeg(it, r).toDouble() }.toFloat() + GAP_DEG * (n - 1)
+                windows.sumOf { angularWidthDeg(it.widthMeters, r).toDouble() }.toFloat() + GAP_DEG * (n - 1)
 
             var radius = requestedRadius
             if (totalAngleAt(radius) > available) {
@@ -197,7 +203,7 @@ class SpatialLayoutEngine {
                 AuraHardwareProfile.MIN_RADIUS_METERS,
                 AuraHardwareProfile.MAX_RADIUS_METERS,
             )
-            val angularWidths = widths.map { angularWidthDeg(it, radius) }
+            val angularWidths = windows.map { angularWidthDeg(it.widthMeters, radius) }
             val totalAngle = angularWidths.sum() + GAP_DEG * (n - 1)
             // Slot centres, left → right.
             val slotCenters = FloatArray(n)
@@ -238,7 +244,7 @@ class SpatialLayoutEngine {
         }
 
         // 4+ windows: centred horizontal arc with unlimited wrap-around ring.
-        val avgWidth = widths.average().toFloat()
+        val avgWidth = (windows.sumOf { it.widthMeters.toDouble() } / n).toFloat()
         val avgAngularAtBase = angularWidthDeg(avgWidth, requestedRadius)
         var pitch = max(avgAngularAtBase + GAP_DEG, MIN_ARC_PITCH_DEG)
         var radius = requestedRadius
@@ -295,40 +301,38 @@ class SpatialLayoutEngine {
         val maxFitWidth = AuraHardwareProfile.widthForDegrees(AuraHardwareProfile.FOV_HORIZONTAL_DEG * 0.86f, radius)
         val heroWidth = max(heroSpec.widthMeters * 2.0f, HERO_MIN_WIDTH_METERS)
             .coerceAtMost(min(AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS, maxFitWidth))
-        val result = arrayOfNulls<WindowPlacement>(n)
-        val heroPose = heroSpec.copy(widthMeters = heroWidth)
-        result[focusedIndex] = sphericalPlacement(
+        val mainPlacement = sphericalPlacement(
             index = focusedIndex,
             yawDeg = 0f,
             elevationDeg = -2f,
             radius = radius,
-            spec = heroPose,
+            spec = heroSpec,
+            widthMeters = heroWidth,
             curveDeg = heroCurve,
             slotLabel = "hero",
         )
-
-        val auxIndices = (0 until n).filter { it != focusedIndex }
-        val m = auxIndices.size
-        if (m > 0) {
-            val auxRadius = (radius * 0.9f).coerceAtLeast(1.8f)
-            val pitch = if (m <= 1) 0f else min(16f, 64f / (m - 1).coerceAtLeast(1))
-            auxIndices.forEachIndexed { j, windowIndex ->
-                val spec = windows[windowIndex]
-                val rawYaw = (j - (m - 1) / 2f) * pitch
-                val yaw = wrapAngle(rawYaw).coerceIn(-38f, 38f)
-                val auxWidth = min(spec.widthMeters, heroWidth * 0.45f)
-                result[windowIndex] = sphericalPlacement(
-                    index = windowIndex,
-                    yawDeg = yaw,
-                    elevationDeg = -13.5f,
-                    radius = auxRadius,
-                    spec = spec.copy(widthMeters = auxWidth),
-                    curveDeg = min(spec.curveDeg ?: curve, 20f),
-                    slotLabel = if (yaw < 0f) "aux_left_${j / 2 + 1}" else "aux_right_${j / 2 + 1}",
-                )
-            }
+        val m = n - 1
+        val auxRadius = (radius * 0.9f).coerceAtLeast(1.8f)
+        val pitch = if (m <= 1) 0f else min(16f, 64f / (m - 1).coerceAtLeast(1))
+        val result = List(n) { windowIndex ->
+            if (windowIndex == focusedIndex) return@List mainPlacement
+            val j = if (windowIndex < focusedIndex) windowIndex else windowIndex - 1
+            val spec = windows[windowIndex]
+            val rawYaw = (j - (m - 1) / 2f) * pitch
+            val yaw = wrapAngle(rawYaw).coerceIn(-38f, 38f)
+            val auxWidth = min(spec.widthMeters, heroWidth * 0.45f)
+            sphericalPlacement(
+                index = windowIndex,
+                yawDeg = yaw,
+                elevationDeg = -13.5f,
+                radius = auxRadius,
+                spec = spec,
+                widthMeters = auxWidth,
+                curveDeg = min(spec.curveDeg ?: curve, 20f),
+                slotLabel = if (yaw < 0f) "aux_left_${j / 2 + 1}" else "aux_right_${j / 2 + 1}",
+            )
         }
-        return Draft(result.filterNotNull(), radius)
+        return Draft(result, radius)
     }
 
     // ── 3. Tiered Wall ───────────────────────────────────────────────────────
@@ -368,32 +372,21 @@ class SpatialLayoutEngine {
 
         // Cell order: focused window goes in the middle cell of the top row.
         val centerCol = (cols - 1) / 2
-        data class Cell(val row: Int, val col: Int)
-        val cells = ArrayList<Cell>(cols * rows)
-        cells += Cell(0, centerCol)
-        for (r in 0 until rows) {
-            for (c in 0 until cols) {
-                if (r == 0 && c == centerCol) continue
-                cells += Cell(r, c)
+        // Map directly to row-major cells, skipping the one occupied by
+        // the focused window. This keeps placement order without a final sort.
+        val result = List(n) { windowIndex ->
+            val other = if (windowIndex < focusedIndex) windowIndex else windowIndex - 1
+            val cell = when {
+                windowIndex == focusedIndex -> centerCol
+                other < centerCol -> other
+                else -> other + 1
             }
-        }
-        val order = listOf(focusedIndex) + (0 until n).filter { it != focusedIndex }
-
-        val result = ArrayList<WindowPlacement>(n)
-        for ((slot, windowIndex) in order.withIndex()) {
-            val cell = cells[slot]
+            val col = cell % cols
+            val row = cell / cols
             val spec = windows[windowIndex]
-            val x = (cell.col - (cols - 1) / 2f) * (maxW + gapX)
-            val y = ((rows - 1) / 2f - cell.row) * (maxH + gapY)
-            val z = radius + cell.row * rowDepth
-            val width = spec.widthMeters.coerceIn(
-                AuraHardwareProfile.MIN_WINDOW_WIDTH_METERS,
-                AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS,
-            )
-            val aspect = spec.aspectRatio.coerceIn(
-                AuraHardwareProfile.MIN_ASPECT_RATIO,
-                AuraHardwareProfile.MAX_ASPECT_RATIO,
-            )
+            val x = (col - (cols - 1) / 2f) * (maxW + gapX)
+            val y = ((rows - 1) / 2f - row) * (maxH + gapY)
+            val z = radius + row * rowDepth
             val yawDeg = radiansToDegrees(atan2(x, z))
             val pitchDeg = -radiansToDegrees(atan2(y, hypot(x, z)))
             val pose = SpatialPose(
@@ -403,22 +396,22 @@ class SpatialLayoutEngine {
                 yawDeg = yawDeg,
                 pitchDeg = pitchDeg,
                 scale = 1f,
-                widthMeters = width,
-                aspectRatio = aspect,
+                widthMeters = spec.widthMeters,
+                aspectRatio = spec.aspectRatio,
                 curveDeg = (spec.curveDeg ?: min(curve, 18f)).coerceIn(
                     AuraHardwareProfile.MIN_CURVE_DEG,
                     AuraHardwareProfile.MAX_CURVE_DEG,
                 ),
             )
             val slotLabel = when {
-                cell.row == 0 && cell.col == centerCol -> "focus"
-                cell.col < centerCol -> "tier_${cell.row}_left"
-                cell.col > centerCol -> "tier_${cell.row}_right"
-                else -> "tier_${cell.row}_center"
+                row == 0 && col == centerCol -> "focus"
+                col < centerCol -> "tier_${row}_left"
+                col > centerCol -> "tier_${row}_right"
+                else -> "tier_${row}_center"
             }
-            result += evaluate(windowIndex, pose, slotLabel)
+            evaluate(windowIndex, pose, slotLabel)
         }
-        return Draft(result.sortedBy { it.index }, radius)
+        return Draft(result, radius)
     }
 
     // ── 4. Carousel Ring ─────────────────────────────────────────────────────
@@ -450,7 +443,8 @@ class SpatialLayoutEngine {
                 yawDeg = angle,
                 elevationDeg = 0f,
                 radius = radius,
-                spec = spec.copy(widthMeters = width),
+                spec = spec,
+                widthMeters = width,
                 curveDeg = spec.curveDeg ?: curve,
                 slotLabel = if (i == focusedIndex) "ring_front" else "ring_$i",
             )
@@ -475,19 +469,21 @@ class SpatialLayoutEngine {
         val maxFitWidth = AuraHardwareProfile.widthForDegrees(AuraHardwareProfile.FOV_HORIZONTAL_DEG * 0.84f, radius)
         val mainWidth = max(mainSpec.widthMeters * 1.6f, 1.45f)
             .coerceAtMost(min(AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS, maxFitWidth))
-        val result = arrayOfNulls<WindowPlacement>(n)
-        result[focusedIndex] = sphericalPlacement(
+        val mainPlacement = sphericalPlacement(
             index = focusedIndex,
             yawDeg = 0f,
             elevationDeg = 1f,
             radius = radius,
-            spec = mainSpec.copy(widthMeters = mainWidth, aspectRatio = 16f / 9f),
+            spec = mainSpec,
+            widthMeters = mainWidth,
+            aspectRatio = 16f / 9f,
             curveDeg = mainSpec.curveDeg ?: curve,
             slotLabel = "cockpit_main",
         )
-        val auxIndices = (0 until n).filter { it != focusedIndex }
         val auxRadius = (radius * 0.85f).coerceAtLeast(1.4f)
-        auxIndices.forEachIndexed { j, windowIndex ->
+        val result = List(n) { windowIndex ->
+            if (windowIndex == focusedIndex) return@List mainPlacement
+            val j = if (windowIndex < focusedIndex) windowIndex else windowIndex - 1
             val spec = windows[windowIndex]
             val pair = j / 2
             val side = if (j % 2 == 0) -1f else 1f
@@ -495,17 +491,18 @@ class SpatialLayoutEngine {
             // Alternate dash row (below) and upper HUD row (above) so 12+ panels stay legible.
             val elevation = if (pair % 2 == 0) -12.5f else 10.5f
             val auxWidth = min(spec.widthMeters, mainWidth * 0.55f)
-            result[windowIndex] = sphericalPlacement(
+            sphericalPlacement(
                 index = windowIndex,
                 yawDeg = yaw,
                 elevationDeg = elevation,
                 radius = auxRadius,
-                spec = spec.copy(widthMeters = auxWidth),
+                spec = spec,
+                widthMeters = auxWidth,
                 curveDeg = min(spec.curveDeg ?: curve, 18f),
                 slotLabel = if (side < 0f) "cockpit_left_${pair + 1}" else "cockpit_right_${pair + 1}",
             )
         }
-        return Draft(result.filterNotNull(), radius)
+        return Draft(result, radius)
     }
 
     // ── 6. Stacked Focus ─────────────────────────────────────────────────────
@@ -526,39 +523,94 @@ class SpatialLayoutEngine {
         val mainWidth = max(mainSpec.widthMeters * 1.25f, 0.95f).coerceAtMost(
             min(AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS, maxFitWidth.coerceAtLeast(mainSpec.widthMeters)),
         )
-        val result = arrayOfNulls<WindowPlacement>(n)
-        result[focusedIndex] = sphericalPlacement(
+        val mainPlacement = sphericalPlacement(
             index = focusedIndex,
             yawDeg = 0f,
             elevationDeg = 0f,
             radius = radius,
-            spec = mainSpec.copy(widthMeters = mainWidth),
+            spec = mainSpec,
+            widthMeters = mainWidth,
             curveDeg = mainSpec.curveDeg ?: min(curve, 12f),
             slotLabel = "focus_main",
         )
-        val auxIndices = (0 until n).filter { it != focusedIndex }
-        auxIndices.forEachIndexed { j, windowIndex ->
+        val result = List(n) { windowIndex ->
+            if (windowIndex == focusedIndex) return@List mainPlacement
+            val j = if (windowIndex < focusedIndex) windowIndex else windowIndex - 1
             val spec = windows[windowIndex]
             val pair = j / 2
             val side = if (j % 2 == 0) -1f else 1f
-            val yaw = (side * (22f + 11f * pair)).coerceAtMost(80f)
+            val yaw = side * (22f + 11f * pair).coerceAtMost(80f)
             val auxRadius = radius + 0.5f + 0.35f * pair
             val elevation = if ((j / 2) % 2 == 1) 6f else -3f
             val auxWidth = spec.widthMeters * 0.85f
-            result[windowIndex] = sphericalPlacement(
+            sphericalPlacement(
                 index = windowIndex,
                 yawDeg = yaw,
                 elevationDeg = elevation,
                 radius = auxRadius,
-                spec = spec.copy(widthMeters = auxWidth),
+                spec = spec,
+                widthMeters = auxWidth,
                 curveDeg = spec.curveDeg ?: min(curve, 12f),
                 slotLabel = if (side < 0f) "focus_left_${pair + 1}" else "focus_right_${pair + 1}",
             )
         }
-        return Draft(result.filterNotNull(), radius)
+        return Draft(result, radius)
     }
 
     // ── Shared math ──────────────────────────────────────────────────────────
+
+    /** A normal relayout reuses every spec. Only corrupt or out-of-range entries need repair. */
+    private fun sanitizeWindows(windows: List<LayoutWindowSpec>): List<LayoutWindowSpec> {
+        var repaired: MutableList<LayoutWindowSpec>? = null
+        windows.forEachIndexed { index, spec ->
+            val width = sanitizeWindowWidth(spec.widthMeters)
+            val aspect = sanitizeAspectRatio(spec.aspectRatio)
+            val curve = sanitizeCurveOverride(spec.curveDeg)
+            if (width != spec.widthMeters || aspect != spec.aspectRatio || curve != spec.curveDeg) {
+                val copy = repaired ?: windows.toMutableList().also { repaired = it }
+                copy[index] = spec.copy(widthMeters = width, aspectRatio = aspect, curveDeg = curve)
+            }
+        }
+        return repaired ?: windows
+    }
+
+    private fun sanitizeWindowWidth(value: Float): Float =
+        if (value.isNaN()) {
+            AuraHardwareProfile.DEFAULT_WINDOW_WIDTH_METERS
+        } else {
+            value.coerceIn(
+                AuraHardwareProfile.MIN_WINDOW_WIDTH_METERS,
+                AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS,
+            )
+        }
+
+    private fun sanitizeAspectRatio(value: Float): Float =
+        if (value.isNaN()) {
+            AuraHardwareProfile.DEFAULT_ASPECT_RATIO
+        } else {
+            value.coerceIn(
+                AuraHardwareProfile.MIN_ASPECT_RATIO,
+                AuraHardwareProfile.MAX_ASPECT_RATIO,
+            )
+        }
+
+    private fun sanitizeCurveOverride(value: Float?): Float? =
+        value?.takeUnless { it.isNaN() }?.coerceIn(
+            AuraHardwareProfile.MIN_CURVE_DEG,
+            AuraHardwareProfile.MAX_CURVE_DEG,
+        )
+
+    private fun SpatialPose.isFiniteLayoutPose(): Boolean =
+        x.isFinite() &&
+            y.isFinite() &&
+            z.isFinite() &&
+            yawDeg.isFinite() &&
+            pitchDeg.isFinite() &&
+            scale.isFinite() &&
+            widthMeters.isFinite() &&
+            aspectRatio.isFinite() &&
+            curveDeg.isFinite() &&
+            distanceMeters.isFinite()
 
     private fun sphericalPlacement(
         index: Int,
@@ -568,15 +620,9 @@ class SpatialLayoutEngine {
         spec: LayoutWindowSpec,
         curveDeg: Float,
         slotLabel: String,
+        widthMeters: Float = spec.widthMeters,
+        aspectRatio: Float = spec.aspectRatio,
     ): WindowPlacement {
-        val width = spec.widthMeters.coerceIn(
-            AuraHardwareProfile.MIN_WINDOW_WIDTH_METERS,
-            AuraHardwareProfile.MAX_WINDOW_WIDTH_METERS,
-        )
-        val aspect = spec.aspectRatio.coerceIn(
-            AuraHardwareProfile.MIN_ASPECT_RATIO,
-            AuraHardwareProfile.MAX_ASPECT_RATIO,
-        )
         val pose = SpatialPose.fromSpherical(
             yawDeg = yawDeg,
             elevationDeg = elevationDeg,
@@ -584,8 +630,8 @@ class SpatialLayoutEngine {
                 AuraHardwareProfile.MIN_RADIUS_METERS,
                 AuraHardwareProfile.MAX_RADIUS_METERS,
             ),
-            widthMeters = width,
-            aspectRatio = aspect,
+            widthMeters = sanitizeWindowWidth(widthMeters),
+            aspectRatio = aspectRatio,
             curveDeg = curveDeg.coerceIn(
                 AuraHardwareProfile.MIN_CURVE_DEG,
                 AuraHardwareProfile.MAX_CURVE_DEG,
@@ -631,23 +677,27 @@ class SpatialLayoutEngine {
 
         const val HERO_MIN_WIDTH_METERS: Float = 2.4f
 
-        fun angularWidthDeg(widthMeters: Float, radiusMeters: Float): Float =
-            AuraHardwareProfile.angularWidthDeg(widthMeters, radiusMeters)
+        fun angularWidthDeg(widthMeters: Float, radiusMeters: Float): Float {
+            if (!widthMeters.isFinite() || !radiusMeters.isFinite()) return 0f
+            return AuraHardwareProfile.angularWidthDeg(widthMeters, radiusMeters)
+        }
 
         /** Wraps an integer slot offset into [-(n/2), n/2]. */
         fun wrapSlot(offset: Int, n: Int): Int {
             if (n <= 1) return 0
-            var value = offset
-            while (value > n / 2) value -= n
-            while (value < -((n - 1) / 2)) value += n
-            return value
+            val lower = -((n - 1) / 2)
+            val range = n.toLong()
+            return (Math.floorMod(offset.toLong() - lower.toLong(), range) + lower).toInt()
         }
 
         fun wrapAngle(angleDeg: Float): Float {
-            var value = angleDeg
-            while (value > 180f) value -= 360f
-            while (value <= -180f) value += 360f
-            return value
+            if (!angleDeg.isFinite()) return 0f
+            val value = angleDeg % 360f
+            return when {
+                value > 180f -> value - 360f
+                value <= -180f -> value + 360f
+                else -> value
+            }
         }
 
         private fun radiansToDegrees(radians: Float): Float = Math.toDegrees(radians.toDouble()).toFloat()

@@ -18,12 +18,26 @@ fun isGameController(sources: Int): Boolean =
     sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
         sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
+/** One input device as Android reports it, reduced to what controller discovery needs. */
+internal data class GameControllerDevice(
+    val name: String?,
+    val sources: Int,
+    val isVirtual: Boolean,
+)
+
+/** First physical game controller with a usable name, skipping virtual, unnamed and non-gamepad devices. */
+internal fun firstGameControllerName(devices: Sequence<GameControllerDevice>): String? =
+    devices
+        .filter { !it.isVirtual && isGameController(it.sources) }
+        .mapNotNull { device -> device.name?.takeIf { it.isNotBlank() } }
+        .firstOrNull()
+
 /** Name of the first connected game controller, kept current as controllers come and go. */
 @Composable
 fun rememberGameControllerName(): String? {
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(Context.INPUT_SERVICE) as? InputManager }
-    var name by remember { mutableStateOf(manager?.controllerName()) }
+    var name by remember(manager) { mutableStateOf<String?>(null) }
     DisposableEffect(manager) {
         val listener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) = refresh()
@@ -31,15 +45,18 @@ fun rememberGameControllerName(): String? {
             override fun onInputDeviceChanged(deviceId: Int) = refresh()
             private fun refresh() { name = manager?.controllerName() }
         }
-        manager?.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
+        if (manager != null) {
+            manager.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
+            // Register first so the single initial scan cannot miss a connection event.
+            name = manager.controllerName()
+        }
         onDispose { manager?.unregisterInputDeviceListener(listener) }
     }
     return name
 }
 
-private fun InputManager.controllerName(): String? = inputDeviceIds
-    .asSequence()
-    .mapNotNull { getInputDevice(it) }
-    .firstOrNull { !it.isVirtual && isGameController(it.sources) }
-    ?.name
-    ?.takeIf { it.isNotBlank() }
+private fun InputManager.controllerName(): String? = firstGameControllerName(
+    inputDeviceIds.asSequence()
+        .mapNotNull { getInputDevice(it) }
+        .map { device -> GameControllerDevice(device.name, device.sources, device.isVirtual) },
+)

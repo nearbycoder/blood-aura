@@ -32,6 +32,7 @@ export function normalizePrompt(text) {
     .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -39,14 +40,6 @@ export function normalizePrompt(text) {
 // Both strings are normalized once by the caller. Keep whole-word boundaries
 // without compiling a regular expression for every catalog alias on every turn.
 const wordChar = /[a-z0-9]/;
-function findWordIndex(text, word, from = 0) {
-  if (!word) return -1;
-  for (let i = text.indexOf(word, from); i !== -1; i = text.indexOf(word, i + 1)) {
-    const end = i + word.length;
-    if ((i === 0 || !wordChar.test(text[i - 1])) && (end === text.length || !wordChar.test(text[end]))) return i;
-  }
-  return -1;
-}
 
 const OFF_RE = /\b(off|disable[ds]?|hide[n]?|hidden|without|no|not|don't|dont|stop|deactivate|kill|remove|muted?)\b/;
 const ON_RE = /\b(on|enable[ds]?|show|shown|visible|with|activate|keep|turn on|switch on)\b/;
@@ -70,13 +63,13 @@ function polarityAround(text, index, fallback = true) {
   return fallback;
 }
 
+const TITLE_MINOR_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to']);
 function titleCase(text) {
-  const minor = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to']);
   return String(text)
     .trim()
     .split(/\s+/)
     .filter(Boolean)
-    .map((word, index) => (index > 0 && minor.has(word.toLowerCase()) ? word.toLowerCase() : word[0].toUpperCase() + word.slice(1)))
+    .map((word, index) => (index > 0 && TITLE_MINOR_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word[0].toUpperCase() + word.slice(1)))
     .join(' ');
 }
 
@@ -101,14 +94,38 @@ for (const app of APPS) {
 }
 APP_ALIAS_INDEX.sort((a, b) => b.alias.length - a.alias.length || a.alias.localeCompare(b.alias));
 
+// Bucket aliases by their first word so matching only visits candidates for
+// tokens actually present in the prompt instead of rescanning for every alias.
+const APP_ALIASES_BY_FIRST = new Map();
+for (const entry of APP_ALIAS_INDEX) {
+  const space = entry.alias.indexOf(' ');
+  const first = space === -1 ? entry.alias : entry.alias.slice(0, space);
+  let list = APP_ALIASES_BY_FIRST.get(first);
+  if (!list) APP_ALIASES_BY_FIRST.set(first, (list = []));
+  list.push(entry);
+}
+
 /** Finds every app alias mention, never double-counting inside a longer alias. */
 export function findAppMentions(text) {
+  return findAppMentionsNormalized(normalizePrompt(text));
+}
+
+// Internal path for callers that already normalized the prompt once.
+function findAppMentionsNormalized(normalized) {
   // Fold punctuation/hyphens to spaces in place so alias indices still line up with the raw prompt.
-  const p = normalizePrompt(text).replace(/[^a-z0-9]+/g, (match) => ' '.repeat(match.length));
+  const p = normalized.replace(/[^a-z0-9]+/g, (match) => ' '.repeat(match.length));
   const raw = [];
-  for (const { app, alias } of APP_ALIAS_INDEX) {
-    for (let start = findWordIndex(p, alias); start >= 0; start = findWordIndex(p, alias, start + alias.length)) {
-      raw.push({ app, alias, index: start, end: start + alias.length });
+  const tokenRe = /[a-z0-9]+/g;
+  let token;
+  while ((token = tokenRe.exec(p))) {
+    const candidates = APP_ALIASES_BY_FIRST.get(token[0]);
+    if (!candidates) continue;
+    const start = token.index;
+    for (const { app, alias } of candidates) {
+      if (!p.startsWith(alias, start)) continue;
+      const end = start + alias.length;
+      if (end < p.length && wordChar.test(p[end])) continue;
+      raw.push({ app, alias, index: start, end });
     }
   }
   raw.sort((a, b) => b.alias.length - a.alias.length || a.index - b.index);
@@ -214,18 +231,19 @@ function detectWorldLaunches(p, mentions) {
 
 // ── Mode detection ──────────────────────────────────────────────────────────
 
+const MODE_PATTERNS = [
+  ['command_center', /\bcommand\s+cent(?:er|re)\b/],
+  ['imax_cinema', /\bimax\b|\bcinema\s+mode\b|\btheat(?:er|re)\s+mode\b|\bmovie\s+mode\b|\b(?:switch|go|change|enter|take\s+me|put\s+me|back)\s+(?:in)?to\s+(?:the\s+)?cinema\b|\b(?:change|set)\s+(?:the\s+)?mode\s+to\s+cinema\b/],
+  ['hyper_gaming', /\bhyper[\s-]?gaming\b|\bgaming\s+mode\b|\bgame\s+mode\b|\bgamer\s+mode\b|\b120\s*hz\s+gaming\b/],
+  ['focus_pod', /\bfocus\s+pod\b|\bfocus\s+mode\b|\bdeep\s+work\s+mode\b/],
+  ['spatial_party', /\bspatial\s+sandbox\b|\bsandbox\s+mode\b|\bspatial\s+party\b|\bparty\s+mode\b|\bmixed[\s-]reality\s+mode\b|\bpassthrough\s+mode\b/],
+];
+
 function detectModes(p) {
   // "Switch to YouTube Cinema" is window focus and "switch to cinema bass" is an EQ change — not the IMAX mode.
   const modeText = p.replace(/\b(?:youtube|plex)\s+cinema\b|\bcinema\s+bass\b/g, (match) => ' '.repeat(match.length));
-  const patterns = {
-    command_center: /\bcommand\s+cent(?:er|re)\b/,
-    imax_cinema: /\bimax\b|\bcinema\s+mode\b|\btheat(?:er|re)\s+mode\b|\bmovie\s+mode\b|\b(?:switch|go|change|enter|take\s+me|put\s+me|back)\s+(?:in)?to\s+(?:the\s+)?cinema\b|\b(?:change|set)\s+(?:the\s+)?mode\s+to\s+cinema\b/,
-    hyper_gaming: /\bhyper[\s-]?gaming\b|\bgaming\s+mode\b|\bgame\s+mode\b|\bgamer\s+mode\b|\b120\s*hz\s+gaming\b/,
-    focus_pod: /\bfocus\s+pod\b|\bfocus\s+mode\b|\bdeep\s+work\s+mode\b/,
-    spatial_party: /\bspatial\s+sandbox\b|\bsandbox\s+mode\b|\bspatial\s+party\b|\bparty\s+mode\b|\bmixed[\s-]reality\s+mode\b|\bpassthrough\s+mode\b/,
-  };
   const found = [];
-  for (const [id, re] of Object.entries(patterns)) {
+  for (const [id, re] of MODE_PATTERNS) {
     const match = re.exec(modeText);
     if (match) found.push({ id, index: match.index });
   }
@@ -235,23 +253,25 @@ function detectModes(p) {
 
 // ── Layout detection ────────────────────────────────────────────────────────
 
+const LAYOUT_PATTERNS = [
+  ['panoramic_arc', /\bpanoramic(?:\s+arc)?\b|\bpanorama\b|\bsemi[\s-]?circle\b|\barc\s+layout\b/],
+  ['cinema_hero', /\bcinema\s+hero\b|\bhero\s+layout\b|\bbig\s+screen\s+layout\b|\bcinema\s+layout\b/],
+  ['tiered_wall', /\btiered\s+wall\b|\bwall\s+layout\b|\bgrid\s+layout\b|\bgrid\s+wall\b|\bwall\s+of\s+(?:apps|panels|screens|windows)\b|\btiled?\s+layout\b/],
+  ['carousel_ring', /\b(?:360(?:°|[\s-]*degrees?)?[\s-]*)?carousel(?:\s+ring)?\b|\b360(?:°|[\s-]*degrees?)?[\s-]*(?:ring|carousel|layout|arc)\b|\bring\s+around\b|\bfull\s+circle\b|\b360\s+ring\b/],
+  ['gaming_cockpit', /\bgaming\s+cockpit\b|\bcockpit(?:\s+layout)?\b/],
+  ['stacked_focus', /\bstacked\s+focus\b|\bstack(?:ed)?\s+layout\b|\bdeck\s+layout\b|\bfocus\s+layout\b/],
+];
+const ARRANGE_VERB_RE = /\b(arrange|layout|organize|reorganize|tidy|reorder|line up|fan out|lay out|spread|tile)\b/;
+
 function detectLayout(p) {
-  const patterns = [
-    ['panoramic_arc', /\bpanoramic(?:\s+arc)?\b|\bpanorama\b|\bsemi[\s-]?circle\b|\barc\s+layout\b/],
-    ['cinema_hero', /\bcinema\s+hero\b|\bhero\s+layout\b|\bbig\s+screen\s+layout\b|\bcinema\s+layout\b/],
-    ['tiered_wall', /\btiered\s+wall\b|\bwall\s+layout\b|\bgrid\s+layout\b|\bgrid\s+wall\b|\bwall\s+of\s+(?:apps|panels|screens|windows)\b|\btiled?\s+layout\b/],
-    ['carousel_ring', /\b(?:360(?:°|\s*degrees?)?\s*)?carousel(?:\s+ring)?\b|\b360(?:°|\s*degrees?)?\s*(?:ring|carousel|layout|arc)\b|\bring\s+around\b|\bfull\s+circle\b|\b360\s+ring\b/],
-    ['gaming_cockpit', /\bgaming\s+cockpit\b|\bcockpit(?:\s+layout)?\b/],
-    ['stacked_focus', /\bstacked\s+focus\b|\bstack(?:ed)?\s+layout\b|\bdeck\s+layout\b|\bfocus\s+layout\b/],
-  ];
   let best = null;
-  for (const [layout, re] of patterns) {
+  for (const [layout, re] of LAYOUT_PATTERNS) {
     const match = re.exec(p);
     if (match && (!best || match.index < best.index || (match.index === best.index && layout === 'carousel_ring'))) {
       best = { layout, index: match.index };
     }
   }
-  const arrangeVerb = /\b(arrange|layout|organize|reorganize|tidy|reorder|line up|fan out|lay out|spread|tile)\b/.exec(p);
+  const arrangeVerb = ARRANGE_VERB_RE.exec(p);
   if (!best && arrangeVerb) best = { layout: 'panoramic_arc', index: arrangeVerb.index };
   if (!best) return null;
   const args = { layout: best.layout };
@@ -416,8 +436,8 @@ function detectPanelTransforms(p, mentions) {
     pin = { windowId: windowTarget, anchorMode: 'world_6dof', unpin: true };
   } else if (pinCue) {
     let anchorMode = 'world_6dof';
-    if (/\bhead[\s-]?hud\b|\bhead[\s-]?locked\b|\block(?:ed)?\s+to\s+(?:my|the)\s+head\b|\bfollows?\s+my\s+head\b/.test(p)) anchorMode = 'head_hud';
-    else if (/\bbody[\s-]?follow\b|\bfollows?\s+(?:me|my\s+body)\b|\bbody\s+anchor\b/.test(p)) anchorMode = 'body_follow';
+    if (/\bhead[\s-]?hud\b|\bhead[\s-]?locked\b|\block(?:ed)?\s+to\s+(?:my|the)\s+head\b|\bpin(?:ned)?\b[^.;]*\bto\s+(?:my|the)\s+head\b|\bfollows?\s+my\s+head\b/.test(p)) anchorMode = 'head_hud';
+    else if (/\bbody[\s-]?follow\b|\bfollows?\s+(?:me|my\s+body)\b|\bbody\s+anchor\b|\bpin(?:ned)?\b[^.;]*\bto\s+(?:my|the)\s+body\b/.test(p)) anchorMode = 'body_follow';
     pin = { windowId: windowTarget, anchorMode };
   }
 
@@ -430,8 +450,8 @@ function detectPanelTransforms(p, mentions) {
 // ── Voice, clone, theme, scene, snapshots, hands, recenter ──────────────────
 
 const LANGUAGE_PATTERNS = [
-  ['en-GB', /\b(british\s+english|uk\s+english|english\s*\(uk\)|en-gb|british\s+accent|uk\s+accent|british)\b/],
-  ['en', /\b(american\s+english|us\s+english|english\s*\(us\)|en-us|english|american\s+accent)\b/],
+  ['en-GB', /\b(?:british\s+english|uk\s+english|en-gb|british\s+accent|uk\s+accent|british)\b|\benglish\s*\(\s*uk\s*\)/],
+  ['en', /\b(?:american\s+english|us\s+english|en-us|english|american\s+accent)\b|\benglish\s*\(\s*us\s*\)/],
   ['fr', /\b(french|francais|france)\b/],
   ['de', /\b(german|deutsch|germany)\b/],
   ['es', /\b(spanish|espanol|castellano|spain)\b/],
@@ -445,6 +465,14 @@ const LANGUAGE_PATTERNS = [
 const VOICE_ALIASES = VOICES.flatMap((voice) =>
   [...new Set([normalizePrompt(voice.name), normalizePrompt(voice.id)])].map((alias) => ({ voice, alias })),
 );
+const VOICE_ALIASES_BY_TOKEN = new Map();
+for (const { voice, alias } of VOICE_ALIASES) {
+  if (!alias || /\s/.test(alias)) continue;
+  let list = VOICE_ALIASES_BY_TOKEN.get(alias);
+  if (!list) VOICE_ALIASES_BY_TOKEN.set(alias, (list = []));
+  list.push(voice);
+}
+const VOICE_NAME_NORMALIZED = new Map(VOICES.map((voice) => [voice.id, normalizePrompt(voice.name)]));
 
 function detectVoice(p) {
   const args = {};
@@ -495,16 +523,21 @@ function detectVoice(p) {
 
   // Named NeuTTS Mini 1 voices.
   const voiceMentions = [];
-  for (const { voice, alias } of VOICE_ALIASES) {
-    const index = findWordIndex(p, alias);
-    if (index >= 0) voiceMentions.push({ voice, index, end: index + alias.length });
+  const tokenRe = /[a-z0-9]+/g;
+  let token;
+  while ((token = tokenRe.exec(p))) {
+    const voices = VOICE_ALIASES_BY_TOKEN.get(token[0]);
+    if (!voices) continue;
+    const end = token.index + token[0].length;
+    for (const voice of voices) voiceMentions.push({ voice, index: token.index, end });
   }
   voiceMentions.sort((a, b) => a.index - b.index || b.end - b.index - (a.end - a.index));
+  const cloneNameNormalized = clone ? normalizePrompt(clone.voiceName) : null;
   const acceptedVoice = voiceMentions.find((mention) => {
     if (!clone) return true;
     const insideCloneName = mention.index >= clone.nameIndex && mention.end <= clone.nameEnd;
     if (insideCloneName) return false;
-    if (normalizePrompt(clone.voiceName) === normalizePrompt(mention.voice.name)) return false;
+    if (cloneNameNormalized === VOICE_NAME_NORMALIZED.get(mention.voice.id)) return false;
     const before = p.slice(Math.max(0, mention.index - 18), mention.index);
     return !/\b(?:as|called|named)\s+(?:the\s+)?$/.test(before);
   });
@@ -516,17 +549,18 @@ function detectVoice(p) {
   };
 }
 
+const THEME_PRESETS = [
+  ['blood_crimson', /\bblood\s+crimson\b|\bcrimson\s+theme\b|\bblood\s+theme\b|\bdefault\s+theme\b|\bred\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:blood\s+crimson|crimson|blood|red)\b/],
+  ['prism_cyan', /\bprism\s+cyan\b|\bcyan\s+theme\b|\bblue\s+theme\b|\bprism\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:prism\s+cyan|cyan|prism|blue)\b/],
+  ['obsidian_gold', /\bobsidian\s+gold\b|\bgold\s+theme\b|\bobsidian\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:obsidian\s+gold|gold|obsidian)\b/],
+  ['pure_minimal', /\bpure\s+minimal\b|\bminimal(?:ist)?\s+theme\b|\bmonochrome\b|\bwhite\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:pure\s+minimal|minimal|white|monochrome)\b/],
+  ['neon_arcade', /\bneon\s+arcade\b|\barcade\s+theme\b|\bneon\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:neon\s+arcade|neon|arcade|purple)\b/],
+];
+
 function detectTheme(p) {
   const args = {};
-  const presets = [
-    ['blood_crimson', /\bblood\s+crimson\b|\bcrimson\s+theme\b|\bblood\s+theme\b|\bdefault\s+theme\b|\bred\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:blood\s+crimson|crimson|blood|red)\b/],
-    ['prism_cyan', /\bprism\s+cyan\b|\bcyan\s+theme\b|\bblue\s+theme\b|\bprism\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:prism\s+cyan|cyan|prism|blue)\b/],
-    ['obsidian_gold', /\bobsidian\s+gold\b|\bgold\s+theme\b|\bobsidian\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:obsidian\s+gold|gold|obsidian)\b/],
-    ['pure_minimal', /\bpure\s+minimal\b|\bminimal(?:ist)?\s+theme\b|\bmonochrome\b|\bwhite\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:pure\s+minimal|minimal|white|monochrome)\b/],
-    ['neon_arcade', /\bneon\s+arcade\b|\barcade\s+theme\b|\bneon\s+theme\b|\btheme\s+(?:to\s+|is\s+|as\s+)?(?:neon\s+arcade|neon|arcade|purple)\b/],
-  ];
   let bestPreset = null;
-  for (const [preset, re] of presets) {
+  for (const [preset, re] of THEME_PRESETS) {
     const match = re.exec(p);
     if (match && (!bestPreset || match.index < bestPreset.index)) bestPreset = { preset, index: match.index };
   }
@@ -584,17 +618,18 @@ const COLOR_WORDS = {
   white: '#f4f6fb',
 };
 
+const SCENE_BACKDROPS = [
+  ['passthrough_clear', /(?:\b(?:passthrough\s+clear|clear\s+passthrough|passthrough\s+backdrop|clear\s+backdrop|scene\s+(?:to\s+)?passthrough)\b)/],
+  ['crimson_nebula', /\b(?:crimson|red|blood)\s+nebula\b|\bnebula\s+(?:backdrop|scene|stage|sky)\b|\bcrimson\s+space\b/],
+  ['cyber_deck', /\bcyber[\s-]?deck\b|\bcyberpunk\s+deck\b|\bsynthwave\s+deck\b|\bcyber\s+backdrop\b/],
+  ['midnight_cinema', /\bmidnight\s+(?:cinema|theat(?:er|re))\b|\bdark\s+cinema\s+backdrop\b/],
+  ['orbital_ring', /\borbital\s+ring\b|\borbit\s+ring\b|\bspace\s+ring\s+backdrop\b|\borbital\s+backdrop\b/],
+];
+
 function detectScene(p, { themeHasPreset = false } = {}) {
   const args = {};
-  const backdrops = [
-    ['passthrough_clear', /(?:\b(?:passthrough\s+clear|clear\s+passthrough|passthrough\s+backdrop|clear\s+backdrop|scene\s+(?:to\s+)?passthrough)\b)/],
-    ['crimson_nebula', /\b(?:crimson|red|blood)\s+nebula\b|\bnebula\s+(?:backdrop|scene|stage|sky)\b|\bcrimson\s+space\b/],
-    ['cyber_deck', /\bcyber[\s-]?deck\b|\bcyberpunk\s+deck\b|\bsynthwave\s+deck\b|\bcyber\s+backdrop\b/],
-    ['midnight_cinema', /\bmidnight\s+(?:cinema|theat(?:er|re))\b|\bdark\s+cinema\s+backdrop\b/],
-    ['orbital_ring', /\borbital\s+ring\b|\borbit\s+ring\b|\bspace\s+ring\s+backdrop\b|\borbital\s+backdrop\b/],
-  ];
   let bestBackdrop = null;
-  for (const [backdrop, re] of backdrops) {
+  for (const [backdrop, re] of SCENE_BACKDROPS) {
     const match = re.exec(p);
     if (match && (!bestBackdrop || match.index < bestBackdrop.index)) bestBackdrop = { backdrop, index: match.index };
   }
@@ -636,7 +671,11 @@ function detectScene(p, { themeHasPreset = false } = {}) {
 function cleanSnapshotName(raw) {
   let name = String(raw || '').trim().replace(/^["']|["']$/g, '').replace(/\s+/g, ' ');
   name = name.replace(/^(?:called|named|as|to)\s+/i, '').replace(/\s+(?:and then|and|then|please|so|to)$/i, '');
-  if (!name || /^(?:and|then|please|my|the|this|that|it|to|in|on|for|with|back)\b/i.test(name)) return null;
+  if (!name) return null;
+  // Leading "My"/"The" are valid in explicit names ("My Work", "The Studio");
+  // only reject them when they are the entire captured fragment.
+  if (/^(?:my|the)$/i.test(name)) return null;
+  if (/^(?:and|then|please|this|that|it|to|in|on|for|with|back)\b/i.test(name)) return null;
   if (name.length < 2) return null;
   return titleCase(name).slice(0, 48);
 }
@@ -644,7 +683,7 @@ function cleanSnapshotName(raw) {
 function loadNameFrom(p) {
   const named = /\b(?:named|called)\s+["']?([a-z0-9][a-z0-9 _-]{1,36}?)["']?(?=\s+(?:and|then|please)\b|[,.;!?]|$)/.exec(p);
   if (named && cleanSnapshotName(named[1])) return cleanSnapshotName(named[1]);
-  const before = /\b(?:load|restore|recall|retrieve|bring back|reopen)\s+(?:the\s+|my\s+)?(?:saved\s+)?([a-z0-9][a-z0-9 _-]{1,36}?)\s+(?:workspace|snapshot|layout)\b/.exec(p);
+  const before = /\b(?:load|restore|recall|retrieve|bring back|reopen)\s+(?:the\s+|my\s+)?(?:saved\s+)?(?!saved\b)(?!my\s+saved\b)([a-z0-9][a-z0-9 _-]{1,36}?)\s+(?:workspace|snapshot|layout)\b/.exec(p);
   if (before && cleanSnapshotName(before[1])) return cleanSnapshotName(before[1]);
   const after = /\b(?:workspace|snapshot|layout)\s+(?:named\s+|called\s+|as\s+)?([a-z0-9][a-z0-9 _-]{1,36}?)(?=\s+(?:and|then|please)\b|[,.;!?]|$)/.exec(p);
   if (after && cleanSnapshotName(after[1])) return cleanSnapshotName(after[1]);
@@ -740,7 +779,7 @@ export function parseVoicePrompt(rawText) {
   const add = (name, args = {}) => toolCalls.push({ name, arguments: args });
 
   // Reuse the same longest-match results and per-clause verbs for apps and worlds.
-  const allMentions = scopeMentions(p, findAppMentions(p));
+  const allMentions = scopeMentions(p, findAppMentionsNormalized(p));
   const launches = detectWorldLaunches(p, allMentions);
   const launchedApps = new Set(launches.map((launch) => launch.world.appId));
   const mentions = allMentions.filter((mention) => !launchedApps.has(mention.app.id));
@@ -826,10 +865,9 @@ export function parseVoicePrompt(rawText) {
   }
 
   // Generic "open <anything>" fallback (Android apps, URLs) when no catalog app matched.
-  // Uses a lighter normalization than `p` so URLs keep their dots and slashes.
+  // `p` keeps dots/slashes intact, so URLs pass through without a second normalization pass.
   if (!allMentions.length && !launches.length) {
-    const light = text.toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
-    const generic = detectGenericOpen(light);
+    const generic = detectGenericOpen(p);
     if (generic && appOpenCalls.length === 0 && closeCalls.length === 0 && focusCalls.length === 0) {
       const isUrl = /^https?:\/\//.test(generic) || /\.[a-z]{2,}(\/|$)/.test(generic);
       appOpenCalls.push({
@@ -883,19 +921,29 @@ export function parseVoicePrompt(rawText) {
 
 // ── Assistant reply composer ────────────────────────────────────────────────
 
+const APP_PRETTY_LOOKUP = new Map();
+for (const candidate of APPS) {
+  for (const raw of [candidate.id, candidate.title, ...(candidate.aliases || [])]) {
+    const key = normalizePrompt(raw);
+    if (!APP_PRETTY_LOOKUP.has(key)) APP_PRETTY_LOOKUP.set(key, candidate.title);
+  }
+}
+const WORLD_PRETTY_LOOKUP = new Map();
+for (const candidate of BLOOD_XR_WORLDS) {
+  for (const raw of [candidate.id, candidate.title]) {
+    const key = normalizePrompt(raw);
+    if (!WORLD_PRETTY_LOOKUP.has(key)) WORLD_PRETTY_LOOKUP.set(key, candidate.title);
+  }
+}
+
 function prettyTarget(target) {
   const key = String(target ?? '').trim();
   if (APP_BY_ID[key]) return APP_BY_ID[key].title;
   const lower = normalizePrompt(key);
-  const app = APPS.find(
-    (candidate) =>
-      normalizePrompt(candidate.id) === lower ||
-      normalizePrompt(candidate.title) === lower ||
-      candidate.aliases.some((alias) => normalizePrompt(alias) === lower),
-  );
-  if (app) return app.title;
-  const world = BLOOD_XR_WORLDS.find((candidate) => normalizePrompt(candidate.id) === lower || normalizePrompt(candidate.title) === lower);
-  if (world) return world.title;
+  const appTitle = APP_PRETTY_LOOKUP.get(lower);
+  if (appTitle) return appTitle;
+  const worldTitle = WORLD_PRETTY_LOOKUP.get(lower);
+  if (worldTitle) return worldTitle;
   return titleCase(key.replace(/[_/.-]+/g, ' '));
 }
 

@@ -57,6 +57,9 @@ int beginSessionCalls = 0, endSessionCalls = 0, requestExitCalls = 0;
 int beginFrameCalls = 0, endFrameCalls = 0, waitFrameCalls = 0;
 int locateViewsCalls = 0;
 int lastEndLayers = -1;
+int acquired = 0, released = 0, attachments = 0, checked = 0, deleted = 0;
+GLenum targetStatus = GL_FRAMEBUFFER_COMPLETE;
+bool badImageIndex = false;
 bool endFrameSawDeadSpace = false;
 bool shouldRender = true;
 bool locateViewsFails = false;
@@ -87,10 +90,11 @@ void glGenRenderbuffers(GLsizei n, GLuint *ids) { for (GLsizei i = 0; i < n; i++
 void glBindRenderbuffer(GLenum, GLuint) {}
 void glRenderbufferStorage(GLenum, GLenum, GLsizei, GLsizei) {}
 void glBindFramebuffer(GLenum, GLuint) {}
-void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint) {}
+void glFramebufferTexture2D(GLenum, GLenum, GLenum, GLuint, GLint) { attachments++; }
+GLenum glCheckFramebufferStatus(GLenum) { checked++; return targetStatus; }
 void glFramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint) {}
 void glInvalidateFramebuffer(GLenum, GLsizei, const GLenum *) {}
-void glDeleteFramebuffers(GLsizei, const GLuint *) {}
+void glDeleteFramebuffers(GLsizei n, const GLuint *) { deleted += n; }
 void glDeleteRenderbuffers(GLsizei, const GLuint *) {}
 __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *) { return nullptr; }
 }
@@ -223,13 +227,15 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSwapchain(XrSession, const XrSwapchainCre
   return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateSwapchainImages(XrSwapchain, uint32_t capacity, uint32_t *count, XrSwapchainImageBaseHeader *images) {
-  if (!capacity) { *count = 1; return XR_SUCCESS; }
-  if (capacity < 1) return XR_ERROR_SIZE_INSUFFICIENT;
+  *count = 3;
+  if (!capacity) return XR_SUCCESS;
+  if (capacity < *count) return XR_ERROR_SIZE_INSUFFICIENT;
   auto *image = reinterpret_cast<XrSwapchainImageOpenGLESKHR *>(images);
-  image->type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR;
-  image->next = nullptr;
-  image->image = 700;
-  *count = 1;
+  for (uint32_t i = 0; i < *count; ++i) {
+    image[i].type = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR;
+    image[i].next = nullptr;
+    image[i].image = 700 + i;
+  }
   return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrPollEvent(XrInstance, XrEventDataBuffer *event) {
@@ -317,11 +323,12 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetCurrentInteractionProfile(XrSession, XrPath,
   return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrAcquireSwapchainImage(XrSwapchain, const XrSwapchainImageAcquireInfo *, uint32_t *index) {
-  *index = 0;
+  *index = badImageIndex ? 3 : (acquired / 2) % 3;
+  acquired++;
   return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrWaitSwapchainImage(XrSwapchain, const XrSwapchainImageWaitInfo *) { return XR_SUCCESS; }
-XRAPI_ATTR XrResult XRAPI_CALL xrReleaseSwapchainImage(XrSwapchain, const XrSwapchainImageReleaseInfo *) { return XR_SUCCESS; }
+XRAPI_ATTR XrResult XRAPI_CALL xrReleaseSwapchainImage(XrSwapchain, const XrSwapchainImageReleaseInfo *) { released++; return XR_SUCCESS; }
 
 }  // extern "C"
 
@@ -336,6 +343,9 @@ void reset() {
   beginSessionCalls = endSessionCalls = requestExitCalls = 0;
   beginFrameCalls = endFrameCalls = waitFrameCalls = locateViewsCalls = stubWorldSteps = 0;
   lastEndLayers = -1;
+  acquired = released = attachments = checked = deleted = 0;
+  targetStatus = GL_FRAMEBUFFER_COMPLETE;
+  badImageIndex = false;
   endFrameSawDeadSpace = false;
   shouldRender = true;
   locateViewsFails = false;
@@ -445,6 +455,45 @@ int main() {
       return 1;
     }
     h.stop(w);
+  }
+
+  // Attach and validate each image once, even when the runtime cycles through it repeatedly.
+  {
+    reset();
+    XrHeadset h;
+    WorldModule w;
+    WorldRenderer r;
+    assert(h.start(no_graphics(), w));
+    queueReady();
+    for (int i = 0; i < 60; ++i) {
+      assert(h.step(w, r) == XrHeadset::Step::kFrame);
+      assert(lastEndLayers == 1);
+      assert(h.picture(0) == 700u + i % 3 && h.picture(1) == h.picture(0));
+    }
+    assert(acquired == 120 && released == acquired);
+    assert(attachments == 6 && checked == 6);
+    h.stop(w);
+    assert(deleted == 6);
+    h.stop(w);
+    assert(deleted == 6);
+  }
+
+  // Invalid or unusable images must still be returned, with an empty frame.
+  for (bool badIndex : {false, true}) {
+    reset();
+    XrHeadset h;
+    WorldModule w;
+    WorldRenderer r;
+    assert(h.start(no_graphics(), w));
+    queueReady();
+    badImageIndex = badIndex;
+    targetStatus = GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+    assert(h.step(w, r) == XrHeadset::Step::kFailed);
+    assert(acquired == 1 && released == 1 && endFrameCalls == 1);
+    assert(lastEndLayers == 0 && h.picture(0) == 0);
+    assert(!h.error().empty());
+    h.stop(w);
+    assert(deleted == (badIndex ? 0 : 1));
   }
 
   std::puts("xr_headset lifecycle checks passed");

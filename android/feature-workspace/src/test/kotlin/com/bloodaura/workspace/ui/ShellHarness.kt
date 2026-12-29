@@ -49,6 +49,8 @@ class StillWorlds : WorldViews {
     class Still(context: Context, val worldId: String, val windowId: String, val touchable: Boolean) : WorldView {
         override val view = View(context).apply { setBackgroundColor(android.graphics.Color.rgb(20, 60, 90)) }
         override val status = MutableStateFlow(WorldStatus.RUNNING)
+        var pausedByOverlay = false
+        override fun setCovered(covered: Boolean) { pausedByOverlay = covered }
         override val canFollowTilt = true
         val calls = mutableListOf<String>()
         override fun recenter() { calls += "recenter" }

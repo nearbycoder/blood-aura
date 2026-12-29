@@ -16,10 +16,34 @@ internal interface WorldSoundOutput {
     fun stop(stream: Int)
 }
 
+/** The SoundPool operations the shared bank needs, so its lifecycle can be exercised without Android. */
+internal interface WorldSoundPool {
+    fun setOnLoadCompleteListener(listener: ((sample: Int, result: Int) -> Unit)?)
+    fun load(resource: Int): Int
+    fun play(sample: Int, left: Float, right: Float, rate: Float): Int
+    fun volume(stream: Int, left: Float, right: Float)
+    fun stop(stream: Int)
+    fun release()
+}
+
 private const val STREAMS = 16
 
-/** One bank per host, shared by its windows. Load off the UI thread when a world first takes focus. */
-internal class AndroidWorldSounds(private val context: Context) : WorldSoundOutput {
+/**
+ * One bank per host, shared by its windows. The pool and its load listener live on their own
+ * short-lived setup thread rather than a world's thread: SoundPool binds its listener to the
+ * calling thread's Looper, and a world's HandlerThread quits when that window closes while other
+ * worlds still share this bank. No-Looper setup falls back to the main Looper, and running loads
+ * there also keeps one world's focus from blocking another world's prepare().
+ */
+internal class AndroidWorldSounds(
+    private val createPool: () -> WorldSoundPool,
+    private val launch: (() -> Unit) -> Unit,
+) : WorldSoundOutput {
+    constructor(context: Context) : this(
+        { AndroidSoundPool(context) },
+        { task -> Thread(task, "world-sounds").apply { isDaemon = true }.start() },
+    )
+
     private val clips = intArrayOf(
         0, // The Blood XR sound ids start at 1.
         R.raw.world_sound_1, R.raw.world_sound_2, R.raw.world_sound_3, R.raw.world_sound_4,
@@ -28,29 +52,55 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundOutp
     )
     private val samples = IntArray(clips.size)
     private val ready = BooleanArray(clips.size)
-    private var pool: SoundPool? = null
+    private var pool: WorldSoundPool? = null
+    private var preparing = false
     private var closed = false
+    private var generation = 0
 
     @Synchronized
     override fun prepare() {
-        if (pool != null || closed) return
+        if (pool != null || preparing || closed) return
+        preparing = true
         try {
-            val output = SoundPool.Builder()
-                .setMaxStreams(STREAMS)
-                .setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build())
-                .build()
-            pool = output
-            output.setOnLoadCompleteListener { source, sample, result ->
-                synchronized(this) {
-                    val id = samples.indexOf(sample)
-                    if (source === pool && id > 0) ready[id] = result == 0
-                    if (result != 0) Log.w(TAG, "Could not decode sound $id ($result)")
+            launch { openPool() }
+        } catch (failure: RuntimeException) {
+            Log.w(TAG, "Sound output unavailable", failure)
+            release()
+        }
+    }
+
+    private fun openPool() {
+        synchronized(this) {
+            if (closed) {
+                preparing = false
+                return
+            }
+        }
+        try {
+            val output = createPool()
+            synchronized(this) {
+                if (closed) {
+                    preparing = false
+                    output.release()
+                    return
+                }
+                generation++
+                val token = generation
+                pool = output
+                output.setOnLoadCompleteListener { sample, result ->
+                    onLoaded(token, sample, result)
                 }
             }
-            for (id in 1 until clips.size) samples[id] = output.load(context, clips[id], 1)
+            for (id in 1 until clips.size) {
+                synchronized(this) {
+                    if (closed || pool !== output) {
+                        preparing = false
+                        return
+                    }
+                    samples[id] = output.load(clips[id])
+                }
+            }
+            synchronized(this) { preparing = false }
         } catch (failure: RuntimeException) {
             Log.w(TAG, "Sound output unavailable", failure)
             release()
@@ -58,14 +108,22 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundOutp
     }
 
     @Synchronized
+    private fun onLoaded(token: Int, sample: Int, result: Int) {
+        if (closed || token != generation) return
+        val id = samples.indexOf(sample)
+        if (id > 0) ready[id] = result == 0
+        if (result != 0) Log.w(TAG, "Could not decode sound $id ($result)")
+    }
+
+    @Synchronized
     override fun play(id: Int, left: Float, right: Float, rate: Float): Int {
         if (id !in ready.indices || !ready[id]) return 0
-        return pool?.play(samples[id], left, right, 1, 0, rate) ?: 0
+        return pool?.play(samples[id], left, right, rate) ?: 0
     }
 
     @Synchronized
     override fun volume(stream: Int, left: Float, right: Float) {
-        pool?.setVolume(stream, left, right)
+        pool?.volume(stream, left, right)
     }
 
     @Synchronized
@@ -76,13 +134,51 @@ internal class AndroidWorldSounds(private val context: Context) : WorldSoundOutp
     @Synchronized
     fun release() {
         closed = true
-        pool?.release()
+        preparing = false
+        generation++
+        val output = pool
         pool = null
+        if (output != null) {
+            try {
+                output.setOnLoadCompleteListener(null)
+            } finally {
+                output.release()
+            }
+        }
     }
 
     private companion object {
         const val TAG = "WorldSounds"
     }
+}
+
+private class AndroidSoundPool(private val context: Context) : WorldSoundPool {
+    private val pool = SoundPool.Builder()
+        .setMaxStreams(STREAMS)
+        .setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build())
+        .build()
+
+    override fun setOnLoadCompleteListener(listener: ((sample: Int, result: Int) -> Unit)?) {
+        if (listener == null) {
+            pool.setOnLoadCompleteListener(null)
+        } else {
+            pool.setOnLoadCompleteListener { _, sample, result -> listener(sample, result) }
+        }
+    }
+
+    override fun load(resource: Int): Int = pool.load(context, resource, 1)
+
+    override fun play(sample: Int, left: Float, right: Float, rate: Float): Int =
+        pool.play(sample, left, right, 1, 0, rate)
+
+    override fun volume(stream: Int, left: Float, right: Float) = pool.setVolume(stream, left, right)
+
+    override fun stop(stream: Int) = pool.stop(stream)
+
+    override fun release() = pool.release()
 }
 
 /** One channel per running world. Stop only this world's streams when a window leaves focus. */

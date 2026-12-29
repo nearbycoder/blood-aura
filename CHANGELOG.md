@@ -9,6 +9,7 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 ## [Unreleased]
 
 ### Added
+- The Android emulator checks can verify responsiveness after cold launches with `--startup`, motion in all 12 worlds with `--playback` and CPU and audio activity behind menus with `--idle`.
 - Restore a saved space with a local shortcut like **Open space Night Studio**. Recent spaces are available on the empty stage. Replacing or deleting a space requires confirmation.
 - Pinch targets show hand positions on supported XR panels. The parked window shelf scrolls through long lists.
 - The browser can time the actual WASM worlds offline, cancel the measurement and restore the baseline.
@@ -19,6 +20,9 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 - UI tests that draw every screen on the JVM, check each control's size, label and visibility, and drive the shell against the real dispatcher.
 
 ### Changed
+- Settings, the launcher and the quick wheel pause the worlds behind them. Hidden windows keep their simulation state and give up graphics resources after eight seconds. A running headset session keeps drawing.
+- Saved accounts now load off the Android UI thread. Commands entered during startup use local shortcuts until account restoration finishes.
+- The release build lets R8 shrink unused workspace code. World art reuses decoded images, and large rooms avoid sorting every window again when focus changes.
 - Rebuilt all 12 worlds for the web and both Android architectures with [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). WASM downloads total 800.3 KB at gzip level 9, down 2.9% at the same compression setting.
 - Layout planning now ranks windows once. Secondary worlds follow a 30 fps cap and parked worlds stop rendering.
 - **Moved to Blood 0.0.25** (from 0.0.22), with the vendored Blood XR engine synced to upstream `875dbbe`. All twelve worlds are rebuilt for the web and Android. They behave the same frame for frame, and the web builds are 1.3% smaller compressed (837.9 KB).
@@ -26,6 +30,12 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 - Back closes the open menu before it leaves the app.
 
 ### Fixed
+- Both performance reports count failed worlds and workloads correctly when a timing check fails. The site verifier parses all browser modules in one process and checks the service worker as a classic script.
+- Stopping speech also discards queued sentences. Slow caption readers can receive every word and audio chunk. Concurrent NeuTTS requests share the first model load.
+- Deleting a cloned voice waits for speech to finish. An interrupted save preserves other recordings, even if they have the same display name.
+- Large Focus layouts keep both sides in front of the viewer. Nonfinite window settings now recover to valid dimensions and angles.
+- Voice tool replies report the state of the command they ran. App package names stay intact, and web targets in the room summary omit credentials, paths and query strings.
+- OpenXR validates each eye image before drawing and returns unusable images without submitting a broken frame.
 - Interrupted model downloads preserve working voice files. Cancelling speech or signing out stops stale audio and pending requests.
 - Incomplete streamed tool calls are discarded. Slow consumers can finish reading a complete response.
 - The web player releases input and graphics resources when closed. Offline caching recovers from corrupt entries on the next successful fetch.
@@ -44,6 +54,8 @@ Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built ar
 - Made-up readouts: a fixed “120 FPS” and a controller that was always “connected”.
 
 ### Site
+- The simulator reuses gradients and frame buffers. Rapid player changes stop obsolete sessions, and the browser can retry audio after a blocked playback request.
+- Suspended tabs keep only the latest cue. Overlapping effects share at most 64 live sources, and closing the player disconnects its audio graph.
 - The benchmark panel's compressed sizes all use the same unit now. Three worlds were listed in KiB, and the byte total was 2.4% too high.
 - **Homepage redesign.** The hero is now a live, draggable room with a Work / Watch / Play / Focus / Mix switch. All eight feature areas share one explorer, the twelve WASM worlds have illustrated posters, the hardware section has a labelled drawing, and the five long lab sections became one tabbed workbench that loads each bench on demand (`site/js/home.js`, `site/styles/home.css`).
 - Re-recorded the eight demo clips captured from the homepage and rebuilt the demo reel.

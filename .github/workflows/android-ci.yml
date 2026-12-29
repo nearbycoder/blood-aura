@@ -17,6 +17,7 @@ jobs:
           node-version: "22"
       - name: Run Protocol, Conformance, CLI & Site Verification Tests
         run: |
+          python3 -B -m unittest discover -s tests -p 'test_android_emulator.py'
           npm run test:ci
           node tools/verify-site.mjs
           node tools/lighthouse-budget.mjs --strict

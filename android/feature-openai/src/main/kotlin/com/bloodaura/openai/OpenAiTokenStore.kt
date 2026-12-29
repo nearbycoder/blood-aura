@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import java.util.concurrent.ConcurrentHashMap
 
 enum class OpenAiAuthMode(val storageValue: String) {
     SUBSCRIPTION_OAUTH("subscription_oauth"),
@@ -219,8 +218,31 @@ class InMemoryOpenAiTokenStore(initial: OpenAiAuthSession? = null) : OpenAiToken
         get() = session?.hasCredentials == true
 }
 
+/** Delay opening the Keystore until the first operation. Only cache the store,
+ * never a second copy of the current account or its decrypted credentials. */
+internal class DeferredOpenAiTokenStore(open: () -> OpenAiTokenStore) : OpenAiTokenStore {
+    private val store by lazy(open)
+    override fun load() = store.load()
+    override fun save(session: OpenAiAuthSession) = store.save(session)
+    override fun clear() = store.clear()
+    override val isLoggedIn: Boolean get() = store.isLoggedIn
+    override fun updateTokens(
+        accessToken: String?,
+        refreshToken: String?,
+        idToken: String?,
+        expiresAtEpochMs: Long,
+        accountId: String?,
+        email: String?,
+        planType: String?,
+    ) = store.updateTokens(accessToken, refreshToken, idToken, expiresAtEpochMs, accountId, email, planType)
+}
+
 object OpenAiTokenStores {
-    /** Creates the Keystore-encrypted store, falling back to in-memory only if Keystore fails. */
-    fun create(context: Context): OpenAiTokenStore =
-        runCatching { EncryptedOpenAiTokenStore(context) }.getOrElse { InMemoryOpenAiTokenStore() }
+    /** Fall back to memory only when Keystore is unavailable. */
+    fun create(context: Context): OpenAiTokenStore {
+        val app = context.applicationContext ?: context
+        return DeferredOpenAiTokenStore {
+            runCatching { EncryptedOpenAiTokenStore(app) }.getOrElse { InMemoryOpenAiTokenStore() }
+        }
+    }
 }

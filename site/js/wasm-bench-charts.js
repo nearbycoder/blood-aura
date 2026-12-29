@@ -902,14 +902,31 @@ export async function runLiveTimingProbe(entries = WASM_BENCHMARK_DATASET, optio
   let abort;
   try {
     return await new Promise((resolve, reject) => {
-      abort = () => reject(signal.reason);
+      abort = () => {
+        const reason = signal?.reason;
+        if (reason !== undefined) {
+          reject(reason);
+          return;
+        }
+        const error = new Error('The timing probe was aborted.');
+        error.name = 'AbortError';
+        reject(error);
+      };
       signal?.addEventListener('abort', abort, { once: true });
       worker.onerror = () => reject(new Error('Could not start the WASM timing worker.'));
       worker.onmessageerror = () => reject(new Error('Could not read the timing results.'));
-      worker.onmessage = ({ data }) => {
-        if (data.error) reject(new Error(data.error));
-        else if (data.results) resolve(data.results);
-        else onProgress?.(data.completed);
+      worker.onmessage = ({ data } = {}) => {
+        if (!data || typeof data !== 'object') {
+          reject(new Error('Could not read the timing results.'));
+        } else if (data.error) {
+          reject(new Error(String(data.error)));
+        } else if (Array.isArray(data.results)) {
+          resolve(data.results);
+        } else if (typeof data.completed === 'number') {
+          onProgress?.(data.completed);
+        } else {
+          reject(new Error('Could not read the timing results.'));
+        }
       };
       worker.postMessage({ entries: list, samples });
     });
@@ -1693,6 +1710,10 @@ function renderPanelWrap(key, primaryKey, title, subtitle, body, tag, isLive) {
   </section>`;
 }
 
+function pageIsHidden(doc) {
+  return Boolean(doc && (doc.hidden === true || doc.visibilityState === 'hidden'));
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    8. Interactive mount
    ───────────────────────────────────────────────────────────────────────────── */
@@ -1956,40 +1977,73 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
   }
 
   let probeJob = null;
+  let activeRun = null;
+
+  function finishRun(run) {
+    if (!run) return false;
+    clearTimeout(run.timer);
+    if (activeRun !== run) return false;
+    activeRun = null;
+    state.controller = null;
+    probeJob = null;
+    return true;
+  }
+
+  function cancelProbe(message = '') {
+    const run = activeRun;
+    if (!run) return false;
+    finishRun(run);
+    if (message) state.probeError = message;
+    run.controller.abort();
+    if (!state.destroyed) render();
+    return true;
+  }
+
   function runProbe() {
     if (state.destroyed) return Promise.resolve([]);
     if (probeJob) return probeJob;
+    if (pageIsHidden(doc)) {
+      state.probeError = 'Timing needs a visible page. Show this tab and run the probe again.';
+      render();
+      return Promise.resolve([]);
+    }
     const controller = new AbortController();
     const { signal } = controller;
+    const run = { controller, timer: null };
+    activeRun = run;
     state.controller = controller;
     state.completed = 0;
     state.probeError = '';
-    const timer = setTimeout(() => controller.abort(new Error('The timing probe timed out.')), 60000);
+    const timer = setTimeout(() => {
+      if (activeRun !== run) return;
+      controller.abort(new Error('The timing probe timed out.'));
+    }, 60000);
+    run.timer = timer;
     const onProgress = completed => {
-      if (state.destroyed || signal.aborted) return;
+      if (state.destroyed || signal.aborted || activeRun !== run) return;
       state.completed = completed;
       const status = target.querySelector('[data-wbc-probe-status]');
       if (status) status.textContent = progressText();
     };
-    probeJob = runLiveTimingProbe(baseEntries, { ...opts.probe, signal, onProgress })
+    const job = runLiveTimingProbe(baseEntries, { ...opts.probe, signal, onProgress })
       .then(results => {
-        if (state.destroyed || signal.aborted) return [];
+        if (state.destroyed || signal.aborted || activeRun !== run) return [];
         state.liveById = new Map(results.map(item => [String(item.id), { ...item }]));
         state.probeRuns++;
         state.lastProbe = { runs: state.probeRuns, worlds: results.length, measured: results.length };
         return results;
       })
       .catch(error => {
-        if (!state.destroyed && error?.name !== 'AbortError') {
-          state.probeError = `Timing stopped. ${error.message} Previous measurements are unchanged.`;
+        if (state.destroyed || activeRun !== run) return [];
+        if (error?.name !== 'AbortError') {
+          const detail = error?.message || String(error);
+          state.probeError = `Timing stopped. ${detail} Previous measurements are unchanged.`;
         }
         return [];
       })
       .then(results => {
-        clearTimeout(timer);
-        state.controller = null;
-        probeJob = null;
-        if (state.destroyed) return [];
+        const current = finishRun(run);
+        if (!current || state.destroyed) return [];
         render();
         if (results.length && typeof opts.onProbe === 'function') {
           try {
@@ -2000,6 +2054,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
         }
         return results;
       });
+    probeJob = job;
     render();
     return probeJob;
   }
@@ -2040,7 +2095,12 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
   function destroy() {
     if (state.destroyed) return;
     state.destroyed = true;
-    state.controller?.abort();
+    const controller = state.controller;
+    finishRun(activeRun);
+    controller?.abort();
+    if (doc && typeof doc.removeEventListener === 'function') {
+      doc.removeEventListener('visibilitychange', onVisibilityChange);
+    }
     observer?.disconnect();
     for (const [type, handler] of listeners) {
       if (typeof target.removeEventListener === 'function') {
@@ -2072,7 +2132,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
         return;
       }
       if (action === 'cancel') {
-        state.controller?.abort();
+        cancelProbe('Timing cancelled. Previous measurements are unchanged.');
         return;
       }
       if (action === 'baseline' && !state.controller) {
@@ -2126,6 +2186,14 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
       listeners.push([type, handler]);
     }
   };
+  const onVisibilityChange = () => {
+    if (state.destroyed || !pageIsHidden(doc)) return;
+    cancelProbe('Timing stopped because the page was hidden. Previous measurements are unchanged.');
+  };
+  if (doc && typeof doc.addEventListener === 'function') {
+    doc.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
   listen('click', onClick);
   listen('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ' ') return;

@@ -108,6 +108,21 @@ function isWasmRequest(url) {
   return /\.wasm$/i.test(url.pathname);
 }
 
+function isDocumentNavigation(input) {
+  let pathname;
+  try {
+    pathname = resolveUrl(input).pathname;
+  } catch {
+    return true;
+  }
+  if (pathname.endsWith('/')) return true;
+  const last = pathname.slice(pathname.lastIndexOf('/') + 1);
+  // Extensionless routes and HTML files are documents. A navigation to a file
+  // such as /assets/aura_commands.json or /assets/icon.svg must reach the asset
+  // strategy so the browser receives that file, not the cached HTML shell.
+  return !last.includes('.') || /\.(?:html?|xhtml)$/i.test(last);
+}
+
 function resourceKind(input) {
   let pathname;
   try {
@@ -325,7 +340,7 @@ function handleFetch(event) {
     return;
   }
 
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' && isDocumentNavigation(url)) {
     event.respondWith(networkFirstNavigation(request, event));
     return;
   }

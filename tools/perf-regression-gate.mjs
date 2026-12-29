@@ -858,11 +858,10 @@ export function formatPerfReport(result) {
     for (const failure of result.summary.failures) lines.push(`- ${failure}`);
     lines.push('');
   }
-  lines.push(
-    `Verdict: ${result.pass ? 'PASS' : 'FAIL'} — ${result.summary.passed}/${result.summary.count} workloads ${
-      result.pass ? 'within SLA with zero WASM page growth' : 'failed the performance regression gate'
-    }.`,
-  );
+  const { count, passed, failed } = result.summary;
+  lines.push(result.pass
+    ? `Verdict: PASS — ${passed}/${count} workloads within SLA with zero WASM page growth.`
+    : `Verdict: FAIL — ${failed}/${count} workloads failed the performance regression gate.`);
   return lines.join('\n');
 }
 

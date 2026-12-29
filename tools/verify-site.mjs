@@ -11,8 +11,24 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Script } from 'node:vm';
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+// Keep the VM modules flag local to one parser process and check the same
+// sources that were inspected for imports and DOM references.
+export function clientSyntaxErrors(sources) {
+  const parser = fileURLToPath(new URL('./parse-client-modules.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, ['--experimental-vm-modules', parser], {
+    input: JSON.stringify(sources),
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) {
+    const reason = result.error?.message || result.stderr?.trim() || result.signal || result.status;
+    return [`Client module parser failed: ${reason}`];
+  }
+  return JSON.parse(result.stdout);
+}
 
 export const REQUIRED_FILES = [
   'index.html',
@@ -302,12 +318,8 @@ export async function verifySite(options = {}) {
   }
   record(brokenImports.length === 0, `${stats.jsFiles} JS modules · ${stats.jsImports} relative imports resolve`, brokenImports.length ? `broken: ${brokenImports.join(', ')}` : '');
 
-  const failedSyntax = [];
-  for (const file of jsFiles) {
-    const result = spawnSync(process.execPath, ['--check', join(jsDir, file)], { encoding: 'utf8' });
-    if (result.status !== 0) failedSyntax.push(`${file}: ${(result.stderr || result.stdout || 'syntax error').trim().split('\n')[0]}`);
-  }
-  record(failedSyntax.length === 0, `node --check passes for all ${jsFiles.length} client modules`, failedSyntax.join(' ; '));
+  const failedSyntax = clientSyntaxErrors(jsSources);
+  record(failedSyntax.length === 0, `All ${jsFiles.length} client scripts parse as ES modules`, failedSyntax.join(' ; '));
 
   // ── 7. Protocol command coverage ─────────────────────────────────────────
   heading('Protocol coverage (24 commands · 5 modes)');
@@ -452,12 +464,13 @@ export async function verifySite(options = {}) {
   }
 
   const swPath = join(siteDir, 'sw.js');
-  if (isFile(swPath)) {
-    const swSyntax = spawnSync(process.execPath, ['--check', swPath], { encoding: 'utf8' });
-    const swDetail = swSyntax.status === 0 ? '' : (swSyntax.stderr || swSyntax.stdout || 'syntax error').trim().split('\n')[0];
-    record(swSyntax.status === 0, 'site/sw.js passes node --check syntax validation', swDetail);
-  } else {
-    record(false, 'site/sw.js passes node --check syntax validation', 'file missing');
+  const swLabel = 'site/sw.js parses as a classic script';
+  try {
+    // Match serviceWorker.register('./sw.js') with its default worker type.
+    new Script(read(swPath), { filename: swPath });
+    record(true, swLabel);
+  } catch (error) {
+    record(false, swLabel, error.message);
   }
 
   return finish(checks, stats, options);

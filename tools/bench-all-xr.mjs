@@ -375,9 +375,10 @@ export function formatMarkdownReport(report) {
     );
   }
   lines.push('');
-  lines.push(
-    `Verdict: ${report.pass ? 'PASS' : 'FAIL'} — ${report.summary.passed}/${report.summary.count} binaries ${report.pass ? 'within budget with zero WASM memory growth' : 'failed the benchmark gate'}.`,
-  );
+  const { count, passed, failed } = report.summary;
+  lines.push(report.pass
+    ? `Verdict: PASS — ${passed}/${count} binaries within budget with zero WASM memory growth.`
+    : `Verdict: FAIL — ${failed}/${count} binaries failed the benchmark gate.`);
   return lines.join('\n');
 }
 
@@ -389,7 +390,7 @@ function printHumanReport(report) {
       continue;
     }
     console.log(
-      `\n${entry.name}: ${entry.path} · wants 0x${entry.boot.wants.toString(16)} · boot ${entry.boot.bootUs} µs · scenario "${entry.workload.scenario}" · draws ${entry.render.minDraws}–${entry.render.maxDraws} · instances ${entry.render.minInstances}–${entry.render.maxInstances} · max triangles ${entry.render.maxTriangles} · memory ${entry.memory.afterWarmupPages} → ${entry.memory.finalPages} pages · budget ${entry.stats.p99Us} µs p99 ≤ ${entry.budget.p99LimitUs} µs (${entry.budget.p99BudgetPct}%)`,
+      `\n${entry.name}: ${entry.path} · wants 0x${entry.boot.wants.toString(16)} · boot ${entry.boot.bootUs} µs · scenario "${entry.workload.scenario}" · draws ${entry.render.minDraws}–${entry.render.maxDraws} · instances ${entry.render.minInstances}–${entry.render.maxInstances} · max triangles ${entry.render.maxTriangles} · memory ${entry.memory.afterWarmupPages} → ${entry.memory.finalPages} pages · p99 ${entry.stats.p99Us} µs (${entry.budget.p99BudgetPct}% of frame budget, limit ${entry.budget.p99LimitUs} µs)`,
     );
   }
 }

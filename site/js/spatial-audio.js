@@ -52,6 +52,18 @@ const PAN_DEFAULTS = Object.freeze({
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+// An input burst can schedule several simultaneous oscillators per cue.
+// Bound the live graph even when the audio clock is stalled.
+const MAX_ACTIVE_SOURCES = 64;
+
+function disconnectNode(node) {
+  try {
+    node?.disconnect?.();
+  } catch {
+    // Some contexts throw when a node is already disconnected.
+  }
+}
+
 function toFinite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
@@ -191,7 +203,10 @@ export class AuraSpatialAudio {
     this._eqFilters = [];
     this._compressor = null;
     this._noiseBuffer = null;
-    this._active = new Set();
+    this._voiceEntries = new Map();
+    this._busVoices = new Map();
+    this._resuming = null;
+    this._attachments = new Set();
     this._disposed = false;
     this._graphReady = false;
   }
@@ -216,14 +231,24 @@ export class AuraSpatialAudio {
   }
 
   get activeVoiceCount() {
-    return this._active.size;
+    return this._voiceEntries.size;
   }
 
   // ── Lifecycle / state ───────────────────────────────────────────────────
 
   _ensureGraph() {
     if (this._disposed || !this.supported) return null;
-    if (this._graphReady && this.ctx) return this.ctx;
+    if (this._graphReady && this.ctx) {
+      if (this.ctx.state === 'closed') {
+        this._releaseVoices(false);
+        this._teardownGraph();
+        return null;
+      }
+      // The context may have been suspended after the graph was built (tab
+      // visibility changes, OS interruptions). Retry resume on every use.
+      this._resume();
+      return this.ctx;
+    }
 
     if (!this.ctx) {
       const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -243,9 +268,10 @@ export class AuraSpatialAudio {
     }
 
     const ctx = this.ctx;
+    if (!ctx || ctx.state === 'closed') return null;
     try {
       this._master = ctx.createGain();
-      this._master.gain.value = this._volume;
+      this._master.gain.value = this._muted ? 0 : this._volume;
 
       this._compressor = ctx.createDynamicsCompressor ? ctx.createDynamicsCompressor() : null;
       if (this._compressor) {
@@ -264,9 +290,20 @@ export class AuraSpatialAudio {
       this._resume();
       return ctx;
     } catch {
-      this._graphReady = false;
+      // Never leave a half-built graph connected after a failed construction.
+      this._teardownGraph();
       return null;
     }
+  }
+
+  _teardownGraph() {
+    disconnectNode(this._master);
+    for (const filter of this._eqFilters) disconnectNode(filter);
+    disconnectNode(this._compressor);
+    this._eqFilters = [];
+    this._master = null;
+    this._compressor = null;
+    this._graphReady = false;
   }
 
   _wireGraph() {
@@ -293,15 +330,26 @@ export class AuraSpatialAudio {
     const ctx = this.ctx;
     if (!ctx.createBiquadFilter) return [];
     const filters = [];
-    for (const spec of eqFilterSpecForPreset(preset)) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = spec.type;
-      filter.frequency.value = spec.frequency;
-      if (filter.Q) filter.Q.value = spec.Q;
-      if (filter.gain) filter.gain.value = spec.gain;
-      filters.push(filter);
+    try {
+      for (const spec of eqFilterSpecForPreset(preset)) {
+        const filter = ctx.createBiquadFilter();
+        filters.push(filter);
+        filter.type = spec.type;
+        filter.frequency.value = spec.frequency;
+        if (filter.Q) filter.Q.value = spec.Q;
+        if (filter.gain) filter.gain.value = spec.gain;
+      }
+      return filters;
+    } catch (error) {
+      for (const filter of filters) {
+        try {
+          filter.disconnect?.();
+        } catch {
+          // ignore
+        }
+      }
+      throw error;
     }
-    return filters;
   }
 
   _applyEqToNodes(preset) {
@@ -340,14 +388,23 @@ export class AuraSpatialAudio {
   }
 
   _resume() {
-    if (!this.ctx || typeof this.ctx.resume !== 'function') return;
-    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-      try {
-        const result = this.ctx.resume();
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-      } catch {
-        // Ignore autoplay restrictions; next gesture retries.
-      }
+    const ctx = this.ctx;
+    if (!ctx || this._resuming || typeof ctx.resume !== 'function') return;
+    if (ctx.state !== 'suspended' && ctx.state !== 'interrupted') return;
+
+    // Autoplay restrictions can leave resume() pending until another gesture.
+    // Share the attempt and let dispose() wake anyone waiting on it.
+    let finish;
+    const promise = new Promise(resolve => { finish = resolve; });
+    const attempt = { promise, finish };
+    this._resuming = attempt;
+    promise.then(() => {
+      if (this._resuming === attempt) this._resuming = null;
+    });
+    try {
+      Promise.resolve(ctx.resume()).then(finish, finish);
+    } catch {
+      finish();
     }
   }
 
@@ -355,15 +412,8 @@ export class AuraSpatialAudio {
   async unlock() {
     const ctx = this._ensureGraph();
     if (!ctx) return false;
-    this._resume();
-    if (typeof ctx.resume === 'function') {
-      try {
-        await ctx.resume();
-      } catch {
-        // Ignore.
-      }
-    }
-    return true;
+    if (this._resuming) await this._resuming.promise;
+    return !this._disposed && this.ctx === ctx && ctx.state === 'running';
   }
 
   getState() {
@@ -372,7 +422,7 @@ export class AuraSpatialAudio {
       muted: this._muted,
       eqPreset: this._eqPreset,
       volume: this._volume,
-      activeVoices: this._active.size,
+      activeVoices: this._voiceEntries.size,
       disposed: this._disposed,
       contextState: this.ctx?.state ?? 'unavailable',
     };
@@ -382,9 +432,10 @@ export class AuraSpatialAudio {
 
   setMuted(muted) {
     this._muted = Boolean(muted);
+    if (this._muted && this._voiceEntries.size) this._releaseVoices(true);
     if (this._master && this.ctx) {
       const now = this.ctx.currentTime ?? 0;
-      const target = this._muted ? 0.0001 : Math.max(0.0001, this._volume);
+      const target = this._muted ? 0 : this._volume;
       this._setParam(this._master.gain, target, now);
     }
     return this._muted;
@@ -405,7 +456,7 @@ export class AuraSpatialAudio {
   setVolume(volume) {
     this._volume = clamp(toFinite(volume, this._volume), 0, 2);
     if (this._master && this.ctx && !this._muted) {
-      this._setParam(this._master.gain, Math.max(0.0001, this._volume), this.ctx.currentTime ?? 0);
+      this._setParam(this._master.gain, this._volume, this.ctx.currentTime ?? 0);
     }
     return this._volume;
   }
@@ -435,21 +486,54 @@ export class AuraSpatialAudio {
   // ── Low-level synthesis helpers ─────────────────────────────────────────
 
   _ready() {
-    if (this._disposed || this._muted) return false;
-    return Boolean(this._ensureGraph());
+    if (this._disposed || this._muted || !this._volume) return false;
+    const ctx = this._ensureGraph();
+    if (!ctx) return false;
+    // A suspended context freezes currentTime. Avoid a burst of old cues on resume.
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') this._releaseVoices(true);
+    return true;
   }
 
-  _track(node) {
-    if (!node) return;
-    this._active.add(node);
-    node.onended = () => {
-      this._active.delete(node);
+  _track(node, ownedNodes = [], bus = null) {
+    if (this._voiceEntries.size >= MAX_ACTIVE_SOURCES) {
+      this._finishVoice(this._voiceEntries.keys().next().value, true);
+    }
+    const trackedBus = this._busVoices.has(bus) ? bus : null;
+    if (trackedBus) this._busVoices.set(bus, this._busVoices.get(bus) + 1);
+    this._voiceEntries.set(node, { owned: ownedNodes, bus: trackedBus });
+    node.onended = () => this._finishVoice(node);
+  }
+
+  _finishVoice(node, stop = false) {
+    const entry = this._voiceEntries.get(node);
+    if (!entry) return;
+    this._voiceEntries.delete(node);
+    node.onended = null;
+    if (stop) {
       try {
-        node.disconnect?.();
+        node.stop?.();
       } catch {
-        // Already disconnected.
+        // Already stopped.
       }
-    };
+    }
+    disconnectNode(node);
+    for (const owned of entry.owned) disconnectNode(owned);
+    if (entry.bus) {
+      const remaining = (this._busVoices.get(entry.bus) || 0) - 1;
+      if (remaining <= 0) {
+        this._busVoices.delete(entry.bus);
+        disconnectNode(entry.bus);
+      } else {
+        this._busVoices.set(entry.bus, remaining);
+      }
+    }
+  }
+
+  _releaseVoices(stopSources) {
+    for (const node of this._voiceEntries.keys()) this._finishVoice(node, stopSources);
+    // A cue may have created an output before scheduling a source.
+    for (const bus of this._busVoices.keys()) disconnectNode(bus);
+    this._busVoices.clear();
   }
 
   _updateListener() {
@@ -521,6 +605,7 @@ export class AuraSpatialAudio {
         // ignore
       }
       panner.connect(this._master);
+      this._busVoices.set(panner, 0);
       return panner;
     }
 
@@ -528,6 +613,7 @@ export class AuraSpatialAudio {
       const stereo = ctx.createStereoPanner();
       stereo.pan.value = coords.pan;
       stereo.connect(this._master);
+      this._busVoices.set(stereo, 0);
       return stereo;
     }
     return this._master;
@@ -575,7 +661,7 @@ export class AuraSpatialAudio {
 
     osc.start(start);
     osc.stop(start + attack + hold + decay + 0.05);
-    this._track(osc);
+    this._track(osc, [filter, gain], dest);
     return osc;
   }
 
@@ -632,7 +718,7 @@ export class AuraSpatialAudio {
     gain.connect(dest);
     source.start(start);
     source.stop(start + attack + hold + decay + 0.05);
-    this._track(source);
+    this._track(source, [filter, gain], dest);
     return source;
   }
 
@@ -1058,30 +1144,19 @@ export class AuraSpatialAudio {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
-    for (const node of this._active) {
+    for (const detach of [...this._attachments]) {
       try {
-        node.stop?.();
-      } catch {
-        // ignore
-      }
-      try {
-        node.disconnect?.();
+        detach();
       } catch {
         // ignore
       }
     }
-    this._active.clear();
-    try {
-      this._master?.disconnect?.();
-      for (const filter of this._eqFilters) filter.disconnect?.();
-      this._compressor?.disconnect?.();
-    } catch {
-      // ignore
-    }
-    this._eqFilters = [];
-    this._master = null;
-    this._compressor = null;
-    this._graphReady = false;
+    this._attachments.clear();
+    this._releaseVoices(true);
+    this._teardownGraph();
+    this._noiseBuffer = null;
+    this._resuming?.finish();
+    this._resuming = null;
     if (this._ownsContext && this.ctx && typeof this.ctx.close === 'function') {
       try {
         const result = this.ctx.close();
@@ -1109,26 +1184,65 @@ export function createSpatialAudio(options = {}) {
 }
 
 // SpatialWorld emits a command followed by a change. Only the command plays a cue.
+const worldConnections = new WeakMap();
+
 export function connectSpatialAudio(world, audio) {
+  if (!world || !audio || audio._disposed) return () => {};
   const applySettings = () => {
     const { volumePercent, muted, eqPreset } = world.audio;
     audio.setVolume(volumePercent / 100);
     audio.setMuted(muted);
     if (audio.eqPreset !== eqPreset) audio.setEqPreset(eqPreset);
   };
+  const existingMap = worldConnections.get(world);
+  const existing = existingMap?.get(audio);
+  if (existing) {
+    existing.applySettings();
+    return existing.disconnect;
+  }
   applySettings();
-  return world.subscribe(({ type, ok, name, args }) => {
+
+  let active = true;
+  let entry = null;
+  let disconnect = null;
+  const unsubscribe = world.subscribe(({ type, ok, name, args }) => {
+    if (!active || audio._disposed) return;
     if (type !== 'command' || !ok) return;
     if (name === 'audio_control' || name === 'load_workspace_snapshot') return applySettings();
     if (audio.muted || !audio.volume) return;
     if (name === 'switch_mode') audio.playModeShift(world.mode);
     else if (name === 'set_electrochromic_dimming') audio.playDimmingSweep(world.dimming);
-    else if (name === 'move_resize_window' && args.curveDeg != null) audio.playCurveBend(args.curveDeg);
+    else if (name === 'move_resize_window' && args?.curveDeg != null) audio.playCurveBend(args.curveDeg);
     else if (name === 'open_app' || name === 'focus_window' || name === 'launch_blood_xr_world') {
       const win = world.audio.spatialAnchorAudio && world.windows.find((w) => w.id === world.focusId);
       audio.playGlassTap(win ? { x: win.x, y: win.y, z: win.z } : null);
     } else if (name === 'set_voice_persona' || name === 'start_voice_clone') audio.playVoiceOrbPulse('speaking');
   });
+
+  disconnect = () => {
+    if (!active) return;
+    active = false;
+    try {
+      unsubscribe?.();
+    } catch {
+      // ignore
+    }
+    const map = worldConnections.get(world);
+    if (map && map.get(audio) === entry) {
+      map.delete(audio);
+      if (!map.size) worldConnections.delete(world);
+    }
+    audio._attachments?.delete(disconnect);
+  };
+  entry = { disconnect, applySettings };
+  let map = worldConnections.get(world);
+  if (!map) {
+    map = new Map();
+    worldConnections.set(world, map);
+  }
+  map.set(audio, entry);
+  audio._attachments?.add(disconnect);
+  return disconnect;
 }
 
 export default AuraSpatialAudio;

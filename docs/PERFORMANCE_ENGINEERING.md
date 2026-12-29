@@ -27,11 +27,44 @@ Both checks require draw calls, visible instances and zero WASM memory growth du
 
 `npm run preflight` includes both checks. It compares the [published manifest](../site/assets/site-stats.json) with the source tree, including every world's filename, raw size and SHA-256. The compressed sizes can vary across zlib versions. The verifier allows a 5% difference per file and requires the published sizes to sum exactly to the published total. Rebuild changed worlds before running `npm run stats:generate`, then review the manifest diff.
 
+`npm test` and `npm run test:ci` run the suites with elapsed-time limits one at a time before starting the parallel workers. This keeps native builds and graphics tests from competing with the five-second WASM soak check. Other applications on the host can still affect these timings.
+
 ### Android layout and commands
+
+With 32 windows, rotating focus used 603 ns and allocated 1,056 bytes per change, down from 2,193 ns and 6,019 bytes at `0a27eb2`. This JDK 21 test rotated through every window in a panoramic arc. It compared the order, poses, level of detail, focus flags and timestamps across two complete rotations. Each build ran in three JVMs. The figures are medians of eleven batches per JVM after six warmups, then medians across the JVMs.
+
+Solving all layouts in rotation with 32 windows took 7.05 µs per layout and allocated 5,432 bytes, down from 8.53 µs and 6,538 bytes at the same revision. The test used nine batches after five warmups. It compared placement checksums across the layouts and checked the corrected left limit of −80° separately for large stacked layouts.
 
 A local JDK 21 comparison with commit `70dfba7` used a 1,232 × 620 Command Center stage and 32 windows at seeded yaw angles from −70° to 70°. The focus rotated through every window. The median layout cost fell from 13.95 to 1.15 µs and allocated bytes per layout fell from 12,397 to 2,335. The test took the median of nine batches after five warmups, then the median across three JVM launches per build. Placement and shelf checksums matched. This isolates the planner and excludes Compose, rendering and headset hardware.
 
 For voice and Bluetooth macros, direct JSON envelopes reduced the median time per command from 865 to 189 ns and allocation from 4,208 to 902 bytes on the same JDK. The two paths produced identical envelopes for all 24 commands. Each of three JVM launches measured eleven alternating batches per path after six warmups. This covers serialization only.
+
+### Rendering and idle work
+
+Settings, the app launcher and the quick wheel pause the workspace views, including their audio and tilt input. Hidden views release their EGL context after eight seconds. This keeps brief interruptions cheap and preserves the simulation when a longer pause requires the renderer to upload meshes again. An active headset session drives its own frames.
+
+The [emulator idle check](ANDROID_DEVICE_VALIDATION.md#run-the-emulator-check) opened Beats and Synth in the ARM64 release. Both render threads continued to use CPU and the app had active audio tracks behind all three overlays at `0a27eb2`. In the updated build, neither thread accumulated CPU ticks behind any overlay or on Android Home. All twelve background audio readings were silent. Both threads and playback resumed after every return. These counters measure the two world threads, so other work in the app can still consume CPU.
+
+We also opened all 12 worlds offline, focused Solar and kept the same process alive through four stages. The table gives median total proportional set size (PSS) from three `dumpsys meminfo` readings per stage. We waited 12 seconds in Focus and on Home to include the eight-second graphics cleanup. Both releases ran on the same Android 15 x86-64 emulator with ARM64 translation. Memory use on physical glasses can differ.
+
+| Stage | Visible worlds | `0a27eb2` PSS (KiB) | Updated PSS (KiB) | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Work | 5 | 194,419 | 156,195 | 19.7% |
+| Focus | 1 | 193,084 | 137,400 | 28.8% |
+| Android Home | 0 | 192,820 | 132,731 | 31.2% |
+| Back in Work | 5 | 194,279 | 156,013 | 19.7% |
+
+The Android renderer caches vertex arrays for each instance buffer slot. Across 120 frames per world on the desktop GLES test host, the GLES 3.0 path made 8,268 instance attribute pointer calls, down from 40,036 at `0a27eb2`. It created 294 vertex arrays across the twelve runs, up from 106. The GLES 3.2 path made 2,067 instance buffer binding calls, down from 10,009. All 24 final captures matched the corresponding baseline images byte for byte. The OpenXR simulator also ran 600 frames per world with distinct eye images, no skipped draws and no GL errors.
+
+### Android package size
+
+Compared with `0a27eb2`, the unsigned ARM64 release shrank from 27,203,690 to 24,139,824 bytes. The total DEX size fell from 10,977,496 to 7,911,216 bytes after narrowing the workspace keep rules. The debug build includes both ARM64 and x86-64 and grew from 90,942,211 to 91,040,515 bytes. Compare freshly packaged APKs because the debug packager can leave space between entries during incremental builds.
+
+### Browser frame cost
+
+A Node 22.24.0 comparison with `0a27eb2` replayed 120 inputs per world in both players, alternating AR and VR, one and two views, and moving the pointer and camera. The 1,440 input buffers and corresponding scene outputs matched after excluding timing fields and comparing shared meshes and materials separately. Across eleven timed batches after three warmups, the sum of the twelve per-world median update times fell from 373 to 205 µs. This measures the JavaScript and WASM frame update before drawing.
+
+In Chromium, the simulator created 2,029 gradients across 180 frames, down from 5,719. All 46,080,000 compared pixels matched. The simulator also limits concurrent sound effects to 64 sources and releases them when the player closes.
 
 ## Hardware targets and historical benchmarks
 

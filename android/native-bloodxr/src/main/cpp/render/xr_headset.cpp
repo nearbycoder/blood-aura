@@ -343,7 +343,8 @@ bool XrHeadset::make_eyes() {
 
   // Smooth edges at almost no cost on the GPUs headsets have, and left out on others.
   const auto multisample = reinterpret_cast<PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC>(eglGetProcAddress("glRenderbufferStorageMultisampleEXT"));
-  smooth_edges_ = has(extensions, "GL_EXT_multisampled_render_to_texture") && multisample;
+  smooth_edges_ = has(extensions, "GL_EXT_multisampled_render_to_texture") && multisample &&
+                  eglGetProcAddress("glFramebufferTexture2DMultisampleEXT");
 
   for (uint32_t i = 0; i < 2; i++) {
     Eye &eye = eyes_[i];
@@ -360,9 +361,8 @@ bool XrHeadset::make_eyes() {
     if (!ok(xrEnumerateSwapchainImages(eye.chain, 0, &count, nullptr), "No picture")) return false;
     std::vector<XrSwapchainImageOpenGLESKHR> images(count, {XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR});
     if (!ok(xrEnumerateSwapchainImages(eye.chain, count, &count, reinterpret_cast<XrSwapchainImageBaseHeader *>(images.data())), "No picture")) return false;
-    eye.textures.clear();
-    for (const auto &image : images) eye.textures.push_back(image.image);
-    glGenFramebuffers(1, &eye.framebuffer);
+    eye.images.reserve(count);
+    for (const auto &image : images) eye.images.push_back({image.image, 0});
     glGenRenderbuffers(1, &eye.depth);
     glBindRenderbuffer(GL_RENDERBUFFER, eye.depth);
     if (smooth_edges_) multisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, eye.width, eye.height);
@@ -494,18 +494,34 @@ bool XrHeadset::draw_eye(Eye &eye, uint32_t index, const WorldModule &world, Wor
   uint32_t at = 0;
   XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, nullptr, XR_INFINITE_DURATION};
   if (!ok(xrAcquireSwapchainImage(eye.chain, nullptr, &at), "No picture") || !ok(xrWaitSwapchainImage(eye.chain, &wait), "No picture")) return false;
-  glBindFramebuffer(GL_FRAMEBUFFER, eye.framebuffer);
-  if (smooth_edges_) {
-    static const auto attach = reinterpret_cast<PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC>(eglGetProcAddress("glFramebufferTexture2DMultisampleEXT"));
-    attach(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, eye.textures[at], 0, 4);
-  } else {
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, eye.textures[at], 0);
+  // The runtime owns the images. Only attach one after acquiring it, then
+  // reuse that framebuffer on subsequent turns through the swapchain.
+  const auto reject = [&] {
+    error_ = "The headset image cannot be rendered on this graphics device";
+    ok(xrReleaseSwapchainImage(eye.chain, nullptr), "No picture");
+    return false;
+  };
+  if (at >= eye.images.size() || !eye.images[at].texture) return reject();
+  auto &image = eye.images[at];
+  if (!image.framebuffer) {
+    glGenFramebuffers(1, &image.framebuffer);
+    if (!image.framebuffer) return reject();
+    glBindFramebuffer(GL_FRAMEBUFFER, image.framebuffer);
+    if (smooth_edges_) {
+      const auto attach = reinterpret_cast<PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC>(eglGetProcAddress("glFramebufferTexture2DMultisampleEXT"));
+      attach(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image.texture, 0, 4);
+    } else {
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image.texture, 0);
+    }
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, eye.depth);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return reject();
   }
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, eye.depth);
-  renderer.draw(world, index, {eye.framebuffer, 0, 0, eye.width, eye.height});
+  renderer.draw(world, index, {image.framebuffer, 0, 0, eye.width, eye.height});
   const GLenum unneeded = GL_DEPTH_ATTACHMENT;
   glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &unneeded);
-  eye.shown = eye.textures[at];
+  // Changing the binding resolves a multisampled texture before the runtime takes it.
+  if (smooth_edges_) glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  eye.shown = image.texture;
   return ok(xrReleaseSwapchainImage(eye.chain, nullptr), "No picture");
 }
 
@@ -672,7 +688,9 @@ void XrHeadset::stop(WorldModule &world) {
 
 void XrHeadset::close() {
   for (Eye &eye : eyes_) {
-    if (eye.framebuffer) glDeleteFramebuffers(1, &eye.framebuffer);
+    for (const auto &image : eye.images) {
+      if (image.framebuffer) glDeleteFramebuffers(1, &image.framebuffer);
+    }
     if (eye.depth) glDeleteRenderbuffers(1, &eye.depth);
     eye = {};
   }

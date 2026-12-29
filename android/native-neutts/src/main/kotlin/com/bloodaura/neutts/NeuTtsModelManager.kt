@@ -110,12 +110,14 @@ class NeuTtsModelManager private constructor(
     private val filesDir: File,
     private val assetOpener: ((String) -> InputStream?)?,
     private val assetLister: ((String) -> List<String>?)?,
-    private val httpClient: OkHttpClient,
+    httpClient: OkHttpClient?,
     deferInspection: Boolean,
 ) {
+    private val client by lazy { httpClient ?: defaultHttpClient() }
+
     constructor(
         context: Context,
-        httpClient: OkHttpClient = defaultHttpClient(),
+        httpClient: OkHttpClient? = null,
         deferInspection: Boolean = false,
     ) : this(
         filesDir = (context.applicationContext ?: context).filesDir,
@@ -455,7 +457,7 @@ class NeuTtsModelManager private constructor(
             try {
                 val expected = expectedSha(spec, manifest)
                 val digest = expected?.let { MessageDigest.getInstance("SHA-256") }
-                httpClient.newCall(requestBuilder.build()).readCancellable { response ->
+                client.newCall(requestBuilder.build()).readCancellable { response ->
                     if (!response.isSuccessful) {
                         val code = response.code
                         val hint = when {
@@ -555,7 +557,7 @@ class NeuTtsModelManager private constructor(
                 .header("Authorization", "Bearer ${hfToken.trim()}")
                 .header("User-Agent", "BloodAura/1.0 (Android XR NeuTTS)")
                 .build()
-            httpClient.newCall(request).readCancellable { response ->
+            client.newCall(request).readCancellable { response ->
                 if (response.isSuccessful) parseSha256Sums(response.body?.string().orEmpty()) else emptyMap()
             }
         } catch (_: IOException) {
@@ -611,7 +613,7 @@ class NeuTtsModelManager private constructor(
         /** Filesystem-backed instance for JVM unit tests (no Android assets). */
         fun forTesting(
             filesDir: File = File(System.getProperty("java.io.tmpdir") ?: "/tmp", "bloodaura-neutts-test"),
-            httpClient: OkHttpClient = defaultHttpClient(),
+            httpClient: OkHttpClient? = null,
             deferInspection: Boolean = false,
         ): NeuTtsModelManager = NeuTtsModelManager(
             filesDir = filesDir,

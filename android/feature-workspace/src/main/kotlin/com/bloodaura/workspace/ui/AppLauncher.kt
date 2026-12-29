@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bloodaura.core.protocol.AuraCommand
+import com.bloodaura.core.protocol.AndroidAppCatalog
 import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
 import com.bloodaura.core.protocol.OpenAppCommand
@@ -56,23 +57,9 @@ data class InstalledAppInfo(val packageName: String, val label: String)
 
 object AuraLauncherDefaults {
     /** Shown only when the device reports no launchable apps. */
-    val installedApps: List<InstalledAppInfo> = listOf(
-        InstalledAppInfo("com.android.chrome", "Chrome"),
-        InstalledAppInfo("com.google.android.youtube", "YouTube"),
-        InstalledAppInfo("com.google.android.apps.youtube.music", "YouTube Music"),
-        InstalledAppInfo("com.spotify.music", "Spotify"),
-        InstalledAppInfo("com.netflix.mediaclient", "Netflix"),
-        InstalledAppInfo("com.google.android.gm", "Gmail"),
-        InstalledAppInfo("com.google.android.apps.docs", "Drive"),
-        InstalledAppInfo("com.google.android.calendar", "Calendar"),
-        InstalledAppInfo("com.google.android.apps.maps", "Maps"),
-        InstalledAppInfo("com.google.android.apps.photos", "Photos"),
-        InstalledAppInfo("com.google.android.apps.messaging", "Messages"),
-        InstalledAppInfo("com.discord", "Discord"),
-        InstalledAppInfo("com.slack", "Slack"),
-        InstalledAppInfo("com.android.settings", "Settings"),
-        InstalledAppInfo("com.android.deskclock", "Clock"),
-    )
+    val installedApps: List<InstalledAppInfo> = AndroidAppCatalog.defaults.map { (pkg, label) ->
+        InstalledAppInfo(pkg, label)
+    }
 }
 
 enum class LauncherTab(val label: String) { APPS("Apps"), WEB("Web"), WORLDS("Worlds"), SCREENS("Players and inputs") }

@@ -6,6 +6,7 @@ import { writeFrameInput } from './xr-bench-input.js';
 
 function measure(world, entry, samples, now, signal) {
   const hz = world.targetHz;
+  if (!Number.isFinite(hz) || hz <= 0) throw new Error(`Invalid refresh target for ${entry.id}.`);
   if (hz !== entry.targetHz) throw new Error(`Unexpected refresh target for ${entry.id}.`);
   let frame = 0;
   function step() {
@@ -29,14 +30,24 @@ function measure(world, entry, samples, now, signal) {
         lastMode = mode;
       }
       const start = now();
-      for (let i = 0; i < batchSize; i++) step();
+      let draws = Infinity, instances = Infinity;
+      for (let i = 0; i < batchSize; i++) {
+        step();
+        // Read the fresh views on every frame: growing memory detaches old ones,
+        // and the CLI rejects any frame that renders nothing, not just the last.
+        const out = world.out;
+        const frameDraws = out[OUT_DRAWS];
+        const frameInstances = out[OUT_INSTANCES];
+        if (!frameDraws || !frameInstances) throw new Error(`No scene output from ${entry.id}.`);
+        if (frameDraws < draws) draws = frameDraws;
+        if (frameInstances < instances) instances = frameInstances;
+      }
       const elapsed = now() - start;
       if (!Number.isFinite(elapsed) || elapsed < 0) throw new Error('The device clock is unreliable.');
       if (elapsed === 0) break;
       timings.push(elapsed * 1000 / batchSize);
-      minDraws = Math.min(minDraws, world.out[OUT_DRAWS]);
-      minInstances = Math.min(minInstances, world.out[OUT_INSTANCES]);
-      if (!minDraws || !minInstances) throw new Error(`No scene output from ${entry.id}.`);
+      if (draws < minDraws) minDraws = draws;
+      if (instances < minInstances) minInstances = instances;
     }
     if (timings.length !== samples) continue;
     timings.sort((a, b) => a - b);
@@ -52,12 +63,17 @@ function measure(world, entry, samples, now, signal) {
 }
 
 export async function measureWorlds(entries, options = {}) {
+  if (!Array.isArray(entries)) throw new Error('Invalid world identifier.');
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.id)) {
+      throw new Error('Invalid world identifier.');
+    }
+  }
   const { signal, fetch = globalThis.fetch, now = () => performance.now(), onProgress } = options;
   const samples = Number.isInteger(options.samples) && options.samples >= 5 && options.samples <= 240 ? options.samples : 100;
   const results = [];
   for (const entry of entries) {
     signal?.throwIfAborted();
-    if (typeof entry.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.id)) throw new Error('Invalid world identifier.');
     const url = new URL(`../xr/${entry.id}.wasm`, import.meta.url);
     const response = await fetch(url, { signal, redirect: 'error' });
     const world = await Experience.load(response);
@@ -73,14 +89,14 @@ export async function measureWorlds(entries, options = {}) {
 }
 
 if (typeof DedicatedWorkerGlobalScope !== 'undefined' && self instanceof DedicatedWorkerGlobalScope) {
-  self.onmessage = async ({ data }) => {
+  self.onmessage = async ({ data } = {}) => {
     try {
-      const results = await measureWorlds(data.entries, {
-        samples: data.samples, onProgress: completed => self.postMessage({ completed }),
+      const results = await measureWorlds(data?.entries, {
+        samples: data?.samples, onProgress: completed => self.postMessage({ completed }),
       });
       self.postMessage({ results });
     } catch (error) {
-      self.postMessage({ error: error.message });
+      self.postMessage({ error: error?.message || String(error) });
     }
   };
 }

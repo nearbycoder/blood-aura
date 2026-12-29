@@ -31,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -140,5 +141,54 @@ class HandRayOverlayTest {
         rule.runOnIdle { assertNull(current) }
         rule.runOnIdle { enabled.value = true }
         rule.runOnIdle { assertNotSame(resumed, requireNotNull(current)) }
+    }
+
+    @Test fun stationaryHandSamplesReuseTheHitInsteadOfRewritingState() {
+        send(Pointer.LEFT, Action.HOVER_ENTER, leftHit)
+        val hover = rule.runOnIdle { policy.hits.getValue(Pointer.LEFT) }
+        rule.runOnUiThread {
+            repeat(240) { time ->
+                policy.onInputEvent(
+                    SpatialInputEvent(Source.HANDS, Pointer.LEFT, Action.HOVER_MOVE, time.toLong(), leftHit, Vector3.Zero, Vector3.Zero)
+                )
+            }
+        }
+        rule.runOnIdle {
+            assertSame("Unchanged hand samples should not replace the state entry", hover, policy.hits.getValue(Pointer.LEFT))
+        }
+
+        send(Pointer.LEFT, Action.DOWN, leftHit)
+        rule.runOnIdle {
+            val pressed = policy.hits.getValue(Pointer.LEFT)
+            assertNotSame(hover, pressed)
+            assertTrue(pressed.pressed)
+        }
+    }
+
+    @Test fun highRateMovesUpdateTheLatestMarkerWithoutRecomposing() {
+        var compositions = 0
+        rule.setContent {
+            compositions++
+            Box(Modifier.testTag("panel").size(240.dp).background(Color.Black)) {
+                HandRayOverlay(policy)
+            }
+        }
+        val before = rule.runOnIdle { compositions }
+        val steps = 120
+        fun hitAt(step: Int) = Vector3(-40f + (step % 80), -40f + (step / 2), 0f)
+        rule.runOnUiThread {
+            for (i in 0 until steps) {
+                policy.onInputEvent(
+                    SpatialInputEvent(Source.HANDS, Pointer.LEFT, Action.HOVER_MOVE, i.toLong(), hitAt(i), Vector3.Zero, Vector3.Zero)
+                )
+            }
+        }
+        val last = hitAt(steps - 1)
+        rule.runOnIdle {
+            assertEquals("Hand motion should only invalidate drawing", before, compositions)
+        }
+        assertTrue(markerAt(last))
+        send(Pointer.LEFT, Action.HOVER_EXIT, last)
+        assertFalse(markerAt(last))
     }
 }

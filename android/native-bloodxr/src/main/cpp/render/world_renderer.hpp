@@ -73,15 +73,16 @@ class WorldRenderer {
   const std::string &error() const { return error_; }
 
  private:
+  static constexpr int kRing = 3;
   enum class Blend : uint8_t { kSolid, kCoverage, kAdded };
   struct Mesh {
-    GLuint vao = 0;
+    // One VAO per instance ring buffer: both ES 3.0 attribute pointers and ES 3.1 vertex bindings
+    // belong to the VAO, so a reused slot remembers where its instances start without rebinding.
+    std::array<GLuint, kRing> vaos{};
     GLuint vertices = 0;
     GLuint indices = 0;
     GLsizei count = 0;
-    // Both ES 3.0 attribute pointers and ES 3.1 vertex bindings belong to this VAO.
-    GLuint instance_buffer = 0;
-    uint32_t instance_first = 0;
+    std::array<uint32_t, kRing> instance_first{};
   };
   struct Material {
     uint32_t key = 0;
@@ -100,7 +101,6 @@ class WorldRenderer {
   void use(GLuint program);
   void set_state(Blend blend, bool cull, bool depth_write);
 
-  static constexpr int kRing = 3;
   static constexpr uint32_t kViews = 2;
 
   std::vector<Mesh> meshes_;

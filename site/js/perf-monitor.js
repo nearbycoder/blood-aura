@@ -67,6 +67,7 @@ export class FrameTimeRing {
     this._count = 0;
     this._sum = 0;
     this._jankCount = 0;
+    this._evicted = 0;
     this._version = 0;
     this._scratchVersion = -1;
   }
@@ -93,8 +94,10 @@ export class FrameTimeRing {
     if (typeof dtMs !== 'number' || !Number.isFinite(dtMs) || dtMs <= 0) {
       return false;
     }
+    // Zero cannot be a sample, so it also marks a growing window.
+    let evicted = 0;
     if (this._count === this.capacity) {
-      const evicted = this._samples[this._head];
+      evicted = this._samples[this._head];
       this._sum -= evicted;
       if (evicted > this.jankThresholdMs) this._jankCount -= 1;
     } else {
@@ -105,6 +108,7 @@ export class FrameTimeRing {
     this._sum += dtMs;
     this._head = (this._head + 1) % this.capacity;
     this._version += 1;
+    this._evicted = evicted;
     return true;
   }
 
@@ -120,14 +124,47 @@ export class FrameTimeRing {
     return this._sum / this._count;
   }
 
+  _lowerBoundScratch(value, length) {
+    const scratch = this._scratch;
+    let lo = 0;
+    let hi = length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (scratch[mid] < value) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  // If only one sample changed since the last percentile read, move the
+  // intervening range just once. Recording stays O(1) even during cooldowns.
+  _updateScratch(value) {
+    const { _scratch: scratch, _evicted: evicted, _count: count } = this;
+    if (evicted === value) return;
+    const length = evicted ? count : count - 1;
+    const from = evicted ? this._lowerBoundScratch(evicted, length) : length;
+    let to = this._lowerBoundScratch(value, length);
+    if (from < to) {
+      to -= 1;
+      scratch.copyWithin(from, from + 1, to + 1);
+    } else if (from > to) {
+      scratch.copyWithin(to + 1, to, from);
+    }
+    scratch[to] = value;
+  }
+
   _sortScratch() {
     if (this._scratchVersion === this._version) return;
-    const { _scratch: scratch, _samples: samples, capacity: n, _count: count, _head: head } = this;
-    for (let i = 0; i < count; i += 1) {
-      scratch[i] = samples[(head - count + i + n) % n];
+    const { _scratch: scratch, _samples: samples, _count: count, _head: head } = this;
+    if (this._scratchVersion === this._version - 1) {
+      this._updateScratch(samples[head === 0 ? this.capacity - 1 : head - 1]);
+    } else {
+      // Only the live prefix matters before the first wrap. After it the
+      // entire ring is live and sorting does not need chronological order.
+      scratch.set(samples);
+      if (count < this.capacity) scratch.fill(Infinity, count);
+      scratch.sort();
     }
-    for (let i = count; i < n; i += 1) scratch[i] = Infinity;
-    scratch.sort();
     this._scratchVersion = this._version;
   }
 

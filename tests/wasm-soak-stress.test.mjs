@@ -20,6 +20,7 @@ import {
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const XR_DIR = resolve(ROOT, 'site/xr');
 const SUITE_START_MS = performance.now();
+const SUITE_START_CPU = process.cpuUsage();
 
 const WORLD_COUNT = 12;
 const REQUIRED_LIVE_WORLD_IDS = Object.freeze(['aura-earth', 'aura-synth', 'aura-studio3d']);
@@ -64,19 +65,37 @@ function disposeAll(entries) {
   }
 }
 
-function assertFiniteInstance(instance, label) {
-  assert.ok(Array.isArray(instance.position), `${label}: position must be an array`);
-  assert.equal(instance.position.length, 3, `${label}: position length`);
-  assert.ok(instance.position.every(Number.isFinite), `${label}: non-finite position ${JSON.stringify(instance.position)}`);
-  assert.ok(Array.isArray(instance.rotation), `${label}: rotation must be an array`);
-  assert.equal(instance.rotation.length, 4, `${label}: rotation length`);
-  assert.ok(instance.rotation.every(Number.isFinite), `${label}: non-finite rotation ${JSON.stringify(instance.rotation)}`);
-  assert.ok(Array.isArray(instance.scale), `${label}: scale must be an array`);
-  assert.equal(instance.scale.length, 3, `${label}: scale length`);
-  assert.ok(instance.scale.every(Number.isFinite), `${label}: non-finite scale ${JSON.stringify(instance.scale)}`);
-  assert.ok(Number.isFinite(instance.param), `${label}: non-finite param ${instance.param}`);
-  assert.ok(instance.color.length === 4 && instance.color.every((v) => Number.isFinite(v) && v >= 0 && v <= 1), `${label}: invalid color`);
-  assert.ok(instance.colorBytes.length === 4 && instance.colorBytes.every((v) => Number.isInteger(v) && v >= 0 && v <= 255), `${label}: invalid colorBytes`);
+// Keep the full instance and raw-memory checks in the timed run, but only
+// format diagnostics for malformed values. A scene can emit hundreds per step.
+function assertVector(values, size, field, label, index) {
+  if (!Array.isArray(values) || values.length !== size) {
+    assert.fail(`${label} instance[${index}]: ${field} must be an array of length ${size}`);
+  }
+  for (let i = 0; i < size; i++) {
+    if (!Number.isFinite(values[i])) {
+      assert.fail(`${label} instance[${index}]: non-finite ${field}[${i}] (${values[i]})`);
+    }
+  }
+}
+
+function assertFiniteInstance(instance, label, index) {
+  assertVector(instance.position, 3, 'position', label, index);
+  assertVector(instance.rotation, 4, 'rotation', label, index);
+  assertVector(instance.scale, 3, 'scale', label, index);
+  if (!Number.isFinite(instance.param)) {
+    assert.fail(`${label} instance[${index}]: non-finite param ${instance.param}`);
+  }
+  const { color, colorBytes } = instance;
+  if (color?.length !== 4) assert.fail(`${label} instance[${index}]: invalid color length`);
+  if (colorBytes?.length !== 4) assert.fail(`${label} instance[${index}]: invalid colorBytes length`);
+  for (let i = 0; i < 4; i++) {
+    if (!Number.isFinite(color[i]) || color[i] < 0 || color[i] > 1) {
+      assert.fail(`${label} instance[${index}]: invalid color[${i}] (${color[i]})`);
+    }
+    if (!Number.isInteger(colorBytes[i]) || colorBytes[i] < 0 || colorBytes[i] > 255) {
+      assert.fail(`${label} instance[${index}]: invalid colorBytes[${i}] (${colorBytes[i]})`);
+    }
+  }
 }
 
 /**
@@ -112,7 +131,7 @@ function assertFrameReliability(session, frame, label, { requireRendered = false
   }
 
   for (let i = 0; i < frame.instances.length; i += 1) {
-    assertFiniteInstance(frame.instances[i], `${label} instance[${i}]`);
+    assertFiniteInstance(frame.instances[i], label, i);
   }
 
   // Check raw WASM linear-memory transform floats for every drawn instance.
@@ -124,10 +143,9 @@ function assertFrameReliability(session, frame, label, { requireRendered = false
       const base = i * INSTANCE_STRIDE_WORDS;
       for (const word of RAW_TRANSFORM_WORDS) {
         const value = rawInst[base + word];
-        assert.ok(
-          Number.isFinite(value),
-          `${label}: raw transform word ${word} of instance ${i} is non-finite (${value})`,
-        );
+        if (!Number.isFinite(value)) {
+          assert.fail(`${label}: raw transform word ${word} of instance ${i} is non-finite (${value})`);
+        }
       }
     }
   }
@@ -400,7 +418,7 @@ test('chaos input resilience across all 12 worlds: extreme dt/pointer/mode/head 
   }
 });
 
-test('three-cycle cold reload & dispose leak gate across all 12 worlds: repeatable boot, ABI v1, deterministic geometry, idempotent double-dispose', async () => {
+test('three-cycle cold reload & dispose leak gate across all 12 worlds: repeatable boot, ABI v1, deterministic geometry, idempotent double-dispose', async (t) => {
   assert.equal(LIVE_WASM_WORLDS.length, WORLD_COUNT);
   for (const world of LIVE_WASM_WORLDS) {
     let reference = null;
@@ -499,5 +517,7 @@ test('three-cycle cold reload & dispose leak gate across all 12 worlds: repeatab
   }
 
   const elapsedMs = performance.now() - SUITE_START_MS;
+  const cpu = process.cpuUsage(SUITE_START_CPU);
+  t.diagnostic(`WASM soak used ${elapsedMs.toFixed(1)} ms elapsed and ${((cpu.user + cpu.system) / 1000).toFixed(1)} ms of process CPU time`);
   assert.ok(elapsedMs < 5000, `soak suite should finish in under 5 seconds (took ${elapsedMs.toFixed(1)} ms)`);
 });

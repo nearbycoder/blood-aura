@@ -29,6 +29,14 @@ python3 tools/check-android-emulator.py --serial "$SERIAL"
 
 The check uses the same controls a person taps. It opens Beats and Synth, saves **Night Studio**, restarts the app, restores the layout, parks both windows, and checks a named shortcut after another restart. It tests **Cancel** and **Back** before deleting its test layout and restarting one last time. It leaves the app on the empty stage. On failure, the test layout may still be present. Use a fresh emulator or remove the test copy in **Your space** before retrying.
 
+For a startup check, leave the empty workspace in front or stop the app first.
+
+```sh
+python3 tools/check-android-emulator.py --serial "$SERIAL" --startup --captures /tmp/aura-startup
+```
+
+The check stops the process before each of three starts. It requires a cold launch, opens and closes **Settings**, verifies that the same process returns to the empty room and reads the Android event log for that process. A successful launch time can precede a window focus timeout. The check waits at least six seconds after launch and fails on an app crash, an app-not-responding event or a missing process start record. The capture folder contains `startup.json` with each completed launch time in milliseconds. Treat these times as emulator diagnostics. Host load and software graphics can affect both startup and input latency.
+
 For a larger workspace, run the same tool with `--all-worlds` from the empty stage.
 
 ```sh
@@ -38,6 +46,22 @@ python3 tools/check-android-emulator.py --serial "$SERIAL" --all-worlds
 This run opens all 12 built-in worlds in one room. It checks that each new world takes focus, switches through the five modes, and scrolls the shelf in both directions. Command Center and Spatial Sandbox should show five panels. The three single-panel modes should keep Solar in front with the other 11 entries available on the shelf.
 
 After a cold launch, the script reopens the saved room and compares the positions of all five Command Center panels using their close buttons. It checks that all 12 worlds are still reachable, brings Stage forward, parks and resumes it, then deletes the test layout.
+
+To exercise each native renderer, start in an empty Command Center on the 1280 × 800 emulator and run the playback check.
+
+```sh
+python3 tools/check-android-emulator.py --serial "$SERIAL" --playback --captures /tmp/aura-playback
+```
+
+This opens one world at a time, checks its panel, selects **Step inside**, checks the full-screen scene, then returns and closes the panel. The app must stay in the same process. The check samples 20,608 RGB pixels from the center of two frames in each view. Both samples must contain more than 20 colors and at least 32 pixels must change. The clock, hints and toolbar sit outside the sample area. The check also rejects identical first samples across views. The capture folder contains 24 screenshots and `playback.json`. Inspect the screenshots for visual defects that motion alone cannot reveal.
+
+To check whether covered worlds still consume CPU or play audio, use an empty Command Center with sound enabled. This check needs an Android 15 emulator that exposes thread counters and the AudioFlinger track table to `adb shell`.
+
+```sh
+python3 tools/check-android-emulator.py --serial "$SERIAL" --idle --captures /tmp/aura-idle
+```
+
+This opens Beats and Synth, then visits Settings, Apps, the quick wheel and Android Home. It waits ten seconds for each hidden room to release its graphics resources, then measures both world threads and takes three audio samples two seconds apart. Neither thread should accrue CPU ticks while covered, and the app should have zero active playback tracks at every sample. After each return, the same two threads must run again and the check must observe playback. The capture folder contains nine screenshots and the samples in `idle.json`. The check measures work on the two render threads and leaves the rest of the app free to handle input.
 
 Add `--captures /path/to/new-folder` to save five screenshots for the default check. The larger check saves eight screenshots and a `modes.json` file with the visible panels and their close button coordinates in pixels. The script requires an emulator serial and checks offline status and microphone permission before launching. It never changes connectivity or permissions. A translated ARM64 release build also works when the system image supports it.
 

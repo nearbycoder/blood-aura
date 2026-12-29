@@ -75,7 +75,7 @@ class WorldHost(
         val id = BloodXrCatalog.included(worldId)?.id ?: worldId
         sessions[windowId]?.let { if (it.worldId == id) return it else it.release() }
         return WorldSession(id, BundledWorlds.libraryFor(id), BundledWorlds.lookUpFor(id), WorldSounds(sounds, routing)) { world ->
-            scene?.let { apply(it, world) }
+            if (id == STAGE) scene?.let { apply(it, world) }
         }.also { sessions[windowId] = it }
     }
 
@@ -118,8 +118,12 @@ class WorldHost(
     /** Only the main stage has colours and particles that can be changed. The others don't answer. */
     @Synchronized
     override fun mutateScene(scene: AuraXrSceneState) {
+        val previous = this.scene
         this.scene = scene
-        sessions.values.forEach { session -> session.tell { apply(scene, it) } }
+        if (previous?.accentColorHex == scene.accentColorHex && previous.ambientParticles == scene.ambientParticles) return
+        for (session in sessions.values) {
+            if (session.worldId == STAGE) session.tell { apply(scene, it) }
+        }
     }
 
     private fun apply(scene: AuraXrSceneState, world: Long) {
@@ -143,6 +147,8 @@ class WorldHost(
     }
 
     internal companion object {
+        private const val STAGE = "blood-aura"
+
         /** For the activity, which the system makes. */
         @Volatile
         var current: WeakReference<WorldHost>? = null

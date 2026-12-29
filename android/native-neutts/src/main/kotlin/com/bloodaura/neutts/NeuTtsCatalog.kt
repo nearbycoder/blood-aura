@@ -184,6 +184,8 @@ object NeuTtsCatalog {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
+    private val cloneId = Regex("cloned_[a-z0-9_]+")
+
     fun clonedVoiceId(displayName: String, existingIds: Set<String>): String {
         val slug = displayName.trim().lowercase()
             .replace(Regex("[^a-z0-9]+"), "_")
@@ -202,8 +204,11 @@ object NeuTtsCatalog {
         return files.mapNotNull { metaFile ->
             runCatching {
                 val meta = json.decodeFromString(NeuTtsClonedVoiceMeta.serializer(), metaFile.readText())
+                if (!cloneId.matches(meta.id) || metaFile.name != "${meta.id}.meta.json" ||
+                    meta.fileName != "${meta.id}.mtv"
+                ) return@runCatching null
                 val mtv = File(clonedDir, meta.fileName)
-                if (!mtv.isFile) return@runCatching null
+                if (!mtv.isFile || mtv.length() == 0L) return@runCatching null
                 NeuTtsVoice(
                     id = meta.id,
                     displayName = meta.displayName,

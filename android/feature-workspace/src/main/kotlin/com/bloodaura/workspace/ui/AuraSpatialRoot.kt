@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -183,18 +184,20 @@ fun AuraSpatialRoot(
 
             // Inside a world there is no room to draw behind it, and other worlds would only cost power.
             if (entered != null) {
-                EnteredWorld(
-                    entered,
-                    state,
-                    send,
-                    Modifier.focusProperties { canFocus = overlay == null }.then(if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier),
-                    voice = { if (voiceBridge != null) VoiceOrb(telemetry, onVoiceTap, size = 48.dp) },
-                    captions = {
-                        if (voiceBridge != null && (state.voice.spatialCaptions || telemetry.state == VoiceState.ERROR)) {
-                            CaptionBar(telemetry, onSignIn = openVoiceSettings)
-                        }
-                    },
-                )
+                CompositionLocalProvider(LocalWorldsCovered provides (overlay != null)) {
+                    EnteredWorld(
+                        entered,
+                        state,
+                        send,
+                        Modifier.focusProperties { canFocus = overlay == null }.then(if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier),
+                        voice = { if (voiceBridge != null) VoiceOrb(telemetry, onVoiceTap, size = 48.dp) },
+                        captions = {
+                            if (voiceBridge != null && (state.voice.spatialCaptions || telemetry.state == VoiceState.ERROR)) {
+                                CaptionBar(telemetry, onSignIn = openVoiceSettings)
+                            }
+                        },
+                    )
+                }
             } else Column(
                 Modifier
                     .fillMaxSize()
@@ -215,13 +218,15 @@ fun AuraSpatialRoot(
                     },
                     compact = compact,
                 )
-                Stage(
-                    state,
-                    onSend = send,
-                    onPark = park,
-                    onOpenLauncher = { overlay = Overlay.LAUNCHER },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                )
+                CompositionLocalProvider(LocalWorldsCovered provides (overlay != null)) {
+                    Stage(
+                        state,
+                        onSend = send,
+                        onPark = park,
+                        onOpenLauncher = { overlay = Overlay.LAUNCHER },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
                 if (state.windows.isNotEmpty() && !(compact && telemetry.hasCaption())) {
                     when (state.mode) {
                         AuraMode.IMAX_CINEMA -> WatchBar(state, send)

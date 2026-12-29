@@ -18,6 +18,7 @@ import com.bloodaura.core.protocol.AuraThemePreset
 import com.bloodaura.core.protocol.AuraWorkspaceState
 import com.bloodaura.core.protocol.ArrangeWorkspaceCommand
 import com.bloodaura.core.protocol.AudioControlCommand
+import com.bloodaura.core.protocol.AndroidAppCatalog
 import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.protocol.CaptureKind
 import com.bloodaura.core.protocol.CaptureSpatialMomentCommand
@@ -126,11 +127,20 @@ class AuraCommandDispatcher(
         }
     }
 
-    override suspend fun dispatch(command: AuraCommand): AuraCommandResult = applyCommand(command, includeState = true)
+    override suspend fun dispatch(command: AuraCommand): AuraCommandResult {
+        val (result, snapshot) = dispatchWithSnapshot(command)
+        return result.copy(stateJson = AuraJson.encodeState(snapshot))
+    }
 
-    override suspend fun dispatchLocal(command: AuraCommand): AuraCommandResult = applyCommand(command, includeState = false)
+    override suspend fun dispatchLocal(command: AuraCommand): AuraCommandResult = mutex.withLock {
+        applyCommand(command)
+    }
 
-    private suspend fun applyCommand(command: AuraCommand, includeState: Boolean): AuraCommandResult = mutex.withLock {
+    override suspend fun dispatchWithSnapshot(command: AuraCommand): Pair<AuraCommandResult, AuraWorkspaceState> =
+        mutex.withLock { applyCommand(command) to _state.value }
+
+    /** Called with the command lock held. Encode the immutable result after releasing it. */
+    private suspend fun applyCommand(command: AuraCommand): AuraCommandResult {
         val before = _state.value
         val raw = try {
             handle(command)
@@ -140,7 +150,7 @@ class AuraCommandDispatcher(
             AuraCommandResult(false, "Failed to ${command.name}: ${t.message ?: t::class.simpleName}")
         }
         if (!raw.success) _state.value = before
-        if (includeState) raw.copy(stateJson = AuraJson.encodeState(_state.value)) else raw
+        return raw
     }
 
     // ── Command router ──────────────────────────────────────────────────────
@@ -1114,29 +1124,7 @@ class AuraCommandDispatcher(
     }
 
     private fun androidAppLabel(target: String): String {
-        val known = mapOf(
-            "com.android.chrome" to "Chrome",
-            "com.google.android.youtube" to "YouTube",
-            "com.google.android.apps.youtube.music" to "YouTube Music",
-            "com.spotify.music" to "Spotify",
-            "com.netflix.mediaclient" to "Netflix",
-            "com.google.android.gm" to "Gmail",
-            "com.google.android.apps.maps" to "Maps",
-            "com.google.android.apps.docs" to "Drive",
-            "com.google.android.calendar" to "Calendar",
-            "com.google.android.apps.photos" to "Photos",
-            "com.google.android.apps.messaging" to "Messages",
-            "com.android.settings" to "Settings",
-            "com.android.camera" to "Camera",
-            "com.android.deskclock" to "Clock",
-            "com.android.calculator2" to "Calculator",
-            "org.mozilla.firefox" to "Firefox",
-            "com.discord" to "Discord",
-            "com.slack" to "Slack",
-            "com.microsoft.office.officehubrow" to "Office",
-            "com.google.android.apps.nexuslauncher" to "Launcher",
-        )
-        known[target.lowercase()]?.let { return it }
+        AndroidAppCatalog.labelFor(target)?.let { return it }
         if (!target.contains('.')) return target.replaceFirstChar { it.uppercase() }
         val segment = target.substringAfterLast('.').let { tail ->
             if (tail.startsWith("app") && tail.length <= 4 && target.count { it == '.' } >= 2) {
@@ -1159,11 +1147,12 @@ class AuraCommandDispatcher(
             }
             if (byHost != null) return byHost.label
         }
-        val host = target.substringAfter("://").substringBefore('/').removePrefix("www.")
+        val host = target.substringAfter("://").substringBefore('/').substringBefore('?')
+            .substringBefore('#').substringAfterLast('@').removePrefix("www.")
         WebAppCatalog.ENTRIES.firstOrNull { it.url.substringAfter("://").removePrefix("www.").equals(host, ignoreCase = true) }?.let {
             return it.label
         }
-        return host.ifEmpty { target }.substringBeforeLast('.').replaceFirstChar { it.uppercase() }
+        return host.ifEmpty { "Web panel" }.substringBeforeLast('.').replaceFirstChar { it.uppercase() }
     }
 
     private fun formatMeters(value: Float): String = String.format(java.util.Locale.US, "%.2f", value)

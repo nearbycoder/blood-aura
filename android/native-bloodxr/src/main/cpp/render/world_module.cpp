@@ -47,6 +47,7 @@ bool find(void *library, const char *name, F &to) {
 }  // namespace
 
 std::unique_ptr<WorldModule> WorldModule::open(const char *library, std::string &error) {
+  error.clear();
   void *lib = dlopen(library, RTLD_NOW | RTLD_LOCAL);
   if (!lib) {
     const char *why = dlerror();
@@ -82,6 +83,10 @@ std::unique_ptr<WorldModule> WorldModule::open(const char *library, std::string 
   }
   if (cfg[CFG_MAX_INSTANCES] > kMostInstances || cfg[CFG_MAX_DRAWS] > kMostDraws || cfg[CFG_MAX_EVENTS] > kMostEvents) {
     error = "The world asks for more than this app can give it.";
+    return nullptr;
+  }
+  if (!world->world_) {
+    error = "The world did not start.";
     return nullptr;
   }
   world->input_.assign(IN_WORDS, 0);
@@ -134,42 +139,53 @@ uint32_t WorldModule::draw_count() const { return std::min<uint32_t>(out_[OUT_DR
 uint32_t WorldModule::event_count() const { return std::min<uint32_t>(out_[OUT_EVENTS], events_.size() / EVENT_STRIDE); }
 
 void WorldModule::forget_uploads() {
-  mesh_rev_ = stream_rev_ = material_rev_ = 0;
-  meshes_.clear();
+  uploaded_ = false;
+  mesh_revisions_.clear();
+  stream_ids_.clear();
 }
 
 bool WorldModule::sync(WorldRenderer &renderer) {
   if (!error_.empty()) return false;
-  const bool meshes_changed = out_[OUT_MESH_REV] != mesh_rev_;
-  if (meshes_changed || out_[OUT_STREAM_REV] != stream_rev_) {
-    mesh_rev_ = out_[OUT_MESH_REV];
-    stream_rev_ = out_[OUT_STREAM_REV];
-    const uint32_t count = std::min(out_[OUT_MESH_COUNT], kMostMeshes);
-    if (meshes_.size() < count) meshes_.resize(count);
-    for (uint32_t id = 0; id < count; id++) {
-      // Between changes to the list itself only the meshes that are rewritten all the time can differ.
-      if (!meshes_changed && !meshes_[id].streams) continue;
+  const uint32_t mesh_rev = out_[OUT_MESH_REV];
+  const uint32_t stream_rev = out_[OUT_STREAM_REV];
+  const uint32_t count = std::min(out_[OUT_MESH_COUNT], kMostMeshes);
+  const size_t previous = mesh_revisions_.size();
+  const bool table_changed = !uploaded_ || mesh_rev != mesh_rev_ || count != previous;
+  if (table_changed || stream_rev != stream_rev_) {
+    mesh_rev_ = mesh_rev;
+    stream_rev_ = stream_rev;
+    if (table_changed) {
+      mesh_revisions_.resize(count);
+      stream_ids_.clear();
+    }
+    // A full pass records the streaming IDs in draw order. A count change must
+    // invalidate that list even when a world reuses its old table revision.
+    const size_t visits = table_changed ? count : stream_ids_.size();
+    for (uint32_t i = 0; i < visits; ++i) {
+      const uint32_t id = table_changed ? i : stream_ids_[i];
       uint32_t info[MESH_INFO_WORDS] = {};
       calls_->mesh_info(world_, id, info, MESH_INFO_WORDS);
       if (trapped()) return false;
       const uint32_t vertices = info[0], indices = info[1], rev = info[2];
-      meshes_[id].streams = info[MESH_VERTEX_ROOM] != 0;
-      if (meshes_[id].rev == rev) continue;
-      meshes_[id].rev = rev;
+      const bool streams = info[MESH_VERTEX_ROOM] != 0;
+      if (table_changed && streams) stream_ids_.push_back(id);
+      if (id < previous && mesh_revisions_[id] == rev) continue;
+      mesh_revisions_[id] = rev;
       vertices_.resize(size_t{vertices} * VERTEX_STRIDE);
       indices_.resize(indices);
       if (indices) calls_->copy_mesh(world_, id, vertices_.data(), vertices_.size(), indices_.data(), indices_.size());
       if (trapped()) return false;
-      renderer.set_mesh(id, vertices_.data(), vertices, indices_.data(), indices, meshes_[id].streams);
+      renderer.set_mesh(id, vertices_.data(), vertices, indices_.data(), indices, streams);
     }
   }
-  if (out_[OUT_MATERIAL_REV] != material_rev_) {
+  if (!uploaded_ || out_[OUT_MATERIAL_REV] != material_rev_) {
     material_rev_ = out_[OUT_MATERIAL_REV];
     float materials[MAX_MATERIALS * MATERIAL_STRIDE] = {};
     calls_->copy_materials(world_, materials, MAX_MATERIALS * MATERIAL_STRIDE);
     if (trapped()) return false;
     renderer.set_materials(materials, out_[OUT_MATERIAL_COUNT]);
   }
+  uploaded_ = true;
   return true;
 }
 

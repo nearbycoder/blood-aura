@@ -1,4 +1,4 @@
-// Benchmarks use wall time. Keep them out of the compiler and renderer worker pool.
+// Keep tests that assert wall-clock limits out of the parallel worker pool.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -8,7 +8,12 @@ const sourceBuilds = new Set([
   'xr-engine', 'aura-beats', 'aura-cinema', 'aura-cyberdeck', 'aura-pulse', 'aura-solar',
   'aura-tabletop', 'aura-whiteboard', 'aura-zen',
 ]);
-const timed = new Set(['bench-all-xr', 'perf-regression-gate', 'release-preflight']);
+const timed = new Set([
+  'bench-all-xr', 'perf-regression-gate', 'release-preflight',
+  // These suites also time real work, including the five-second soak limit,
+  // individual frames, cold vs cached loads, pane sorting and stereo culling.
+  'wasm-soak-stress', 'live-wasm-runner', 'wasm-worker-pool', 'cpp-glass-sorter', 'cpp-simd-culler',
+]);
 const benchmarks = [];
 const tests = [];
 for (const file of readdirSync('tests').sort()) {

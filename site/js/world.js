@@ -103,6 +103,40 @@ function slugify(text) {
   return normalize(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+const COMMAND_NAME_SET = new Set(COMMAND_NAMES);
+const LAYOUT_SET = new Set(LAYOUTS);
+
+// The app/world catalogs are static: normalize each lookup key once instead of
+// re-running String.normalize + regex passes on every open_app/focus dispatch.
+const APP_MATCH_INDEX = APPS.map((app) => ({
+  app,
+  resolveNames: [app.id, app.title, app.short, ...(app.aliases || [])].map(normalize),
+  lookupNames: [app.id, app.title, ...(app.aliases || [])].map(normalize),
+  normalizedTitle: normalize(app.title),
+}));
+
+const WORLD_MATCH_INDEX = BLOOD_XR_WORLDS.map((world) => {
+  const app = APP_BY_ID[world.appId];
+  return {
+    world,
+    exactNames: [world.id, world.title, world.appId, ...(app?.aliases || [])].map(normalize),
+    partialNames: [world.id, world.title, ...(app?.aliases || [])].map(normalize),
+  };
+});
+
+// Window titles repeat across focus/close lookups; cache the normalized title
+// beside the live string so direct title changes still invalidate naturally.
+const WINDOW_TITLE_CACHE = new WeakMap();
+function normalizedWindowTitle(win) {
+  if (typeof win.title !== 'string') return normalize(win.title);
+  let cached = WINDOW_TITLE_CACHE.get(win);
+  if (!cached || cached.raw !== win.title) {
+    cached = { raw: win.title, normalized: normalize(win.title) };
+    WINDOW_TITLE_CACHE.set(win, cached);
+  }
+  return cached.normalized;
+}
+
 export class SpatialWorld {
   /**
    * @param {{seed?: boolean, listeners?: Array<Function>}} [options]
@@ -193,10 +227,13 @@ export class SpatialWorld {
   }
 
   _focusTarget(preferredId = null) {
-    const preferred = preferredId ? this.windows.find((w) => w.id === preferredId && !w.parked) : null;
-    if (preferred) return preferred.id;
-    const active = this.windows.find((w) => !w.parked);
-    return active ? active.id : null;
+    let activeId = null;
+    for (const win of this.windows) {
+      if (win.parked) continue;
+      if (preferredId && win.id === preferredId) return win.id;
+      if (activeId === null) activeId = win.id;
+    }
+    return activeId;
   }
 
   _baseW(win) {
@@ -253,17 +290,15 @@ export class SpatialWorld {
 
     let best = null;
     let bestScore = 0;
-    for (const app of APPS) {
-      const names = [app.id, app.title, app.short, ...(app.aliases || [])];
-      for (const aliasRaw of names) {
-        const alias = normalize(aliasRaw);
+    for (const entry of APP_MATCH_INDEX) {
+      for (const alias of entry.resolveNames) {
         if (!alias) continue;
         let score = 0;
         if (alias === norm) score = 1000 + alias.length;
         else if (alias.length >= 3 && norm.includes(alias)) score = alias.length;
         else if (norm.length >= 4 && alias.includes(norm)) score = norm.length * 0.8;
         if (score > bestScore) {
-          best = app;
+          best = entry.app;
           bestScore = score;
         }
       }
@@ -277,15 +312,11 @@ export class SpatialWorld {
     if (!raw) throw new Error('launch_blood_xr_world needs a worldId.');
     if (WORLD_BY_ID[raw]) return WORLD_BY_ID[raw];
     const norm = normalize(raw);
-    for (const world of BLOOD_XR_WORLDS) {
-      const app = APP_BY_ID[world.appId];
-      const names = [world.id, world.title, world.appId, ...(app?.aliases || [])];
-      if (names.some((name) => normalize(name) === norm)) return world;
+    for (const entry of WORLD_MATCH_INDEX) {
+      if (entry.exactNames.some((name) => name === norm)) return entry.world;
     }
-    for (const world of BLOOD_XR_WORLDS) {
-      const app = APP_BY_ID[world.appId];
-      const names = [world.id, world.title, ...(app?.aliases || [])].map(normalize);
-      if (names.some((name) => name.length >= 4 && (norm.includes(name) || name.includes(norm)))) return world;
+    for (const entry of WORLD_MATCH_INDEX) {
+      if (entry.partialNames.some((name) => name.length >= 4 && (norm.includes(name) || name.includes(norm)))) return entry.world;
     }
     throw new Error(`Unknown Blood XR world "${raw}". Try: ${BLOOD_XR_WORLDS.map((w) => w.id).join(', ')}.`);
   }
@@ -299,27 +330,40 @@ export class SpatialWorld {
       if (appById) {
         const focused = this._focusedWindow();
         if (focused && focused.appId === appById.id) return focused;
-        const active = this.windows.find((w) => w.appId === appById.id && !w.parked) || this.windows.find((w) => w.appId === appById.id);
-        if (active) return active;
+        let fallback = null;
+        for (const win of this.windows) {
+          if (win.appId !== appById.id) continue;
+          if (!win.parked) return win;
+          if (!fallback) fallback = win;
+        }
+        if (fallback) return fallback;
       }
     }
     if (args.titleMatch) {
       const q = normalize(args.titleMatch);
       if (q) {
-        const exact = this.windows.find((w) => normalize(w.title) === q);
-        if (exact) return exact;
-        const partial = this.windows.find((w) => normalize(w.title).includes(q));
-        if (partial) return partial;
-        if (q.length >= 3) {
-          const reverse = this.windows.find((w) => q.includes(normalize(w.title)));
-          if (reverse) return reverse;
+        const reverseAllowed = q.length >= 3;
+        let exact = null;
+        let partial = null;
+        let reverse = null;
+        for (const win of this.windows) {
+          const title = normalizedWindowTitle(win);
+          if (title === q) {
+            exact = win;
+            break;
+          }
+          if (!partial && title.includes(q)) partial = win;
+          if (reverseAllowed && !reverse && q.includes(title)) reverse = win;
         }
-        const appHit = APPS.find(
-          (app) => normalize(app.id) === q || normalize(app.title) === q || app.aliases.some((alias) => normalize(alias) === q),
-        );
+        if (exact) return exact;
+        if (partial) return partial;
+        if (reverse) return reverse;
+        const appHit = APP_MATCH_INDEX.find((entry) => entry.lookupNames.includes(q));
         if (appHit) {
-          const target = normalize(appHit.title);
-          const byApp = this.windows.find((w) => w.appId === appHit.id || normalize(w.title) === target);
+          const target = appHit.normalizedTitle;
+          const byApp = this.windows.find(
+            (w) => w.appId === appHit.app.id || normalizedWindowTitle(w) === target,
+          );
           if (byApp) return byApp;
         }
       }
@@ -421,16 +465,18 @@ export class SpatialWorld {
   _assignBySlots(ordered, slots, pickFocusSlot, apply) {
     const focusIndex = ordered.findIndex((w) => w.id === this.focusId);
     if (focusIndex === -1 || slots.length !== ordered.length) {
-      ordered.forEach((win, index) => apply(win, slots[index]));
+      for (let index = 0; index < ordered.length; index += 1) apply(ordered[index], slots[index]);
       return;
     }
-    const focus = ordered[focusIndex];
-    const remaining = ordered.filter((_, index) => index !== focusIndex);
     const bestIndex = pickFocusSlot(slots);
-    const focusSlot = slots[bestIndex];
-    const remainingSlots = slots.filter((_, index) => index !== bestIndex);
-    apply(focus, focusSlot);
-    remaining.forEach((win, index) => apply(win, remainingSlots[index]));
+    apply(ordered[focusIndex], slots[bestIndex]);
+    let slotIndex = 0;
+    for (let index = 0; index < ordered.length; index += 1) {
+      if (index === focusIndex) continue;
+      if (slotIndex === bestIndex) slotIndex += 1;
+      apply(ordered[index], slots[slotIndex]);
+      slotIndex += 1;
+    }
   }
 
   _layoutPlace(win, x, y, z, width, curve) {
@@ -527,43 +573,75 @@ export class SpatialWorld {
     const scale = n <= 4 ? 0.86 : n <= 8 ? 0.72 : n <= 12 ? 0.6 : Math.max(0.34, 0.6 * Math.sqrt(12 / n));
     const curve = opts.curvatureDeg ?? 16;
     const focusIndex = list.findIndex((w) => w.id === this.focusId);
-    const ordered = focusIndex > 0 ? [list[focusIndex], ...list.filter((_, i) => i !== focusIndex)] : list.slice();
-    ordered.forEach((win, index) => {
+    const place = (win, index) => {
       const angle = (index / n) * Math.PI * 2;
       this._layoutPlace(win, Math.sin(angle) * radius, 0, Math.cos(angle) * radius, this._baseW(win) * scale, curve);
-    });
+    };
+    if (focusIndex > 0) {
+      place(list[focusIndex], 0);
+      let index = 1;
+      for (let i = 0; i < n; i += 1) {
+        if (i === focusIndex) continue;
+        place(list[i], index);
+        index += 1;
+      }
+      return;
+    }
+    for (let i = 0; i < n; i += 1) place(list[i], i);
   }
 
   _layoutCinema(list, opts) {
     const curve = opts.curvatureDeg ?? 42;
-    const eligible = (w) => w.kind === 'media_player' || w.kind === 'blood_xr_world' || w.screen === 'gaming';
-    const hero =
-      list.find((w) => w.id === this.focusId && eligible(w)) ||
-      list.find((w) => w.kind === 'media_player') ||
-      list.find((w) => w.id === this.focusId) ||
-      list[0];
-    const others = list.filter((w) => w !== hero);
+    let focusedEligible = null;
+    let firstMedia = null;
+    let firstFocused = null;
+    for (const win of list) {
+      if (win.id === this.focusId) {
+        if (win.kind === 'media_player' || win.kind === 'blood_xr_world' || win.screen === 'gaming') {
+          focusedEligible = win;
+          break;
+        }
+        if (!firstFocused) firstFocused = win;
+      }
+      if (!firstMedia && win.kind === 'media_player') firstMedia = win;
+    }
+    const hero = focusedEligible || firstMedia || firstFocused || list[0];
     this._layoutPlace(hero, 0, 0.02, 2.68, clamp(this._baseW(hero) * 2.2, 1.9, 2.8), curve);
-    others.forEach((win, index) => {
+    let index = 0;
+    for (const win of list) {
+      if (win === hero) continue;
       const side = index % 2 === 0 ? -1 : 1;
       const tier = Math.floor(index / 4);
       const y = (index % 4 < 2 ? 0.27 : -0.27) + (index % 3) * 0.02;
       this._layoutPlace(win, side * (1.62 + tier * 0.16), y, 2.25 + tier * 0.2, this._baseW(win) * 0.62, curve);
-    });
+      index += 1;
+    }
   }
 
   _layoutGaming(list, opts) {
     const curve = opts.curvatureDeg ?? 30;
-    const eligible = (w) => w.kind === 'dp_in_stream' || w.screen === 'gaming' || w.kind === 'blood_xr_world';
-    const main =
-      list.find((w) => w.id === this.focusId && eligible(w)) ||
-      list.find((w) => w.kind === 'dp_in_stream') ||
-      list.find((w) => w.screen === 'gaming') ||
-      list.find((w) => w.kind === 'blood_xr_world') ||
-      list[0];
-    const others = list.filter((w) => w !== main);
+    let focusedEligible = null;
+    let firstDp = null;
+    let firstGaming = null;
+    let firstWorld = null;
+    for (const win of list) {
+      if (win.id === this.focusId) {
+        if (win.kind === 'dp_in_stream' || win.screen === 'gaming' || win.kind === 'blood_xr_world') {
+          focusedEligible = win;
+          break;
+        }
+      }
+      if (!firstDp && win.kind === 'dp_in_stream') firstDp = win;
+      if (!firstGaming && win.screen === 'gaming') firstGaming = win;
+      if (!firstWorld && win.kind === 'blood_xr_world') firstWorld = win;
+    }
+    const main = focusedEligible || firstDp || firstGaming || firstWorld || list[0];
     const rank = (w) => (w.screen === 'gaming' ? 0 : w.kind === 'blood_xr_world' ? 1 : w.appId === 'discord' ? 2 : 3);
-    others.sort((a, b) => rank(a) - rank(b));
+    const buckets = [[], [], [], []];
+    for (const win of list) {
+      if (win === main) continue;
+      buckets[rank(win)].push(win);
+    }
     this._layoutPlace(main, 0, -0.05, 2.24, clamp(this._baseW(main) * 1.26, 1.5, 1.8), curve);
     const flank = [
       { x: -1.56, y: 0.16, z: 2.3, f: 0.62 },
@@ -573,24 +651,29 @@ export class SpatialWorld {
       { x: -1.95, y: -0.02, z: 2.45, f: 0.48 },
       { x: 1.95, y: -0.02, z: 2.45, f: 0.48 },
     ];
-    others.forEach((win, index) => {
-      let spot;
-      if (index < flank.length) spot = flank[index];
-      else {
-        const k = index - flank.length;
-        const side = k % 2 === 0 ? -1 : 1;
-        spot = { x: side * (1.72 + 0.1 * Math.floor(k / 4)), y: 0.42 - (k % 4) * 0.24, z: 2.58 + 0.14 * Math.floor(k / 4), f: 0.42 };
+    let index = 0;
+    for (const bucket of buckets) {
+      for (const win of bucket) {
+        let spot;
+        if (index < flank.length) spot = flank[index];
+        else {
+          const k = index - flank.length;
+          const side = k % 2 === 0 ? -1 : 1;
+          spot = { x: side * (1.72 + 0.1 * Math.floor(k / 4)), y: 0.42 - (k % 4) * 0.24, z: 2.58 + 0.14 * Math.floor(k / 4), f: 0.42 };
+        }
+        this._layoutPlace(win, spot.x, spot.y, spot.z, clamp(this._baseW(win) * spot.f, 0.45, 1.05), curve);
+        index += 1;
       }
-      this._layoutPlace(win, spot.x, spot.y, spot.z, clamp(this._baseW(win) * spot.f, 0.45, 1.05), curve);
-    });
+    }
   }
 
   _layoutStacked(list, opts) {
     const curve = opts.curvatureDeg ?? 16;
     const focusWin = list.find((w) => w.id === this.focusId) || list[0];
-    const others = list.filter((w) => w !== focusWin);
     this._layoutPlace(focusWin, 0, 0.02, 1.92, clamp(this._baseW(focusWin) * 1.52, 1.45, 2.0), curve);
-    others.forEach((win, index) => {
+    let index = 0;
+    for (const win of list) {
+      if (win === focusWin) continue;
       const side = index % 2 === 0 ? -1 : 1;
       const layer = Math.floor(index / 2);
       this._layoutPlace(
@@ -601,7 +684,8 @@ export class SpatialWorld {
         clamp(this._baseW(win) * (0.74 - Math.min(0.2, layer * 0.04)), 0.42, 1.1),
         curve,
       );
-    });
+      index += 1;
+    }
   }
 
   /**
@@ -609,7 +693,7 @@ export class SpatialWorld {
    * Pinned panels stay anchored unless `includePinned`; manually placed panels stay put unless `resetManual !== false`.
    */
   _arrangeInternal(layout, opts = {}) {
-    if (!LAYOUTS.includes(layout)) {
+    if (!LAYOUT_SET.has(layout)) {
       throw new Error(`Unknown layout "${layout}". Try: ${LAYOUTS.join(', ')}.`);
     }
     const resetManual = opts.resetManual !== false;
@@ -620,8 +704,6 @@ export class SpatialWorld {
 
     const movable = this.windows.filter((w) => !w.parked && (includePinned || !w.pinned) && (resetManual || !w.manual));
     if (!movable.length) return { arranged: 0, skipped: this.windows.length };
-
-    for (const win of movable) win.parked = false;
 
     const layoutOpts = { curvatureDeg: Number.isFinite(curvatureDeg) ? clamp(curvatureDeg, 0, 60) : null };
     switch (layout) {
@@ -656,7 +738,6 @@ export class SpatialWorld {
       }
     }
 
-    for (const win of movable) win.h = round(win.w / win.aspect, 4);
     return { arranged: movable.length, skipped: this.windows.length - movable.length };
   }
 
@@ -762,7 +843,7 @@ export class SpatialWorld {
     const at = Date.now();
     let record;
     try {
-      if (!COMMAND_NAMES.includes(name)) throw new Error(`Unknown protocol command "${name}".`);
+      if (!COMMAND_NAME_SET.has(name)) throw new Error(`Unknown protocol command "${name}".`);
       const handler = this[`_cmd_${name}`];
       if (typeof handler !== 'function') throw new Error(`Command "${name}" is not wired up.`);
       const outcome = handler.call(this, safeArgs, meta) || {};
@@ -838,29 +919,42 @@ export class SpatialWorld {
 
   _cmd_close_app(args) {
     if (args.closeAll === true) {
-      const closable = this.windows.filter((w) => !w.pinned);
-      if (!closable.length) {
+      const before = this.windows.length;
+      const kept = [];
+      const focusId = this.focusId;
+      let focusKept = false;
+      let closed = 0;
+      for (const win of this.windows) {
+        if (win.pinned) {
+          kept.push(win);
+          if (win.id === focusId) focusKept = true;
+        } else {
+          closed += 1;
+        }
+      }
+      if (!closed) {
         return {
-          message: this.windows.length
-            ? `All ${this.windows.length} open panels are pinned — nothing closed.`
-            : 'No floating panels are open.',
-          result: { closed: 0, remaining: this.windows.length },
+          message: before ? `All ${before} open panels are pinned — nothing closed.` : 'No floating panels are open.',
+          result: { closed: 0, remaining: before },
         };
       }
-      const ids = new Set(closable.map((w) => w.id));
-      this.windows = this.windows.filter((w) => !ids.has(w.id));
-      if (!this.windows.some((w) => w.id === this.focusId)) this.focusId = this.windows[this.windows.length - 1]?.id ?? null;
+      this.windows = kept;
+      if (!focusKept) this.focusId = kept[kept.length - 1]?.id ?? null;
       return {
-        message: `Closed ${closable.length} floating panel${closable.length === 1 ? '' : 's'} · ${this.windows.length} pinned stayed anchored.`,
-        result: { closed: closable.length, remaining: this.windows.length },
+        message: `Closed ${closed} floating panel${closed === 1 ? '' : 's'} · ${kept.length} pinned stayed anchored.`,
+        result: { closed, remaining: kept.length },
       };
     }
     const win = this._resolveWindow(args);
-    this.windows = this.windows.filter((w) => w.id !== win.id);
+    const remaining = [];
+    for (const candidate of this.windows) {
+      if (candidate.id !== win.id) remaining.push(candidate);
+    }
+    this.windows = remaining;
     if (this.focusId === win.id) this.focusId = this._focusTarget();
     return {
-      message: `Closed ${win.title} · ${this.windows.length} panel${this.windows.length === 1 ? '' : 's'} still floating.`,
-      result: { closed: 1, windowId: win.id, remaining: this.windows.length },
+      message: `Closed ${win.title} · ${remaining.length} panel${remaining.length === 1 ? '' : 's'} still floating.`,
+      result: { closed: 1, windowId: win.id, remaining: remaining.length },
     };
   }
 
@@ -883,7 +977,7 @@ export class SpatialWorld {
   // ── 4. arrange_workspace ──────────────────────────────────────────────────
 
   _cmd_arrange_workspace(args) {
-    if (!LAYOUTS.includes(args.layout)) {
+    if (!LAYOUT_SET.has(args.layout)) {
       throw new Error(`Unknown layout "${args.layout}". Use one of: ${LAYOUTS.join(', ')}.`);
     }
     let curvatureDeg = null;
@@ -1576,9 +1670,17 @@ export class SpatialWorld {
   }
 
   closeWindow(id) {
-    const win = this.windows.find((w) => w.id === id);
+    let win = null;
+    const remaining = [];
+    for (const candidate of this.windows) {
+      if (candidate.id === id) {
+        if (!win) win = candidate;
+      } else {
+        remaining.push(candidate);
+      }
+    }
     if (!win) return null;
-    this.windows = this.windows.filter((w) => w.id !== id);
+    this.windows = remaining;
     if (this.focusId === id) this.focusId = this._focusTarget();
     this._touch('close-window', { windowId: id });
     return win;

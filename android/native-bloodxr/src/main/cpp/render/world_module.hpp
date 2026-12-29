@@ -32,7 +32,7 @@ class WorldModule {
   /** Moves the world on by `dt` seconds. False once it has stopped for good; `error()` then says why. */
   bool step(double dt);
 
-  /** Gives the renderer the shapes and materials that changed. Costs three comparisons when nothing did. */
+  /** Gives the renderer the shapes and materials that changed. Only revisit streamed meshes between table revisions. */
   bool sync(WorldRenderer &renderer);
 
   /** After the renderer has lost everything, so that the next `sync` hands it all over again. */
@@ -75,8 +75,10 @@ class WorldModule {
   uint32_t mesh_rev_ = 0;
   uint32_t stream_rev_ = 0;
   uint32_t material_rev_ = 0;
-  struct Known { uint32_t rev = UINT32_MAX; bool streams = false; };
-  std::vector<Known> meshes_;
+  bool uploaded_ = false;
+  std::vector<uint32_t> mesh_revisions_;
+  // Ids of the meshes whose data is rewritten in place, so a stream-only frame doesn't scan the whole list.
+  std::vector<uint32_t> stream_ids_;
   std::vector<float> vertices_;
   std::vector<uint32_t> indices_;
 };

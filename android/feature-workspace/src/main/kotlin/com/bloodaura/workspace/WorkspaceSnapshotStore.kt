@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
 
 /** Persistence backend for the snapshot archive JSON. */
@@ -30,7 +31,11 @@ class InMemorySnapshotStorage(initialJson: String? = null) : SnapshotStorage {
 
 /** A failed save leaves the last complete file in place. The temporary file shares its filesystem. */
 class FileSnapshotStorage(private val file: File) : SnapshotStorage {
-    override fun read(): String? = if (file.exists()) file.readText() else null
+    override fun read(): String? = try {
+        Files.newBufferedReader(file.toPath()).use { it.readText() }
+    } catch (_: NoSuchFileException) {
+        null
+    }
 
     override fun write(json: String) {
         val parent = file.absoluteFile.parentFile

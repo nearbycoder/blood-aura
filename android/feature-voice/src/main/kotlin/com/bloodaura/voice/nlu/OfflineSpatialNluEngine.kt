@@ -346,20 +346,38 @@ private val WAKE_PREFIXES = listOf(
     "okay aura", "ok aura", "blood aura", "hey", "aura",
 ).sortedByDescending { it.length }
 
-private fun stripWakeWord(raw: String): String {
-    val lower = raw.lowercase(Locale.ROOT).trim()
-    for (prefix in WAKE_PREFIXES) {
-        if (!lower.startsWith(prefix)) continue
-        val nextIdx = prefix.length
-        if (nextIdx < lower.length && lower[nextIdx].isLetterOrDigit()) continue
-        val restLower = lower.substring(nextIdx).trimStart(' ', ',', ':', ';', '-', '\u2014')
-        if (prefix == "aura" && restLower.startsWith("pulse")) continue
-        return raw.trim().let { trimmed ->
-            val afterPrefix = trimmed.substring(prefix.length).trimStart(' ', ',', ':', ';', '-', '\u2014')
-            afterPrefix.ifEmpty { trimmed }
+private val WAKE_PREFIX_WORDS: List<Pair<String, List<String>>> =
+    WAKE_PREFIXES.map { it to it.split(' ') }
+
+private val WAKE_SEPARATORS = charArrayOf(
+    ' ', '\t', '\n', '\r', ',', ':', ';', '-', '\u2013', '\u2014', '.', '!', '?',
+)
+
+private fun wakePrefixEnd(lower: String, words: List<String>): Int? {
+    var index = 0
+    for ((wordIndex, word) in words.withIndex()) {
+        if (wordIndex > 0) {
+            val separatorStart = index
+            while (index < lower.length && WAKE_SEPARATORS.contains(lower[index])) index++
+            if (index == separatorStart) return null
         }
+        if (!lower.regionMatches(index, word, 0, word.length)) return null
+        index += word.length
     }
-    return raw.trim()
+    if (index < lower.length && lower[index].isLetterOrDigit()) return null
+    return index
+}
+
+private fun stripWakeWord(raw: String): String {
+    val trimmed = raw.trim()
+    val lower = trimmed.lowercase(Locale.ROOT)
+    for ((prefix, words) in WAKE_PREFIX_WORDS) {
+        val endIdx = wakePrefixEnd(lower, words) ?: continue
+        val restLower = lower.substring(endIdx).trimStart(*WAKE_SEPARATORS)
+        if (prefix == "aura" && restLower.startsWith("pulse")) continue
+        return trimmed.substring(endIdx).trimStart(*WAKE_SEPARATORS).ifEmpty { trimmed }
+    }
+    return trimmed
 }
 
 private val LEADING_FILLERS = listOf(
@@ -654,6 +672,16 @@ private val WORLD_ALIASES: List<WorldAlias> = (BloodXrCatalog.WORLDS.flatMap { w
     "modular synth" to "aura-synth",
     "synth" to "aura-synth",
 )).distinct().map { WorldAlias(it.first, it.second) }.sortedByDescending { it.phrase.length }
+
+/** Match a whole spoken name. Never fold a URL or package into a world name. */
+internal fun knownWorldId(name: String): String? {
+    val key = name.trim().lowercase()
+    if (key.isEmpty() || key.any { !it.isLetterOrDigit() && it !in " -_" }) return null
+    val direct = BloodXrCatalog.idFor(key)
+    if (BloodXrCatalog.isWorld(direct)) return direct
+    val normalized = normalizeClause(key.replace('_', ' '))
+    return WORLD_ALIASES.firstOrNull { it.phrase == normalized }?.worldId?.takeIf(BloodXrCatalog::isWorld)
+}
 
 private fun findWorld(text: String): WorldAlias? {
     for (entry in WORLD_ALIASES) {

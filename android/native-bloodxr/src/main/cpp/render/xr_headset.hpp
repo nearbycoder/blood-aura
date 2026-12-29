@@ -75,8 +75,11 @@ class XrHeadset {
  private:
   struct Eye {
     XrSwapchain chain = XR_NULL_HANDLE;
-    std::vector<GLuint> textures;
-    GLuint framebuffer = 0;
+    struct Image {
+      GLuint texture = 0;
+      GLuint framebuffer = 0;
+    };
+    std::vector<Image> images;
     GLuint depth = 0;
     GLuint shown = 0;
     int width = 0, height = 0;

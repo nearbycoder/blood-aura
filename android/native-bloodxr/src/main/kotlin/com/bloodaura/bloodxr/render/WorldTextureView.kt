@@ -7,6 +7,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -38,22 +39,29 @@ internal class WorldTextureView(
 
     private var hostLifecycle: Lifecycle? = null
     private val lifecycleObserver = LifecycleEventObserver { _, _ -> updateVisibility() }
-    private val active: Boolean get() = isShown && windowVisibility == VISIBLE &&
+    private var coveredByShell = false
+    private val active: Boolean get() = !coveredByShell && isAttachedToWindow && isShown && windowVisibility == VISIBLE &&
         hostLifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false
 
     private val density = resources.displayMetrics.density
     private val sensors = context.getSystemService(SensorManager::class.java)
-    private val turning: Sensor? = sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+    private val turning = if (touchable) sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR) else null
     private var tilt = false
+    private var listening = false
     private val gaze = Gaze()
     private var lastBuzz = 0L
-    private var lookX = 0f
-    private var lookY = 0f
-    private var looking = false
+    private val drag = LookDrag()
 
     init {
         isOpaque = true
         surfaceTextureListener = this
+    }
+
+    override fun setCovered(covered: Boolean) {
+        if (coveredByShell == covered) return
+        coveredByShell = covered
+        if (covered) drag.end()
+        updateVisibility()
     }
 
     override fun recenter() {
@@ -77,6 +85,7 @@ internal class WorldTextureView(
         super.onAttachedToWindow()
         // Android may keep the window visible throughout the transition to Home. Pause audio, tilt
         // and drawing when the host pauses, even before the last transition frame is displayed.
+        hostLifecycle?.removeObserver(lifecycleObserver)
         hostLifecycle = findViewTreeLifecycleOwner()?.lifecycle
         hostLifecycle?.addObserver(lifecycleObserver)
         updateVisibility()
@@ -89,7 +98,8 @@ internal class WorldTextureView(
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
-        session.resize(texture, width, height, density)
+        // A transient 0×0 size during detach or re-layout would collapse the lens and touch positions.
+        if (width > 0 && height > 0) session.resize(texture, width, height, density)
     }
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean =
@@ -109,73 +119,119 @@ internal class WorldTextureView(
     }
 
     override fun onDetachedFromWindow() {
+        // Stop drawing, audio, tilt and any held touch before the surface teardown catches up.
         hostLifecycle?.removeObserver(lifecycleObserver)
-        sensors?.unregisterListener(this)
-        super.onDetachedFromWindow()
         hostLifecycle = null
+        updateVisibility(false)
+        drag.end()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        listenForTilt(active && hasWindowFocus)
+        if (!hasWindowFocus) {
+            // A system overlay or app switch can drop focus without a final ACTION_CANCEL.
+            drag.end()
+            if (touchable) input { WorldNative.letGo(it) }
+        }
     }
 
     // ── Touch, mouse and trackpad ───────────────────────────────────────────────────────────────
 
+    private fun input(action: (Long) -> Unit) {
+        surfaceTexture?.let { session.input(it, action) }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!touchable) return false
+        if (!touchable || coveredByShell) return false
         val action = event.actionMasked
         val at = event.actionIndex
         if (action == MotionEvent.ACTION_DOWN) {
             // A drag in here belongs to the world, not to whatever scrolls or moves around it.
             parent?.requestDisallowInterceptTouchEvent(true)
-            looking = event.isFromSource(InputDevice.SOURCE_MOUSE) && event.buttonState and MotionEvent.BUTTON_PRIMARY == 0
-            lookX = event.x
-            lookY = event.y
+            drag.start(
+                event.x,
+                event.y,
+                event.isFromSource(InputDevice.SOURCE_MOUSE) && event.buttonState and MotionEvent.BUTTON_PRIMARY == 0,
+            )
         }
-        if (looking) {
-            val dx = (event.x - lookX) / density
-            val dy = (event.y - lookY) / density
-            lookX = event.x
-            lookY = event.y
-            session.tell { WorldNative.dragView(it, dx, dy) }
+        if (drag.active) {
+            when (action) {
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    if (drag.move(event.x, event.y, density) && (drag.dx != 0f || drag.dy != 0f)) {
+                        val dx = drag.dx
+                        val dy = drag.dy
+                        input { WorldNative.dragView(it, dx, dy) }
+                    }
+                    if (action == MotionEvent.ACTION_UP) drag.end()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    drag.end()
+                    input { WorldNative.letGo(it) }
+                }
+            }
             return true
         }
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                val (id, x, y) = finger(event, at)
-                session.tell { WorldNative.fingerDown(it, id, x, y) }
+                val id = event.getPointerId(at)
+                val x = event.getX(at) / density
+                val y = event.getY(at) / density
+                input { WorldNative.fingerDown(it, id, x, y) }
             }
-            MotionEvent.ACTION_MOVE -> for (i in 0 until event.pointerCount) {
-                val (id, x, y) = finger(event, i)
-                session.tell { WorldNative.fingerMove(it, id, x, y) }
+            MotionEvent.ACTION_MOVE -> {
+                val count = event.pointerCount
+                if (count == 1) {
+                    val id = event.getPointerId(0)
+                    val x = event.getX(0) / density
+                    val y = event.getY(0) / density
+                    input { WorldNative.fingerMove(it, id, x, y) }
+                } else if (count > 1) {
+                    // One post per multi-touch move instead of one per finger keeps the queue short.
+                    val ids = IntArray(count)
+                    val places = FloatArray(count * 2)
+                    for (i in 0 until count) {
+                        ids[i] = event.getPointerId(i)
+                        places[i * 2] = event.getX(i) / density
+                        places[i * 2 + 1] = event.getY(i) / density
+                    }
+                    input {
+                        for (i in 0 until count) {
+                            WorldNative.fingerMove(it, ids[i], places[i * 2], places[i * 2 + 1])
+                        }
+                    }
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
-                val (id, x, y) = finger(event, at)
-                session.tell { WorldNative.fingerUp(it, id, x, y, false) }
+                val id = event.getPointerId(at)
+                val x = event.getX(at) / density
+                val y = event.getY(at) / density
+                input { WorldNative.fingerUp(it, id, x, y, false) }
             }
-            MotionEvent.ACTION_CANCEL -> session.tell { WorldNative.letGo(it) }
+            MotionEvent.ACTION_CANCEL -> input { WorldNative.letGo(it) }
         }
         return true
     }
-
-    private data class Finger(val id: Int, val x: Float, val y: Float)
-
-    private fun finger(event: MotionEvent, at: Int) = Finger(event.getPointerId(at), event.getX(at) / density, event.getY(at) / density)
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (!touchable) return super.onHoverEvent(event)
         val x = event.x / density
         val y = event.y / density
-        session.tell { WorldNative.hover(it, x, y) }
+        input { WorldNative.hover(it, x, y) }
         return true
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!touchable || event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
         val notches = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-        session.tell { WorldNative.wheel(it, notches) }
+        input { WorldNative.wheel(it, notches) }
         return true
     }
 
     private fun buzz(strength: Float) {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.uptimeMillis()
         if (now - lastBuzz < SHORTEST_BUZZ_MS) return
         lastBuzz = now
         performHapticFeedback(if (strength > 0.5f) HapticFeedbackConstants.KEYBOARD_TAP else HapticFeedbackConstants.CLOCK_TICK)
@@ -184,20 +240,66 @@ internal class WorldTextureView(
     // ── Turning the device ──────────────────────────────────────────────────────────────────────
 
     private fun listenForTilt(running: Boolean = active) {
-        sensors?.unregisterListener(this)
+        val sensor = turning ?: return
+        val manager = sensors ?: return
+        val wanted = tilt && running && hasWindowFocus()
+        if (wanted == listening) return
         gaze.forget()
-        if (tilt && running) turning?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        if (wanted) {
+            listening = manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        } else {
+            manager.unregisterListener(this)
+            listening = false
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (!listening || !active) return
         val turn = gaze.turned(event.values) ?: return
-        session.tell { WorldNative.turn(it, turn.yaw, turn.pitch) }
+        input { WorldNative.turn(it, turn.yaw, turn.pitch) }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private companion object {
         const val SHORTEST_BUZZ_MS = 60L
+    }
+}
+
+/** A mouse or trackpad press that turns the view instead of reaching into the world. */
+internal class LookDrag {
+    var active = false
+        private set
+    var dx = 0f
+        private set
+    var dy = 0f
+        private set
+    private var lastX = 0f
+    private var lastY = 0f
+
+    fun start(x: Float, y: Float, looks: Boolean) {
+        active = looks
+        lastX = x
+        lastY = y
+        dx = 0f
+        dy = 0f
+    }
+
+    /** Reports the movement from the previous place, in dp, and whether this press is still a look. */
+    fun move(x: Float, y: Float, density: Float): Boolean {
+        if (!active) return false
+        dx = (x - lastX) / density
+        dy = (y - lastY) / density
+        lastX = x
+        lastY = y
+        return true
+    }
+
+    /** Stops looking on release, cancellation or losing focus, so nothing stays swallowed. */
+    fun end() {
+        active = false
+        dx = 0f
+        dy = 0f
     }
 }
 
@@ -218,8 +320,10 @@ internal class Gaze {
 
     /** [rotation] is the unit quaternion of a rotation vector sensor: x, y, z and, if there is one, w. */
     fun turned(rotation: FloatArray): Turn? {
+        if (rotation.size < 3) return null
         val (x, y, z) = rotation
         val w = if (rotation.size > 3) rotation[3] else kotlin.math.sqrt((1 - x * x - y * y - z * z).coerceAtLeast(0f))
+        if (!x.isFinite() || !y.isFinite() || !z.isFinite() || !w.isFinite()) return null
         // Out of the back of the device, where east is x, north y and up z.
         val east = -2 * (x * z + w * y)
         val north = -2 * (y * z - w * x)
@@ -227,6 +331,8 @@ internal class Gaze {
         val nowPitch = asin(up.coerceIn(-1f, 1f))
         // Straight up or down there is no telling which way it faces.
         val nowYaw = if (east * east + north * north > 0.01f) atan2(-east, north) else yaw
+        if (!nowYaw.isFinite() || !nowPitch.isFinite()) return null
+        if (known && nowYaw == yaw && nowPitch == pitch) return null
         val turn = if (known) Turn(wrapped(nowYaw - yaw), nowPitch - pitch) else null
         known = true
         yaw = nowYaw

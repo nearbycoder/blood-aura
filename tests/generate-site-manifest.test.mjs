@@ -220,3 +220,26 @@ test('checked-in site/assets/site-stats.json matches current repository state', 
   const direct = checkSiteStats({ root: ROOT });
   assert.equal(direct.ok, true, direct.reason || 'checkSiteStats should pass');
 });
+
+test('published gzip sizes must agree for each world and add up across zlib versions', t => {
+  const outPath = join(tempDir(t), 'stats.json');
+  const stats = collectSiteStats({ root: ROOT });
+  const check = value => {
+    writeFileSync(outPath, JSON.stringify(value));
+    return checkSiteStats({ root: ROOT, outPath });
+  };
+  // A different zlib can change individual sizes. The manifest still has to be consistent.
+  const [first, second] = stats.wasmWorlds;
+  first.gzipBytes += 100;
+  stats.totalGzipBytes += 100;
+  assert.equal(check(stats).ok, true);
+  stats.totalGzipBytes--;
+  assert.equal(check(stats).ok, false);
+  stats.totalGzipBytes++;
+  first.gzipBytes += 10_000;
+  second.gzipBytes -= 10_000;
+  const drift = check(stats);
+  assert.equal(drift.ok, false);
+  assert.ok(drift.reason.includes(first.file));
+  assert.equal(check(null).ok, false);
+});

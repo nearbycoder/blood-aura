@@ -14,13 +14,28 @@ The [baseline chart](../site/js/wasm-bench-charts.js) reports the median of seve
 
 In the [Arcade](https://nearbycoder.github.io/blood-aura/arcade.html#benchmarks), choose **Run WASM on this device** for a separate measurement. A worker boots each module, warms it up and records 100 batches. It starts with 32 updates per batch and increases the batch size if needed for the device clock. The browser reports the mean and p99 of **per-update batch averages**, including simulated input. The CLI reports individual frame costs. Neither includes GPU or display time.
 
-### Android layout
+### Reading the performance checks
+
+Both checks measure 1,000 updates per world by default. The nearest-rank p99 is the 990th value in ascending order. With fewer than 100 samples p99 is always the maximum. A short run can help debug a specific interaction, but use the default sample count or more to compare builds.
+
+| Command | Workload | Limits |
+| --- | --- | --- |
+| `npm run bench:xr` | The Blood XR host runs moving head and hand input after 120 warmups. | Each world's mean must fit its refresh interval and its p99 must fit half that interval. |
+| `npm run perf:gate` | The browser session runner steps all 12 worlds after 10 warmups each. The command also measures 500 protocol commands, 500 voice prompts and 200 layouts. | World p99 must stay below 6 ms individually and across the full run. The command, voice and layout p99 limits are 4, 5 and 5 ms. |
+
+Both checks require draw calls, visible instances and zero WASM memory growth during measurement. Each runs once. To investigate intermittent stalls, use `node tools/perf-regression-gate.mjs --json --strict`. The WASM case lists every update at or above the limit in each binary's `slowFrames`, with a one-based frame number and the duration in microseconds. The text report shows the count and maximum.
+
+`npm run preflight` includes both checks. It compares the [published manifest](../site/assets/site-stats.json) with the source tree, including every world's filename, raw size and SHA-256. The compressed sizes can vary across zlib versions. The verifier allows a 5% difference per file and requires the published sizes to sum exactly to the published total. Rebuild changed worlds before running `npm run stats:generate`, then review the manifest diff.
+
+### Android layout and commands
 
 A local JDK 21 comparison with commit `70dfba7` used a 1,232 × 620 Command Center stage and 32 windows at seeded yaw angles from −70° to 70°. The focus rotated through every window. The median layout cost fell from 13.95 to 1.15 µs and allocated bytes per layout fell from 12,397 to 2,335. The test took the median of nine batches after five warmups, then the median across three JVM launches per build. Placement and shelf checksums matched. This isolates the planner and excludes Compose, rendering and headset hardware.
 
-## Hardware targets and earlier benchmarks
+For voice and Bluetooth macros, direct JSON envelopes reduced the median time per command from 865 to 189 ns and allocation from 4,208 to 902 bytes on the same JDK. The two paths produced identical envelopes for all 24 commands. Each of three JVM launches measured eleven alternating batches per path after six warmups. This covers serialization only.
 
-The following engineering notes record design targets and earlier benchmarks. In particular, a WASM update benchmark does not measure motion-to-photon latency. For the shipped Android renderer see the [current engine summary](BLOOD_XR_WORLDS_AND_ENGINE.md#current-build).
+## Hardware targets and historical benchmarks
+
+The following notes describe the earlier nine-world design, including previous size limits, proposed Vulkan work and hardware targets. Use the [current checks](#reading-the-performance-checks) for release verification and the [current engine summary](BLOOD_XR_WORLDS_AND_ENGINE.md#current-build) for the shipped Android renderer. Measuring a WASM update leaves motion-to-photon latency unmeasured.
 
 ---
 

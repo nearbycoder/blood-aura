@@ -29,13 +29,13 @@ import { REPO_ROOT } from '../tools/verify-site.mjs';
 import { verifySite } from '../tools/verify-site.mjs';
 import { auditSiteBudgets } from '../tools/lighthouse-budget.mjs';
 import { runSecurityAudit } from '../tools/security-audit-cli.mjs';
-import { collectSiteStats } from '../tools/generate-site-manifest.mjs';
+import { checkSiteStats } from '../tools/generate-site-manifest.mjs';
 import { analyzeSiteBundles } from '../tools/bundle-size-analyzer.mjs';
 import { runPerfRegressionGate } from '../tools/perf-regression-gate.mjs';
 import { benchAllXr } from '../tools/bench-all-xr.mjs';
+import { DEFAULT_FRAMES } from '../tools/benchmark-stats.mjs';
 
 const SITE_BUDGET_MIN_SCORE = 95;
-const BENCH_FRAMES = 30;
 const MIN_WASM_WORLDS = 12;
 const EXPECTED_COMMANDS = 24;
 const EXPECTED_MODES = 5;
@@ -127,7 +127,8 @@ export async function runReleasePreflight({
   // 4. Repo Manifest Freshness
   gates.push(
     await runGate('manifest-freshness', 'Repo Manifest Freshness', async () => {
-      const stats = collectSiteStats({ root: rootDir });
+      const { ok: fresh, stats, reason } = checkSiteStats({ root: rootDir });
+      if (!fresh) return { ok: false, summary: reason };
       const problems = [];
       if (stats.wasmWorldsCount < MIN_WASM_WORLDS) {
         problems.push(`WASM worlds ${stats.wasmWorldsCount} (requires >= ${MIN_WASM_WORLDS})`);
@@ -180,10 +181,13 @@ export async function runReleasePreflight({
           count > 0 &&
           passed === count &&
           wasmBinaries >= MIN_WASM_WORLDS;
-        const failure = report.summary?.failures?.[0];
+        const failure = report.summary.failures.find(line => line.startsWith('wasm-steady-state/'))
+          ?? report.summary.failures[0];
+        const growth = report.cases.find(entry => entry.id === 'wasm-steady-state')?.memory?.zeroMemoryGrowth
+          ? ' (+0 page growth)' : '';
         return {
           ok,
-          summary: `${passed}/${count} workloads within p99 SLA · ${wasmBinaries} WASM worlds (+0 page growth)${ok ? '' : ` — ${failure || `requires >= ${MIN_WASM_WORLDS} WASM worlds`}`}`,
+          summary: `${passed}/${count} workloads within p99 SLA · ${wasmBinaries} WASM worlds${growth}${ok ? '' : ` — ${failure || `requires >= ${MIN_WASM_WORLDS} WASM worlds`}`}`,
         };
       }),
     );
@@ -193,11 +197,7 @@ export async function runReleasePreflight({
   if (runBench) {
     gates.push(
       await runGate('wasm-bench', 'All-12-WASM Benchmark Gate', async () => {
-        // Retry once on failure to absorb a one-off cold-start/GC timing spike.
-        let report = await benchAllXr({ frames: BENCH_FRAMES, root: rootDir });
-        if (!report.pass) {
-          report = await benchAllXr({ frames: BENCH_FRAMES, root: rootDir });
-        }
+        const report = await benchAllXr({ root: rootDir });
         const count = report.summary?.count ?? 0;
         const passed = report.summary?.passed ?? 0;
         const ok =
@@ -206,9 +206,13 @@ export async function runReleasePreflight({
           passed === count;
         const worst = report.summary?.worstP99;
         const worstText = worst ? ` · worst p99 ${worst.name} ${Math.round(worst.p99Us)}µs (${worst.budgetPct}%)` : '';
+        const failed = report.binaries.find(binary => !binary.pass);
+        const reason = failed
+          ? `${failed.name} failed ${failed.error || Object.keys(failed.checks).filter(key => !failed.checks[key]).join(', ')}`
+          : `requires >= ${MIN_WASM_WORLDS} WASM worlds`;
         return {
           ok,
-          summary: `${passed}/${count} binaries within budget${worstText}${ok ? '' : ` — requires >= ${MIN_WASM_WORLDS} WASM worlds`}`,
+          summary: `${passed}/${count} binaries within budget · ${report.workload.frames} frames each${worstText}${ok ? '' : ` — ${reason}`}`,
         };
       }),
     );
@@ -277,7 +281,7 @@ Gates:
   Repo Manifest Freshness      >= 12 WASM worlds · 24 commands · 5 modes · 8 Android modules
   Bundle Size Budget Gate      tools/bundle-size-analyzer.mjs (gzip budgets)
   Performance Regression Gate  tools/perf-regression-gate.mjs (p99 SLA + zero page growth, skipped with --fast)
-  All-12-WASM Benchmark Gate   tools/bench-all-xr.mjs (frames=30, skipped with --fast)
+  All-12-WASM Benchmark Gate   tools/bench-all-xr.mjs (frames=${DEFAULT_FRAMES}, skipped with --fast)
 
 Exit codes: 0 = ready for v${RELEASE_VERSION} release, 1 = blocked, 2 = bad usage.`;
 

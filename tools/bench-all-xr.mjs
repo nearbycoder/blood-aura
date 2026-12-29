@@ -16,6 +16,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_FRAMES, round, summarizeMicros } from './benchmark-stats.mjs';
 import { gzipLength } from './xr-size.mjs';
 import { writeFrameInput } from '../site/js/xr-bench-input.js';
 import * as abi from '../vendor/blood-xr/host/abi.js';
@@ -23,7 +24,6 @@ import { Experience } from '../vendor/blood-xr/host/core.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SITE_XR = resolve(ROOT, 'site/xr');
-const DEFAULT_FRAMES = 500;
 const WARMUP_FRAMES = 120;
 const MODE_IDS = ['command_center', 'imax_cinema', 'hyper_gaming', 'focus_pod', 'spatial_party'];
 const CINEMA_ENVS = ['additive_void', 'starfield_dome', 'crimson_aurora', 'midnight_drive_in'];
@@ -58,40 +58,6 @@ function parseArgs(argv) {
     }
   }
   return options;
-}
-
-// ── Statistics ──────────────────────────────────────────────────────────────
-
-function round(value, digits = 3) {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
-}
-
-function percentile(sortedValues, p) {
-  if (!sortedValues.length) return 0;
-  const index = Math.min(sortedValues.length - 1, Math.max(0, Math.ceil((p / 100) * sortedValues.length) - 1));
-  return sortedValues[index];
-}
-
-function summarizeMicros(samplesUs) {
-  const count = samplesUs.length;
-  if (!count) {
-    return { count: 0, meanUs: 0, minUs: 0, p50Us: 0, p95Us: 0, p99Us: 0, maxUs: 0, stdDevUs: 0 };
-  }
-  const sortedSamples = [...samplesUs].sort((a, b) => a - b);
-  const sum = samplesUs.reduce((total, value) => total + value, 0);
-  const mean = sum / count;
-  const variance = samplesUs.reduce((total, value) => total + (value - mean) ** 2, 0) / count;
-  return {
-    count,
-    meanUs: round(mean),
-    minUs: round(sortedSamples[0]),
-    p50Us: round(percentile(sortedSamples, 50)),
-    p95Us: round(percentile(sortedSamples, 95)),
-    p99Us: round(percentile(sortedSamples, 99)),
-    maxUs: round(sortedSamples[count - 1]),
-    stdDevUs: round(Math.sqrt(variance)),
-  };
 }
 
 // ── Per-binary benchmark ────────────────────────────────────────────────────
@@ -316,15 +282,7 @@ export async function benchAllXr({
   const binaries = [];
   for (const target of targets) {
     try {
-      let entry = await benchBinary(target, { frames, warmupFrames });
-      if (
-        !entry.checks.budget &&
-        entry.checks.zeroMemoryGrowth &&
-        entry.checks.renders &&
-        entry.stats.p50Us <= entry.budget.frameBudgetUs * 0.05
-      ) {
-        entry = await benchBinary(target, { frames, warmupFrames });
-      }
+      const entry = await benchBinary(target, { frames, warmupFrames });
       binaries.push(entry);
     } catch (error) {
       binaries.push({

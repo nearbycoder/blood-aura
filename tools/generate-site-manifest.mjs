@@ -211,7 +211,7 @@ export function writeSiteStats(options = {}) {
  * Check whether an existing stats file matches freshly collected stats.
  *
  * @param {{ root?: string, outPath?: string }} [options]
- * @returns {{ ok: boolean, outPath: string, reason?: string }}
+ * @returns {{ ok: boolean, outPath: string, reason?: string, stats?: Record<string, any> }}
  */
 export function checkSiteStats(options = {}) {
   const root = resolve(options.root || REPO_ROOT);
@@ -228,22 +228,32 @@ export function checkSiteStats(options = {}) {
     return { ok: false, outPath, reason: `invalid JSON in ${outPath}: ${error.message}` };
   }
   const current = collectSiteStats({ root });
-  const stripZlibVariance = (s) => ({
-    ...s,
-    totalGzipBytes: undefined,
-    wasmWorlds: Array.isArray(s.wasmWorlds)
-      ? s.wasmWorlds.map((w) => ({ ...w, gzipBytes: undefined }))
-      : s.wasmWorlds,
-  });
-  if (!isDeepStrictEqual(stripZlibVariance(existing), stripZlibVariance(current))) {
+  if (!Array.isArray(existing?.wasmWorlds) || existing.wasmWorlds.length !== current.wasmWorlds.length) {
+    return { ok: false, outPath, reason: 'site stats world list is out of date' };
+  }
+  // zlib versions can produce slightly different lengths for identical input.
+  // Only the compressed sizes can vary. Check every published value and its sum.
+  let total = 0;
+  for (const [index, expected] of current.wasmWorlds.entries()) {
+    const world = existing.wasmWorlds[index];
+    if (!isDeepStrictEqual({ ...world, gzipBytes: expected.gzipBytes }, expected)) {
+      return { ok: false, outPath, reason: `site stats are out of date for ${expected.file}` };
+    }
+    const bytes = world.gzipBytes;
+    if (!Number.isSafeInteger(bytes) || bytes <= 0 ||
+        Math.abs(bytes - expected.gzipBytes) > Math.max(bytes, expected.gzipBytes) * 0.05) {
+      return { ok: false, outPath, reason: `invalid gzip size for ${expected.file}` };
+    }
+    total += bytes;
+  }
+  if (existing.totalGzipBytes !== total) {
+    return { ok: false, outPath, reason: 'site stats gzip total does not match the world sizes' };
+  }
+  const normalized = { ...existing, wasmWorlds: current.wasmWorlds, totalGzipBytes: current.totalGzipBytes };
+  if (!isDeepStrictEqual(normalized, current)) {
     return { ok: false, outPath, reason: 'site stats are out of date' };
   }
-  const gzipWithinTolerance = (a, b) =>
-    Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.05;
-  if (!gzipWithinTolerance(existing.totalGzipBytes, current.totalGzipBytes)) {
-    return { ok: false, outPath, reason: 'site stats gzip totals are out of date' };
-  }
-  return { ok: true, outPath };
+  return { ok: true, outPath, stats: current };
 }
 
 function parseArgs(argv) {

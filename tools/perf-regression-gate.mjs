@@ -5,11 +5,11 @@
 // percentile statistics (p50 / p95 / p99), then compares each workload's p99
 // against its SLA:
 //
-//   1. SpatialWorld.execute() across all 24 protocol commands   (p99 < 2.0 ms)
-//   2. parseVoicePrompt() natural-language parser               (p99 < 2.0 ms)
-//   3. SpatialWorld 6-layout arrangement with 12 floating panels (p99 < 3.0 ms)
-//   4. All 12 compiled site/xr/*.wasm steady-state 60-frame steps via
-//      BloodXrWasmSession (+0 WASM page growth, p99 < 4,000 µs)
+//   1. SpatialWorld.execute() across all 24 protocol commands
+//   2. parseVoicePrompt() natural-language parser
+//   3. SpatialWorld 6-layout arrangement with 12 floating panels
+//   4. All 12 compiled site/xr/*.wasm binaries via BloodXrWasmSession
+//      with zero WASM page growth and an independent p99 for each world.
 //
 // Usage:
 //   node tools/perf-regression-gate.mjs [--json] [--strict] [--help]
@@ -21,6 +21,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_FRAMES, round, summarizeMicros } from './benchmark-stats.mjs';
 import { SpatialWorld } from '../site/js/world.js';
 import { parseVoicePrompt } from '../site/js/voice-parser.js';
 import {
@@ -52,7 +53,7 @@ export const DEFAULT_WORKLOAD = Object.freeze({
   commandOps: 500,
   voicePrompts: 500,
   layoutOps: 200,
-  wasmFrames: 60,
+  wasmFrames: DEFAULT_FRAMES,
 });
 
 const DEFAULT_WARMUP = Object.freeze({
@@ -63,44 +64,6 @@ const DEFAULT_WARMUP = Object.freeze({
 });
 
 const PANEL_COUNT = 12;
-const WASM_FRAME_BATCH = 60;
-
-// ── Statistics ──────────────────────────────────────────────────────────────
-
-function round(value, digits = 3) {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
-}
-
-function percentile(sortedValues, p) {
-  if (!sortedValues.length) return 0;
-  const index = Math.min(
-    sortedValues.length - 1,
-    Math.max(0, Math.ceil((p / 100) * sortedValues.length) - 1),
-  );
-  return sortedValues[index];
-}
-
-function summarizeMicros(samplesUs) {
-  const count = samplesUs.length;
-  if (!count) {
-    return { count: 0, meanUs: 0, minUs: 0, p50Us: 0, p95Us: 0, p99Us: 0, maxUs: 0, stdDevUs: 0 };
-  }
-  const sorted = [...samplesUs].sort((a, b) => a - b);
-  const sum = samplesUs.reduce((total, value) => total + value, 0);
-  const mean = sum / count;
-  const variance = samplesUs.reduce((total, value) => total + (value - mean) ** 2, 0) / count;
-  return {
-    count,
-    meanUs: round(mean),
-    minUs: round(sorted[0]),
-    p50Us: round(percentile(sorted, 50)),
-    p95Us: round(percentile(sorted, 95)),
-    p99Us: round(percentile(sorted, 99)),
-    maxUs: round(sorted[count - 1]),
-    stdDevUs: round(Math.sqrt(variance)),
-  };
-}
 
 function makeSla(stats, limitUs, unit) {
   const actualUs = stats.p99Us;
@@ -473,6 +436,16 @@ function wasmFrameInput(worldIndex, frameIndex, timeOffset, targetHz) {
   };
 }
 
+// Preserve individual stalls in the JSON even when the percentile stays in budget.
+export function assessWasmTiming(samplesUs, limitUs) {
+  const stats = summarizeMicros(samplesUs);
+  const slowFrames = [];
+  samplesUs.forEach((elapsedUs, index) => {
+    if (elapsedUs >= limitUs) slowFrames.push({ frame: index + 1, elapsedUs });
+  });
+  return { stats, sla: makeSla(stats, limitUs, 'µs'), slowFrames };
+}
+
 async function benchWasmSteadyState({ root, frames, warmupFrames, limitUs }) {
   const targets = discoverWasm(root);
   const binaries = [];
@@ -527,8 +500,7 @@ async function benchWasmSteadyState({ root, frames, warmupFrames, limitUs }) {
         growthPages === 0 &&
         session.memoryGrowthPages === 0 &&
         counters.frameGrowthPages === 0;
-      const stats = summarizeMicros(samplesUs);
-      const sla = makeSla(stats, limitUs, 'µs');
+      const { stats, sla, slowFrames } = assessWasmTiming(samplesUs, limitUs);
       const renders = counters.minDraws > 0 && counters.minInstances > 0;
       const pass = sla.passed && zeroMemoryGrowth && renders;
 
@@ -538,6 +510,7 @@ async function benchWasmSteadyState({ root, frames, warmupFrames, limitUs }) {
         targetHz,
         stats,
         sla,
+        slowFrames,
         memory: {
           afterWarmupPages,
           finalPages,
@@ -866,15 +839,15 @@ export function formatPerfReport(result) {
     lines.push('');
     lines.push('Blood XR WASM steady-state per binary');
     lines.push('');
-    lines.push('| Binary | Target | Samples | Mean (µs) | p50 (µs) | p95 (µs) | p99 (µs) | Pages | Growth | Verdict |');
-    lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |');
+    lines.push('| Binary | Target | Samples | Mean (µs) | p50 (µs) | p95 (µs) | p99 (µs) | Max (µs) | At or above limit | Pages | Growth | Verdict |');
+    lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |');
     for (const binary of wasmCase.binaries) {
       if (binary.error) {
-        lines.push(`| ${binary.name} | ${binary.targetHz} Hz | — | — | — | — | — | — | — | FAIL (${binary.error}) |`);
+        lines.push(`| ${binary.name} | ${binary.targetHz} Hz | — | — | — | — | — | — | — | — | — | FAIL (${binary.error}) |`);
         continue;
       }
       lines.push(
-        `| ${binary.name} | ${binary.targetHz} Hz | ${binary.stats.count} | ${binary.stats.meanUs.toFixed(1)} | ${binary.stats.p50Us.toFixed(1)} | ${binary.stats.p95Us.toFixed(1)} | ${binary.stats.p99Us.toFixed(1)} | ${binary.memory.finalPages} | ${signed(binary.memory.growthPages)} | ${binary.pass ? 'PASS' : 'FAIL'} |`,
+        `| ${binary.name} | ${binary.targetHz} Hz | ${binary.stats.count} | ${binary.stats.meanUs.toFixed(1)} | ${binary.stats.p50Us.toFixed(1)} | ${binary.stats.p95Us.toFixed(1)} | ${binary.stats.p99Us.toFixed(1)} | ${binary.stats.maxUs.toFixed(1)} | ${binary.slowFrames.length} | ${binary.memory.finalPages} | ${signed(binary.memory.growthPages)} | ${binary.pass ? 'PASS' : 'FAIL'} |`,
       );
     }
   }
@@ -909,7 +882,7 @@ Workloads & SLAs:
   1. SpatialWorld.execute() across all 24 protocol commands (500 ops)       p99 < 4.0 ms
   2. parseVoicePrompt() natural-language parser (500 prompts)               p99 < 5.0 ms
   3. SpatialWorld 6-layout arrangement with 12 panels (200 ops)             p99 < 5.0 ms
-  4. All 12 compiled site/xr/*.wasm steady-state stepping (60 frames each)  p99 < 6,000 µs
+  4. All 12 compiled site/xr/*.wasm steady-state stepping (${DEFAULT_FRAMES} frames each)  p99 < 6,000 µs
      with exact +0 WASM memory page growth after deterministic warmup
 
 Exit codes: 0 = pass (or non-strict run), 1 = failure with --strict, 2 = invalid CLI usage.`;
@@ -969,6 +942,6 @@ if (isEntrypoint) await main();
 // Keep the requested batch size visible to tests and callers.
 export const PERF_GATE_CONSTANTS = Object.freeze({
   PANEL_COUNT,
-  WASM_FRAME_BATCH,
+  WASM_FRAME_BATCH: DEFAULT_FRAMES,
   WASM_BINARY_COUNT: LIVE_WASM_WORLDS.length,
 });

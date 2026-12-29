@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PERF_SLAS,
   PERF_GATE_CONSTANTS,
+  assessWasmTiming,
   formatPerfReport,
   runPerfRegressionGate,
 } from '../tools/perf-regression-gate.mjs';
@@ -101,7 +102,7 @@ test('workspace benchmark arranges 12 floating panels across all 6 layouts for 2
   assert.equal(layout.sla.limit, DEFAULT_PERF_SLAS.layoutP99Ms);
 });
 
-test('WASM steady-state benchmark steps all 12 compiled binaries for 60 frames each with +0 page growth', () => {
+test('WASM steady-state benchmark steps all 12 compiled binaries for 1000 frames each with +0 page growth', () => {
   const wasm = getCase(report, 'wasm-steady-state');
   const onDisk = readdirSync(resolve(root, 'site/xr'))
     .filter((entry) => entry.endsWith('.wasm'))
@@ -111,8 +112,8 @@ test('WASM steady-state benchmark steps all 12 compiled binaries for 60 frames e
   assert.equal(PERF_GATE_CONSTANTS.WASM_BINARY_COUNT, 12);
   assert.equal(wasm.unit, 'µs');
   assert.equal(wasm.workload.binaries, 12);
-  assert.equal(wasm.workload.framesPerBinary, 60);
-  assert.equal(wasm.stats.count, 12 * 60);
+  assert.equal(wasm.workload.framesPerBinary, 1000);
+  assert.equal(wasm.stats.count, 12 * 1000);
   assert.equal(wasm.binaries.length, 12);
   assert.deepEqual(
     wasm.binaries.map((entry) => entry.name),
@@ -129,8 +130,9 @@ test('WASM steady-state benchmark steps all 12 compiled binaries for 60 frames e
 
   for (const binary of wasm.binaries) {
     assert.equal(binary.pass, true, `${binary.name} should pass`);
-    assert.equal(binary.stats.count, 60, `${binary.name} should sample 60 frames`);
+    assert.equal(binary.stats.count, 1000, `${binary.name} should sample 1000 frames`);
     assert.equal(binary.checks.sla, true);
+    assert.ok(binary.slowFrames.every(frame => frame.elapsedUs >= binary.sla.limitUs));
     assert.equal(binary.checks.zeroMemoryGrowth, true);
     assert.equal(binary.checks.renders, true);
     assert.equal(binary.memory.growthPages, 0, `${binary.name} grew memory`);
@@ -138,6 +140,23 @@ test('WASM steady-state benchmark steps all 12 compiled binaries for 60 frames e
     assert.equal(binary.memory.zeroMemoryGrowth, true);
     assert.ok(binary.stats.p99Us < DEFAULT_PERF_SLAS.wasmP99Us, `${binary.name} p99 under SLA`);
   }
+});
+
+test('WASM p99 distinguishes isolated stalls from sustained misses and retains every slow frame', () => {
+  const limit = DEFAULT_PERF_SLAS.wasmP99Us;
+  const samples = Array(1000).fill(25);
+  samples[9] = 27_603;
+  const isolated = assessWasmTiming(samples, limit);
+  assert.equal(isolated.stats.p99Us, 25);
+  assert.equal(isolated.stats.maxUs, 27_603);
+  assert.equal(isolated.sla.passed, true);
+  assert.deepEqual(isolated.slowFrames, [{ frame: 10, elapsedUs: 27_603 }]);
+  samples.fill(limit, 990);
+  const sustained = assessWasmTiming(samples, limit);
+  assert.equal(sustained.stats.p99Us, limit);
+  assert.equal(sustained.sla.passed, false);
+  assert.equal(sustained.slowFrames.length, 11);
+  assert.deepEqual(sustained.slowFrames.at(-1), { frame: 1000, elapsedUs: limit });
 });
 
 test('formatPerfReport renders a human-readable table with percentiles, SLAs, memory and verdicts', () => {
@@ -148,7 +167,7 @@ test('formatPerfReport renders a human-readable table with percentiles, SLAs, me
     /\| Case \| Workload \| Samples \| Mean \| p50 \| p95 \| p99 \| SLA \(p99\) \| Memory \| Verdict \|/,
   );
   assert.match(text, /Blood XR WASM steady-state per binary/);
-  assert.match(text, /\| Binary \| Target \| Samples \| Mean \(µs\) \| p50 \(µs\) \| p95 \(µs\) \| p99 \(µs\) \| Pages \| Growth \| Verdict \|/);
+  assert.match(text, /\| Binary \| Target \| Samples \| Mean \(µs\) \| p50 \(µs\) \| p95 \(µs\) \| p99 \(µs\) \| Max \(µs\) \| At or above limit \| Pages \| Growth \| Verdict \|/);
   assert.match(text, /Verdict: PASS — 4\/4 workloads within SLA with zero WASM page growth\./);
 
   for (const label of [
@@ -197,6 +216,7 @@ test('CLI --help prints usage and flag documentation without running the gate', 
   assert.match(result.stdout, /--help/);
   assert.match(result.stdout, /p99 < 4\.0 ms/);
   assert.match(result.stdout, /p99 < 6,000 µs/);
+  assert.match(result.stdout, /1000 frames each/);
   assert.ok(!result.stdout.includes('| Case |'), '--help should not execute the benchmark report');
 });
 

@@ -20,10 +20,10 @@ const expectedBinaries = ['aura-cinema', 'aura-pulse', 'blood-aura'];
 let report = null;
 
 before(async () => {
-  report = await benchAllXr({ frames: 120 });
+  report = await benchAllXr();
 });
 
-test('benchAllXr discovers every compiled wasm in site/xr and runs 120-frame gates', () => {
+test('benchAllXr discovers every compiled wasm in site/xr and runs 1000-frame gates', () => {
   const onDisk = readdirSync(resolve(root, 'site/xr'))
     .filter((entry) => entry.endsWith('.wasm'))
     .map((entry) => entry.replace(/\.wasm$/, ''))
@@ -36,18 +36,18 @@ test('benchAllXr discovers every compiled wasm in site/xr and runs 120-frame gat
   for (const name of expectedBinaries) {
     assert.ok(report.binaries.some((entry) => entry.name === name), `expected ${name} in benchmark report`);
   }
-  assert.equal(report.workload.frames, 120);
+  assert.equal(report.workload.frames, 1000);
   assert.equal(report.summary.count, report.binaries.length);
   assert.equal(report.summary.passed, report.binaries.length);
   assert.equal(report.summary.failed, 0);
   assert.equal(report.pass, true);
 });
 
-test('every Blood XR binary stays well under its refresh budget for all measured frames', () => {
+test('every Blood XR binary meets the mean and p99 refresh budgets', () => {
   for (const entry of report.binaries) {
     assert.ok(entry.pass, `${entry.name} should pass: ${entry.error ?? JSON.stringify(entry.checks)}`);
     assert.equal(entry.error, undefined, `${entry.name} should not error`);
-    assert.equal(entry.stats.count, 120, `${entry.name} should sample 120 frames`);
+    assert.equal(entry.stats.count, 1000, `${entry.name} should sample 1000 frames`);
     assert.equal(entry.budget.targetHz, entry.boot.targetHz);
     for (const catalog of [BLOODXR_ARCADE_WORLD_BY_ID, LIVE_WASM_WORLD_BY_ID, BENCHMARK_BY_ID]) {
       assert.equal(catalog[entry.name].targetHz, entry.boot.targetHz, `${entry.name} target in browser catalog`);
@@ -107,7 +107,7 @@ test('markdown summary table lists every binary with verdicts and metrics', () =
 });
 
 test('CLI --json emits valid JSON and exits zero', () => {
-  const result = spawnSync(process.execPath, [toolPath, '--json', '--frames', '12'], {
+  const result = spawnSync(process.execPath, [toolPath, '--json', '--frames', '600'], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
@@ -122,12 +122,12 @@ test('CLI --json emits valid JSON and exits zero', () => {
     assert.equal(entry.checks.budget, true);
     assert.equal(entry.checks.zeroMemoryGrowth, true);
     assert.equal(entry.memory.growthPages, 0);
-    assert.equal(entry.stats.count, 12);
+    assert.equal(entry.stats.count, 600);
   }
 });
 
 test('CLI human mode prints the markdown summary table', () => {
-  const result = spawnSync(process.execPath, [toolPath, '--frames', '40'], {
+  const result = spawnSync(process.execPath, [toolPath, '--frames', '600'], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },

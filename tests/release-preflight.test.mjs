@@ -5,8 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { writeSiteStats } from '../tools/generate-site-manifest.mjs';
 import { REPO_ROOT } from '../tools/verify-site.mjs';
 import {
   formatPreflightReport,
@@ -70,6 +73,44 @@ test('runReleasePreflight({ runBench: false, runPerf: true }) includes the perf 
   assert.equal(perf.ok, true, perf.summary);
   assert.match(perf.summary, /within p99 SLA/);
   assert.match(perf.summary, /\b(1[2-9]|[2-9]\d+) WASM worlds\b/);
+});
+
+test('the release benchmark measures a full p99 sample for each world', async () => {
+  const result = await runReleasePreflight({ runBench: true, runPerf: false });
+  const bench = result.gates.find(gate => gate.id === 'wasm-bench');
+  assert.equal(bench.ok, true, bench.summary);
+  assert.match(bench.summary, /12\/12 binaries within budget/);
+  assert.match(bench.summary, /1000 frames each/);
+});
+
+test('a damaged world blocks preflight even when every module and file count still matches', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aura-damaged-world-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const protocol = 'shared/protocol/aura_commands.json';
+  cpSync(join(REPO_ROOT, protocol), join(root, protocol));
+  for (let i = 0; i < 8; i++) {
+    const dir = join(root, 'android', String(i));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'build.gradle.kts'), '');
+  }
+  for (const file of readdirSync(join(REPO_ROOT, 'site/xr'))) {
+    if (file.endsWith('.wasm')) cpSync(join(REPO_ROOT, 'site/xr', file), join(root, 'site/xr', file));
+  }
+  writeSiteStats({ root });
+  const file = join(root, 'site/xr/aura-zen.wasm');
+  const bytes = readFileSync(file);
+  bytes[0] = 1;
+  writeFileSync(file, bytes);
+
+  const report = await runReleasePreflight({ root });
+  const gate = id => report.gates.find(g => g.id === id);
+  assert.equal(gate('manifest-freshness').ok, false);
+  assert.match(gate('manifest-freshness').summary, /aura-zen\.wasm/);
+  for (const id of ['perf-regression', 'wasm-bench']) {
+    assert.equal(gate(id).ok, false);
+    assert.match(gate(id).summary, /aura-zen/);
+    assert.doesNotMatch(gate(id).summary, /\+0 page growth|requires >= 12/);
+  }
 });
 
 test('formatPreflightReport renders a crisp table and ready verdict', async () => {

@@ -25,6 +25,15 @@ internal class WorldFrameClock {
         return true
     }
 
+    /**
+     * How long a caller can wait before the next frame may be accepted. A throttled preview can then
+     * sleep until its next frame instead of waking on every display refresh only to skip.
+     */
+    fun nanosUntilNextFrame(now: Long, interactive: Boolean): Long {
+        if (interactive || nextPreview < 0L) return 0L
+        return (nextPreview - TOLERANCE_NS - now).coerceAtLeast(0L)
+    }
+
     private companion object {
         const val PREVIEW_NS = 1_000_000_000L / 30
         const val TOLERANCE_NS = 500_000L

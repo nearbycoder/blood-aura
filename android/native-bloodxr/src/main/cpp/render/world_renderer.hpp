@@ -79,6 +79,9 @@ class WorldRenderer {
     GLuint vertices = 0;
     GLuint indices = 0;
     GLsizei count = 0;
+    // Both ES 3.0 attribute pointers and ES 3.1 vertex bindings belong to this VAO.
+    GLuint instance_buffer = 0;
+    uint32_t instance_first = 0;
   };
   struct Material {
     uint32_t key = 0;
@@ -121,6 +124,7 @@ class WorldRenderer {
   std::array<float, 3> clear_{};
 
   GLuint program_now_ = 0;
+  GLuint vao_now_ = 0;
   Blend blend_now_ = Blend::kSolid;
   bool cull_now_ = false;
   bool depth_write_now_ = true;

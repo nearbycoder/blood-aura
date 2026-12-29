@@ -113,6 +113,8 @@ class XrHeadset {
   XrSession session_ = XR_NULL_HANDLE;
   XrSessionState state_ = XR_SESSION_STATE_UNKNOWN;
   XrSpace base_ = XR_NULL_HANDLE, view_ = XR_NULL_HANDLE;
+  /** The base space the current frame still uses after a recenter; destroyed once that frame ends. */
+  XrSpace old_base_ = XR_NULL_HANDLE;
   XrReferenceSpaceType base_type_ = XR_REFERENCE_SPACE_TYPE_LOCAL;
   /** Where the world stands in the space of the headset. */
   XrPosef origin_{{0, 0, 0, 1}, {0, 0, 0}};

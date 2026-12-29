@@ -32,6 +32,24 @@ class WorldFrameClockTest {
     }
 
     @Test
+    fun aThrottledPreviewReportsWhenItWillNextDraw() {
+        val clock = WorldFrameClock()
+        assertEquals(0L, clock.nanosUntilNextFrame(0, interactive = false))
+        assertTrue(clock.advance(0, interactive = false))
+        val wait = clock.nanosUntilNextFrame(0, interactive = false)
+        assertEquals(32_833_333L, wait)
+        assertFalse(clock.advance(wait - 1, interactive = false))
+        assertEquals(1L, clock.nanosUntilNextFrame(wait - 1, interactive = false))
+        assertTrue(clock.advance(wait, interactive = false))
+        assertEquals(0.032833333, clock.deltaSeconds, 0.000000001)
+        assertEquals(33_333_333L, clock.nanosUntilNextFrame(wait, interactive = false))
+        assertEquals(0L, clock.nanosUntilNextFrame(wait, interactive = true))
+        clock.reset()
+        assertEquals(0L, clock.nanosUntilNextFrame(wait, interactive = false))
+        assertEquals(0L, clock.nanosUntilNextFrame(wait, interactive = true))
+    }
+
+    @Test
     fun aPauseDoesNotCatchUpOrDelayTheFirstFrameOnReturn() {
         val clock = WorldFrameClock()
         assertTrue(clock.advance(0, false))

@@ -117,26 +117,33 @@ internal class WorldSounds(
                 }
             }
         }
-        if (level == 0f || words <= 1) return
+        val end = words.coerceAtMost(buffer.size)
+        if (level == 0f || end <= 1) return
         var at = 1
-        while (at < words) {
+        while (at + 3 < end) {
             val id = buffer[at].toInt()
             if (id <= 0) {
                 silence(-id)
             } else {
                 val gain = buffer[at + 1]
                 val rate = buffer[at + 2]
-                val pan = buffer[at + 3]
-                val l = gain * sqrt((1f - pan) * 0.5f)
-                val r = gain * sqrt((1f + pan) * 0.5f)
-                val stream = output.play(id, l * level, r * level, rate)
-                if (stream != 0) {
-                    if (streams[next] != 0) output.stop(streams[next])
-                    streams[next] = stream
-                    ids[next] = id
-                    left[next] = l
-                    right[next] = r
-                    next = (next + 1) % STREAMS
+                val rawPan = buffer[at + 3]
+                if (gain.isFinite() && gain > 0f && rate.isFinite() && rate > 0f) {
+                    // Keep channel volumes finite and inside SoundPool's range even if the frame is malformed.
+                    val safeGain = gain.coerceAtMost(1f)
+                    val safeRate = rate.coerceIn(0.5f, 2f)
+                    val pan = if (rawPan.isNaN()) 0f else rawPan.coerceIn(-1f, 1f)
+                    val l = safeGain * sqrt((1f - pan) * 0.5f)
+                    val r = safeGain * sqrt((1f + pan) * 0.5f)
+                    val stream = output.play(id, l * level, r * level, safeRate)
+                    if (stream != 0) {
+                        if (streams[next] != 0) output.stop(streams[next])
+                        streams[next] = stream
+                        ids[next] = id
+                        left[next] = l
+                        right[next] = r
+                        next = (next + 1) % STREAMS
+                    }
                 }
             }
             at += 4

@@ -47,12 +47,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends lld libegl-dev libgles-dev libgl1-mesa-dri
 
+      - name: Use the Android loader's OpenXR headers for the simulated headset test
+        run: |
+          version=$(sed -n 's/^openxrLoader = "\([^"]*\)".*/\1/p' android/gradle/libs.versions.toml)
+          test -n "$version"
+          curl --retry 3 -fsSL "https://repo.maven.apache.org/maven2/org/khronos/openxr/openxr_loader_for_android/$version/openxr_loader_for_android-$version.aar" -o "$RUNNER_TEMP/openxr.aar"
+          echo "9a21ecea6b308d3a7fcf261412bec4cb1ae9148ba053d6b24da468fef96029c7  $RUNNER_TEMP/openxr.aar" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/openxr.aar" 'prefab/modules/headers/include/*' -d "$RUNNER_TEMP/openxr"
+          echo "CPLUS_INCLUDE_PATH=$RUNNER_TEMP/openxr/prefab/modules/headers/include" >> "$GITHUB_ENV"
+
       - name: Build and exercise the web and native worlds
         run: |
           blood --version
           blood pkg fetch
           npm run build:xr
-          node --test --test-concurrency=2 tests/xr-engine.test.mjs tests/aura-*.test.mjs tests/*-wasm.test.mjs tests/android-worlds.test.mjs
+          node --test --test-concurrency=2 tests/xr-engine.test.mjs tests/aura-*.test.mjs tests/*-wasm.test.mjs tests/android-worlds.test.mjs tests/android-xr-headset.test.mjs
 
   android-xr-build:
     runs-on: ubuntu-latest

@@ -281,8 +281,19 @@ internal class WorldSession(
             if (!EGL14.eglSwapBuffers(display, surface)) return recover(EGL14.eglGetError())
             mutableStatus.value = WorldStatus.RUNNING
         }
+        scheduleFrame()
+    }
+
+    /** Sleeps until the next frame is due instead of waking at every display refresh to skip. */
+    private fun scheduleFrame() {
         ticking = true
-        Choreographer.getInstance().postFrameCallback(tick)
+        val choreographer = Choreographer.getInstance()
+        // The frame timestamp precedes rendering and swap. Delay from completion so slow
+        // previews don't pay for their drawing time twice.
+        val wait = if (interactive) 0L else clock.nanosUntilNextFrame(System.nanoTime(), interactive = false)
+        val delayMs = ((wait - SCHEDULE_SLACK_NS).coerceAtLeast(0L)) / 1_000_000L
+        if (delayMs > 0L) choreographer.postFrameCallbackDelayed(tick, delayMs)
+        else choreographer.postFrameCallback(tick)
     }
 
     /** The world itself is unharmed: only what draws it has to be made again. */
@@ -375,6 +386,8 @@ internal class WorldSession(
 
         const val HEADSET_WAIT_MS = 10L
         const val LAST_REFRESH_MS = 200L
+        /** Aim a little early so posting and dispatch delays still catch the intended vsync. */
+        const val SCHEDULE_SLACK_NS = 2_000_000L
         const val EGL_OPENGL_ES3_BIT = 0x40
     }
 }

@@ -38,8 +38,19 @@ constexpr double kTouchWait = 0.05;
 }  // namespace
 
 void FlatControls::resize(float width, float height) {
-  width_ = std::max(width, 1.0f);
-  height_ = std::max(height, 1.0f);
+  const double new_width = std::max(width, 1.0f);
+  const double new_height = std::max(height, 1.0f);
+  // Touches already down keep their place on the picture when the view changes shape.
+  const double scale_x = new_width / width_, scale_y = new_height / height_;
+  for (Finger &finger : fingers_) {
+    if (finger.id < 0) continue;
+    finger.x = static_cast<float>(finger.x * scale_x);
+    finger.y = static_cast<float>(finger.y * scale_y);
+    finger.start_x = static_cast<float>(finger.start_x * scale_x);
+    finger.start_y = static_cast<float>(finger.start_y * scale_y);
+  }
+  width_ = new_width;
+  height_ = new_height;
   fit_lens();
 }
 
@@ -62,6 +73,7 @@ void FlatControls::aim(float x, float y) {
 }
 
 void FlatControls::finger_down(int id, float x, float y) {
+  if (id < 0 || fingers_[0].id == id || fingers_[1].id == id) return;
   Finger *finger = fingers_[0].id < 0 ? &fingers_[0] : fingers_[1].id < 0 ? &fingers_[1] : nullptr;
   if (!finger) return;
   Finger &other = finger == &fingers_[0] ? fingers_[1] : fingers_[0];

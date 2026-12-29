@@ -41,18 +41,27 @@ export function verifyNativeLibrary(bytes, file) {
   const count = bytes.readUInt16LE(56);
   if (size < 56 || start + size * count > bytes.length) throw new Error(`Invalid ELF headers: ${file}`);
   let loads = 0;
+  let fileBacked = false;
+  const length = BigInt(bytes.length);
   for (let i = 0; i < count; i++) {
     const header = start + i * size;
     if (bytes.readUInt32LE(header) !== 1) continue;
     loads++;
     const offset = bytes.readBigUInt64LE(header + 8);
     const address = bytes.readBigUInt64LE(header + 16);
+    const fileSize = bytes.readBigUInt64LE(header + 32);
+    const memorySize = bytes.readBigUInt64LE(header + 40);
     const alignment = bytes.readBigUInt64LE(header + 48);
+    if (fileSize > memorySize || offset + fileSize > length) {
+      throw new Error(`ELF segment ${i} exceeds file bounds: ${file}`);
+    }
+    if (fileSize > 0n) fileBacked = true;
     if (alignment < 16384n || alignment % 16384n || (address - offset) % 16384n) {
       throw new Error(`ELF segment ${i} requires 16 KB alignment: ${file}`);
     }
   }
   if (!loads) throw new Error(`No loadable ELF segments: ${file}`);
+  if (!fileBacked) throw new Error(`No file-backed ELF segments: ${file}`);
 }
 
 export function verifyManifest(variant, badging, version) {

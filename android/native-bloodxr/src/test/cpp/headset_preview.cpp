@@ -12,9 +12,12 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -25,14 +28,80 @@
 using namespace aura::render;
 
 namespace {
+constexpr int kMaxTurns = 20000;
+
 int fail(const std::string &what) {
   std::fprintf(stderr, "%s\n", what.c_str());
   return 1;
+}
+
+std::string gl_code(GLenum code) {
+  char text[16];
+  std::snprintf(text, sizeof text, "0x%04X", code);
+  return text;
+}
+
+bool parse_frames(const char *text, int &frames) {
+  const char *end = text + std::strlen(text);
+  int value = 0;
+  const auto parsed = std::from_chars(text, end, value);
+  if (text == end || parsed.ec != std::errc() || parsed.ptr != end || value < 1 || value > kMaxTurns) return false;
+  frames = value;
+  return true;
+}
+
+bool capture_eye(const XrHeadset &headset, uint32_t eye, int frame, std::vector<unsigned char> &pixels, std::string &why) {
+  const int width = headset.width(), height = headset.height();
+  const std::string where = "Incomplete eye capture at frame " + std::to_string(frame) + ", eye " + std::to_string(eye);
+  if (width <= 0 || height <= 0) {
+    why = where + ": invalid size " + std::to_string(width) + "x" + std::to_string(height);
+    return false;
+  }
+  const GLuint shown = headset.picture(eye);
+  if (!shown) {
+    why = where + ": no picture was drawn";
+    return false;
+  }
+  GLuint framebuffer = 0;
+  glGenFramebuffers(1, &framebuffer);
+  if (!framebuffer) {
+    why = where + ": could not create a framebuffer";
+    return false;
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, shown, 0);
+  const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+  if (status != GL_FRAMEBUFFER_COMPLETE) {
+    why = where + ": framebuffer incomplete (" + gl_code(status) + ")";
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &framebuffer);
+    return false;
+  }
+  if (const GLenum error = glGetError(); error != GL_NO_ERROR) {
+    why = where + ": framebuffer setup failed (GL error " + gl_code(error) + ")";
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &framebuffer);
+    return false;
+  }
+  pixels.assign(size_t(width) * size_t(height) * 4, 0);
+  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+  const GLenum error = glGetError();
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glDeleteFramebuffers(1, &framebuffer);
+  if (error != GL_NO_ERROR) {
+    pixels.clear();
+    why = where + ": glReadPixels failed (GL error " + gl_code(error) + ")";
+    return false;
+  }
+  return true;
 }
 }  // namespace
 
 int main(int count, char **args) {
   if (count < 4) return fail("headset_preview <lib> <out.ppm> <frames>");
+  int frames = 0;
+  if (!parse_frames(args[3], frames))
+    return fail("Invalid frame count '" + std::string(args[3]) + "' (expected an integer from 1 to " + std::to_string(kMaxTurns) + ")");
   Graphics gl;
   const auto display_of = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
   gl.display = display_of(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
@@ -52,29 +121,37 @@ int main(int count, char **args) {
   if (!renderer.create()) return fail(renderer.error());
   XrHeadset headset;
   if (!headset.start(gl, *world)) return fail(headset.error());
-  const int frames = std::atoi(args[3]);
   int drawn = 0;
   bool left = false;
   std::vector<unsigned char> pixels[2];
-  for (int turn = 0; turn < 20000 && !left; turn++) {
+  for (int turn = 0; turn < kMaxTurns && !left; turn++) {
     switch (headset.step(*world, renderer)) {
       case XrHeadset::Step::kWaiting: std::this_thread::sleep_for(std::chrono::milliseconds(5)); break;
       case XrHeadset::Step::kLeft: left = true; break;
       case XrHeadset::Step::kFailed: return fail(headset.error());
-      case XrHeadset::Step::kFrame:
+      case XrHeadset::Step::kFrame: {
+        const uint32_t skipped = renderer.stats().skipped;
+        const GLenum gl_error = glGetError();
+        if (skipped != 0 || gl_error != GL_NO_ERROR) {
+          return fail("Draw check failed at frame " + std::to_string(drawn + 1) + ": skipped draws=" +
+                      std::to_string(skipped) + ", GL error=" + gl_code(gl_error));
+        }
         if (++drawn == frames / 2) headset.recenter();
         if (drawn != frames) break;
+        bool captured[2] = {false, false};
+        std::string why;
         for (uint32_t eye = 0; eye < 2; eye++) {
-          GLuint framebuffer;
-          glGenFramebuffers(1, &framebuffer);
-          glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-          glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, headset.picture(eye), 0);
-          pixels[eye].resize(size_t(headset.width()) * headset.height() * 4);
-          glReadPixels(0, 0, headset.width(), headset.height(), GL_RGBA, GL_UNSIGNED_BYTE, pixels[eye].data());
-          glDeleteFramebuffers(1, &framebuffer);
+          if (!capture_eye(headset, eye, drawn, pixels[eye], why)) return fail(why);
+          captured[eye] = true;
+        }
+        const size_t expected = size_t(headset.width()) * size_t(headset.height()) * 4;
+        if (!captured[0] || !captured[1] || pixels[0].size() != expected || pixels[1].size() != expected) {
+          return fail("Incomplete eye capture at frame " + std::to_string(drawn) + ": expected both eyes to have " +
+                      std::to_string(expected) + " bytes");
         }
         headset.leave();
         break;
+      }
     }
   }
   if (!left || drawn < frames) return fail("The headset never " + std::string(left ? "showed enough" : "let go"));

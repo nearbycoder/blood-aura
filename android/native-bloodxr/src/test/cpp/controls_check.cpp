@@ -85,6 +85,44 @@ void a_touch_the_system_takes_is_not_a_release() {
   expect(!s.cancelled(), "and says so once");
 }
 
+void a_repeated_pointer_id_cannot_stick() {
+  Screen s;
+  s.controls.finger_down(1, 300, 250);
+  s.controls.finger_down(1, 500, 250);  // A repeated down for the same pointer is not a second finger.
+  for (int i = 0; i < 6; i++) s.frame();
+  expect(s.pressed(), "a repeated pointer id does not turn one finger into two");
+  s.controls.finger_up(1, 300, 250, false);
+  s.frame();
+  expect(!s.pressed(), "letting go of it lets go");
+  s.controls.finger_down(2, 600, 250);
+  for (int i = 0; i < 6; i++) s.frame();
+  expect(s.pressed(), "and no phantom finger blocks the next touch");
+}
+
+void an_invalid_pointer_id_is_ignored() {
+  Screen s;
+  s.controls.finger_down(-1, 400, 250);
+  for (int i = 0; i < 6; i++) s.frame();
+  expect(!s.pressed(), "a negative pointer id presses nothing");
+  s.controls.finger_down(1, 400, 250);
+  for (int i = 0; i < 6; i++) s.frame();
+  expect(s.pressed(), "and the next real finger still works");
+}
+
+void resizing_does_not_jump_or_walk() {
+  Screen s;
+  s.controls.finger_down(1, 300, 250);
+  s.controls.finger_down(2, 500, 250);
+  s.frame();
+  // Half as wide: the same two fingers are now at half the old coordinates.
+  s.controls.resize(400, 500);
+  s.controls.finger_move(1, 150, 250);
+  s.controls.finger_move(2, 250, 250);
+  s.frame();
+  expect(near(s.input[IN_HEAD + 4], 0) && near(s.input[IN_HEAD + 2], 0), "resizing does not turn or walk");
+  expect(!s.pressed(), "and does not press");
+}
+
 void two_fingers_look_and_never_press() {
   Screen s;
   s.controls.finger_down(1, 300, 250);
@@ -188,6 +226,9 @@ int main() {
   a_tap_shorter_than_a_frame_is_seen_once();
   a_held_finger_stays_pressed();
   a_touch_the_system_takes_is_not_a_release();
+  a_repeated_pointer_id_cannot_stick();
+  an_invalid_pointer_id_is_ignored();
+  resizing_does_not_jump_or_walk();
   two_fingers_look_and_never_press();
   a_pinch_walks_but_not_away();
   the_ray_ends_under_the_finger();

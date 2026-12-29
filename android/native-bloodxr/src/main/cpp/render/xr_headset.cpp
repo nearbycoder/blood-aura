@@ -125,6 +125,7 @@ bool XrHeadset::ok(XrResult result, const char *what) {
 // ── Starting ────────────────────────────────────────────────────────────────────────────────────────
 
 bool XrHeadset::start(const Graphics &graphics, WorldModule &world) {
+  error_.clear();
   if (!make_instance(graphics) || !make_session(graphics) || !make_space() || !make_actions() || !make_eyes()) {
     const std::string why = error_;
     close();
@@ -376,19 +377,27 @@ bool XrHeadset::hear() {
   XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
   while (xrPollEvent(instance_, &event) == XR_SUCCESS) {
     switch (event.type) {
-      case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING: return false;
+      case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING:
+        running_ = false;
+        return false;
       case XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED: see_who_holds_what(); break;
       case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: {
         state_ = reinterpret_cast<const XrEventDataSessionStateChanged &>(event).state;
         if (state_ == XR_SESSION_STATE_READY) {
-          XrSessionBeginInfo info{XR_TYPE_SESSION_BEGIN_INFO, nullptr, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO};
-          running_ = ok(xrBeginSession(session_, &info), "The headset did not start");
           last_ = 0;
-          if (!running_) return false;
+          // Leaving before READY must not begin a new session the person already asked to leave.
+          if (!left_) {
+            XrSessionBeginInfo info{XR_TYPE_SESSION_BEGIN_INFO, nullptr, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO};
+            running_ = ok(xrBeginSession(session_, &info), "The headset did not start");
+            if (!running_) return false;
+          } else {
+            running_ = false;
+          }
         } else if (state_ == XR_SESSION_STATE_STOPPING) {
+          if (running_) xrEndSession(session_);
           running_ = false;
-          xrEndSession(session_);
         } else if (state_ == XR_SESSION_STATE_EXITING || state_ == XR_SESSION_STATE_LOSS_PENDING) {
+          running_ = false;
           return false;
         }
         break;
@@ -467,7 +476,13 @@ XrHeadset::Step XrHeadset::step(WorldModule &world, WorldRenderer &renderer) {
   layer.views = shown;
   const auto *layers = reinterpret_cast<const XrCompositionLayerBaseHeader *>(&layer);
   XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO, nullptr, frame.predictedDisplayTime, blend_, drawn ? 1u : 0u, drawn ? &layers : nullptr};
-  if (!ok(xrEndFrame(session_, &end), "The headset stopped")) return Step::kFailed;
+  const XrResult ended = xrEndFrame(session_, &end);
+  // The finished frame may have referenced the space from before a recenter.
+  if (old_base_) {
+    xrDestroySpace(old_base_);
+    old_base_ = XR_NULL_HANDLE;
+  }
+  if (!ok(ended, "The headset stopped")) return Step::kFailed;
   if (!fine) {
     error_ = world.error();
     return Step::kFailed;
@@ -510,7 +525,9 @@ void XrHeadset::turn_to(const XrPosef &head) {
   XrReferenceSpaceCreateInfo info{XR_TYPE_REFERENCE_SPACE_CREATE_INFO, nullptr, base_type_, next};
   XrSpace made = XR_NULL_HANDLE;
   if (XR_FAILED(xrCreateReferenceSpace(session_, &info, &made))) return;
-  // The frame being finished still speaks of the old one, so that goes with the session.
+  if (old_base_) xrDestroySpace(old_base_);
+  // The frame being finished still speaks of the old one, so keep it until xrEndFrame returns.
+  old_base_ = base_;
   base_ = made;
   origin_ = next;
 }
@@ -663,10 +680,15 @@ void XrHeadset::close() {
   if (instance_) xrDestroyInstance(instance_);
   instance_ = XR_NULL_HANDLE;
   session_ = XR_NULL_HANDLE;
-  base_ = view_ = XR_NULL_HANDLE;
+  base_ = old_base_ = view_ = XR_NULL_HANDLE;
   actions_ = XR_NULL_HANDLE;
   hands_ = {};
   state_ = XR_SESSION_STATE_UNKNOWN;
+  base_type_ = XR_REFERENCE_SPACE_TYPE_LOCAL;
+  origin_ = kNowhere;
+  blend_ = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
+  has_hands_ = has_hand_interaction_ = has_local_floor_ = false;
+  smooth_edges_ = false;
   running_ = left_ = recenter_ = false;
   last_ = 0;
 }

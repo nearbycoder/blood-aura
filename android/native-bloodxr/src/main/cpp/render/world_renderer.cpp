@@ -96,7 +96,7 @@ void WorldRenderer::context_lost() {
   programs_.clear();
   instances_.fill(0);
   frames_.fill(0);
-  material_buffer_ = empty_ = program_now_ = sky_ = 0;
+  material_buffer_ = empty_ = program_now_ = vao_now_ = sky_ = 0;
   stale_ = true;
 }
 
@@ -328,6 +328,7 @@ void WorldRenderer::draw(const WorldModule &world, uint32_t view, const Target &
   cull_now_ = false;
   depth_write_now_ = true;
   program_now_ = 0;
+  vao_now_ = 0;
   glClearColor(clear_[0], clear_[1], clear_[2], see_through_ ? 0 : 1);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -335,12 +336,13 @@ void WorldRenderer::draw(const WorldModule &world, uint32_t view, const Target &
   glBindBufferRange(GL_UNIFORM_BUFFER, kBlockViews, frame, static_cast<GLintptr>(std::min(view, kViews - 1)) * kAlign, kViewFloats * sizeof(float));
   glBindBufferRange(GL_UNIFORM_BUFFER, kBlockEnv, frame, kEnvAt, kEnvFloats * sizeof(float));
   glBindBufferRange(GL_UNIFORM_BUFFER, kBlockMaterial, material_buffer_, 0, MATERIAL_STRIDE * sizeof(float));
-  glBindBuffer(GL_ARRAY_BUFFER, instances_[slot_]);
+  if (!separate_bindings_) glBindBuffer(GL_ARRAY_BUFFER, instances_[slot_]);
   const bool more = draw_list(world, false);
   if (!see_through_) draw_sky();
   if (more) draw_list(world, true);
   glDepthMask(GL_TRUE);
   glBindVertexArray(0);
+  vao_now_ = 0;
 }
 
 /** Draws the solid or the see-through half of the list. Returns whether it left any of the other half. */
@@ -357,7 +359,7 @@ bool WorldRenderer::draw_list(const WorldModule &world, bool see_through_ones) {
       others = true;
       continue;
     }
-    const Mesh &mesh = meshes_[draw[DRAW_MESH]];
+    Mesh &mesh = meshes_[draw[DRAW_MESH]];
     if (mesh.count == 0 || count == 0 || first > instances || count > instances - first) continue;
     if (!material.shader) {
       stats_.skipped++;
@@ -369,11 +371,19 @@ bool WorldRenderer::draw_list(const WorldModule &world, bool see_through_ones) {
       glBindBufferRange(GL_UNIFORM_BUFFER, kBlockMaterial, material_buffer_, static_cast<GLintptr>(at) * kAlign, MATERIAL_STRIDE * sizeof(float));
       set_state(material.blend, !material.two_sided, material.writes_depth);
     }
-    glBindVertexArray(mesh.vao);
-    if (separate_bindings_) {
-      glBindVertexBuffer(kInstanceBinding, instances_[slot_], static_cast<GLintptr>(first) * kInstanceBytes, kInstanceBytes);
-    } else {
-      point_instances(first);
+    if (vao_now_ != mesh.vao) {
+      vao_now_ = mesh.vao;
+      glBindVertexArray(mesh.vao);
+    }
+    const GLuint buffer = instances_[slot_];
+    if (mesh.instance_buffer != buffer || mesh.instance_first != first) {
+      if (separate_bindings_) {
+        glBindVertexBuffer(kInstanceBinding, buffer, static_cast<GLintptr>(first) * kInstanceBytes, kInstanceBytes);
+      } else {
+        point_instances(first);
+      }
+      mesh.instance_buffer = buffer;
+      mesh.instance_first = first;
     }
     glDrawElementsInstanced(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(count));
     stats_.draws++;
@@ -387,7 +397,10 @@ void WorldRenderer::draw_sky() {
   if (!sky_) return;
   use(sky_);
   set_state(Blend::kSolid, false, false);
-  glBindVertexArray(empty_);
+  if (vao_now_ != empty_) {
+    vao_now_ = empty_;
+    glBindVertexArray(empty_);
+  }
   glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 

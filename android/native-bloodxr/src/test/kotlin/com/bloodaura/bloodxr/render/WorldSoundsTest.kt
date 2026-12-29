@@ -90,4 +90,35 @@ class WorldSoundsTest {
         sounds.silence()
         assertTrue(output.playing.isEmpty())
     }
+
+    @Test
+    fun panIsClampedAndANonFinitePanCentersTheSound() {
+        sounds.strike(9, pan = 2f)
+        assertEquals(Voice(9, 0f, 0.4f, 1.5f), output.playing.getValue(output.started))
+
+        sounds.silence()
+        sounds.strike(9, pan = -2f)
+        assertEquals(Voice(9, 0.4f, 0f, 1.5f), output.playing.getValue(output.started))
+
+        sounds.silence()
+        sounds.strike(9, pan = Float.NaN)
+        val center = output.playing.getValue(output.started)
+        assertEquals(center.left, center.right, 0f)
+        assertTrue(center.left.isFinite() && center.left > 0f)
+    }
+
+    @Test
+    fun malformedFramesStayWithinTheDeclaredWordsAndBuffer() {
+        val buffer = sounds.buffer
+        floatArrayOf(0f, 9f, 0.8f, 1.5f, 1f).copyInto(buffer)
+        sounds.play(4)
+        assertTrue(output.playing.isEmpty())
+        assertEquals(0, output.started)
+
+        buffer.fill(0f)
+        floatArrayOf(0f, 9f, 0.8f, 1.5f, 0f).copyInto(buffer)
+        sounds.play(buffer.size + 64)
+        assertEquals(1, output.started)
+        assertTrue(output.playing.isEmpty())
+    }
 }

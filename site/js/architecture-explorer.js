@@ -250,18 +250,18 @@ object PkceHelper {
   {
     id: 'blood-xr-engine',
     order: 6,
-    name: 'Blood XR 0.0.25 Engine',
-    kicker: '3D RUNTIME · BLOOD 0.0.25 → WASM + ANDROID-ARM64',
+    name: 'Blood XR 0.0.26 Engine',
+    kicker: '3D RUNTIME · BLOOD 0.0.26 → WASM + ANDROID-ARM64',
     shortMetric: '120 Hz',
     summary: 'Single-source Blood 3D spatial stage compiled to WebAssembly and native ARM64/OpenXR.',
     description:
-      'The Blood XR engine is a real Blood 0.0.25 3D spatial OS stage described in xr-engine/*.blood and compiled from one source to both a 100.1 KB gzipped WebAssembly module for the GitHub Pages simulator and an android-arm64 OpenXR/JNI host. Entities come from fixed pools spawned once in setup (16 glass panels, 5 pedestals, 24 motes, 5 launchers), so warm frames perform zero allocations; live commands map voice and UI actions to opcodes.',
+      'Blood 0.0.26 compiles the same stage sources into a 98.4 KB gzipped WebAssembly module for the browser and a native ARM64 library for Android. The engine allocates 16 panels, 5 pedestals, 24 motes and 5 launchers at setup. Voice and interface controls send commands to the running scene.',
     latencyBudget: '120 Hz target · zero-allocation warm frames · 16-panel instanced pool · 14 live scene opcodes',
-    memoryFootprint: '100.1 KB gzipped WASM stage · fixed pools: 16 panels, 5 pedestals, 24 motes, 5 launchers · instanced draw buffers',
+    memoryFootprint: '98.4 KB gzipped WASM stage · fixed pools: 16 panels, 5 pedestals, 24 motes, 5 launchers · instanced draw buffers',
     metrics: [
       { label: 'Target framerate', value: '120 Hz' },
       { label: 'Panel pool', value: '16 instanced' },
-      { label: 'WASM payload', value: '100.1 KB gzip' },
+      { label: 'WASM payload', value: '98.4 KB gzip' },
       { label: 'Native target', value: 'android-arm64' },
     ],
     paths: [

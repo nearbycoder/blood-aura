@@ -1,4 +1,4 @@
-// Verifies Aura Zen Garden (Blood XR, bxr.abi v1): builds the standalone Blood 0.0.25 package to
+// Verifies Aura Zen Garden (Blood XR, bxr.abi v1): builds the standalone Blood 0.0.26 package to
 // wasm, checks the contract and environment, runs 300+ warm frames with moving head and hands while
 // watching WASM memory pages, drives bare-hand pinches and desktop/pointer touches, and exercises
 // zen_state, zen_ripple and zen_reset.

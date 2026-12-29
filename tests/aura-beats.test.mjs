@@ -1,5 +1,5 @@
 // Verifies Aura Beat Grid, the Blood XR 120 Hz spatial step-sequencer and hand-drum instrument:
-// builds the standalone Blood 0.0.25 package to wasm, checks the bxr.abi v1 contract, steps
+// builds the standalone Blood 0.0.26 package to wasm, checks the bxr.abi v1 contract, steps
 // simulated XREAL Aura frames with bare hands and desktop pointers, and checks the default groove,
 // playhead timing, BPM clamping, step toggles with debounce, AR/VR environments, renderer geometry
 // and zero wasm memory growth during warm frames.

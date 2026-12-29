@@ -114,11 +114,11 @@ export const FEATURE_PILLARS = Object.freeze([
   }),
   Object.freeze({
     id: 'blood-xr',
-    title: '12 Real Compiled Blood 0.0.25 WASM Worlds',
-    countLabel: '824 KB total gz',
+    title: '12 Real Compiled Blood 0.0.26 WASM Worlds',
+    countLabel: '800.3 KB total gz',
     category: 'Blood XR Worlds',
     description:
-      'Twelve real, playable 120Hz/90Hz 3D worlds compiled from Blood 0.0.25 to WebAssembly with +0 linear memory page growth — playable right in your browser or on XREAL Aura.',
+      'Twelve real, playable 120Hz/90Hz 3D worlds compiled from Blood 0.0.26 to WebAssembly with +0 linear memory page growth — playable right in your browser or on XREAL Aura.',
     features: [
       'Blood Aura Stage & Pulse (120Hz)',
       'Aura Cinema & Zen Garden (90Hz)',

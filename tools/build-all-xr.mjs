@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Blood Aura — Unified Multi-World Blood 0.0.25 Builder & WASM Manifest Generator.
+// Blood Aura — Unified Multi-World Blood 0.0.26 Builder & WASM Manifest Generator.
 //
 // Discovers every `tools/build-*.mjs` world builder (xr, pulse, cinema, zen, solar,
 // beats, whiteboard, tabletop, cyberdeck, ...), builds a selected subset (or all),
@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipLength } from './xr-size.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const GENERATOR = 'blood-aura/build-all-xr';
@@ -83,7 +83,7 @@ export function inspectWasmBinary(input) {
   const bytes = toWasmBuffer(input);
   const rawBytes = bytes.length;
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const gzipBytes = gzipSync(bytes).length;
+  const gzipBytes = gzipLength(bytes);
   const magicOk =
     rawBytes >= 4 && WASM_MAGIC.every((expected, index) => bytes[index] === expected);
   const version = rawBytes >= 8 ? bytes.readUInt32LE(4) : null;
@@ -191,7 +191,7 @@ export function formatBuildSummaryTable(entries = []) {
     else status = 'OK';
 
     lines.push(
-      `| ${name} | ${(rawBytes / 1024).toFixed(1)} | ${(gzipBytes / 1024).toFixed(1)} | ${shaPrefix} | ${status} |`,
+      `| ${name} | ${(rawBytes / 1000).toFixed(1)} | ${(gzipBytes / 1000).toFixed(1)} | ${shaPrefix} | ${status} |`,
     );
   }
 
@@ -274,7 +274,7 @@ export function selectWorldBuilders(worlds, only = []) {
   return selected;
 }
 
-const HELP_TEXT = `Blood Aura — Unified Multi-World Blood 0.0.25 Builder & WASM Manifest Generator
+const HELP_TEXT = `Blood Aura — Unified Multi-World Blood 0.0.26 Builder & WASM Manifest Generator
 
 Usage:
   node tools/build-all-xr.mjs [options]

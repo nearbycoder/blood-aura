@@ -1,4 +1,4 @@
-// Verifies the unified Blood 0.0.25 multi-world builder & WASM manifest generator:
+// Verifies the unified Blood 0.0.26 multi-world builder & WASM manifest generator:
 // world discovery, WASM header validation, SHA-256/gzip sizing, manifest determinism,
 // Markdown summary formatting, and every CLI mode.
 import test from 'node:test';
@@ -245,7 +245,7 @@ test('inspectWasmBinary computes gzip and raw sizes independently', () => {
   const real = readFileSync(join(siteXr, 'aura-pulse.wasm'));
   const result = inspectWasmBinary(real);
   assert.equal(result.rawBytes, real.length);
-  assert.equal(result.gzipBytes, gzipSync(real).length);
+  assert.equal(result.gzipBytes, gzipSync(real, { level: 9 }).length);
   assert.ok(result.gzipBytes > 0);
   assert.ok(result.gzipBytes < result.rawBytes);
 });
@@ -393,8 +393,8 @@ test('formatBuildSummaryTable includes every real manifest entry', () => {
   for (const entry of manifest.binaries) {
     assert.ok(table.includes(`| ${entry.name} |`), `table should include ${entry.name}`);
     assert.ok(table.includes(entry.sha256.slice(0, 12)), 'table should include sha prefix');
-    const rawKb = (entry.rawBytes / 1024).toFixed(1);
-    const gzipKb = (entry.gzipBytes / 1024).toFixed(1);
+    const rawKb = (entry.rawBytes / 1000).toFixed(1);
+    const gzipKb = (entry.gzipBytes / 1000).toFixed(1);
     assert.ok(table.includes(`| ${rawKb} | ${gzipKb} |`), 'table should include KB columns');
   }
 });
@@ -412,7 +412,7 @@ test('formatBuildSummaryTable derives INVALID status and handles missing digests
     { name: 'broken', rawBytes: 100, gzipBytes: 50, valid: false },
     { name: 'override', bytes: 1024, gzipBytes: 512, sha256: 'abcdef0123456789', status: 'FAILED' },
   ]);
-  assert.match(table, /\| broken \| 0\.1 \| 0\.0 \| ------------ \| INVALID \|/);
+  assert.match(table, /\| broken \| 0\.1 \| 0\.1 \| ------------ \| INVALID \|/);
   assert.match(table, /\| override \| 1\.0 \| 0\.5 \| abcdef012345 \| FAILED \|/);
 });
 

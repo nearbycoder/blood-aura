@@ -20,19 +20,19 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipLength as gzipBytes } from './xr-size.mjs';
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-const KB = 1024;
+const KiB = 1024;
 
 /** Per-file gzip budgets for the static Blood Aura site (bytes). */
 export const DEFAULT_BUDGETS = Object.freeze({
-  wasmGzipBytes: 120 * KB,
-  indexHtmlGzipBytes: 45 * KB,
-  redesignCssGzipBytes: 25 * KB,
-  cssGzipBytes: 25 * KB,
-  jsGzipBytes: 45 * KB,
+  wasmGzipBytes: 120 * KiB,
+  indexHtmlGzipBytes: 45 * KiB,
+  redesignCssGzipBytes: 25 * KiB,
+  cssGzipBytes: 25 * KiB,
+  jsGzipBytes: 45 * KiB,
 });
 
 const CATEGORY_ORDER = Object.freeze([
@@ -57,10 +57,6 @@ function listFiles(dir, predicate) {
     .filter((entry) => entry.isFile() && predicate(entry.name))
     .map((entry) => entry.name)
     .sort(compareStrings);
-}
-
-function gzipBytes(buffer) {
-  return gzipSync(buffer, { level: 9 }).length;
 }
 
 function readTextEntry(siteDir, relPath, category) {
@@ -276,7 +272,7 @@ export function analyzeSiteBundles(options = {}) {
 
 const formatBytes = (bytes) => {
   if (bytes === null || typeof bytes !== 'number') return '—';
-  const rounded = (bytes / KB).toFixed(1);
+  const rounded = (bytes / 1000).toFixed(1);
   return `${String(bytes).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} B (${rounded} KB)`;
 };
 
@@ -364,11 +360,11 @@ Options:
   --help, -h      Show this help and exit
 
 Budgets:
-  Every site/xr/*.wasm gzip < ${DEFAULT_BUDGETS.wasmGzipBytes / KB} KB
-  site/index.html gzip < ${DEFAULT_BUDGETS.indexHtmlGzipBytes / KB} KB
-  site/styles/redesign.css gzip < ${DEFAULT_BUDGETS.redesignCssGzipBytes / KB} KB
-  Every site/styles/*.css gzip < ${DEFAULT_BUDGETS.cssGzipBytes / KB} KB
-  Every site/js/*.js gzip < ${DEFAULT_BUDGETS.jsGzipBytes / KB} KB
+  Every site/xr/*.wasm gzip < ${DEFAULT_BUDGETS.wasmGzipBytes / KiB} KiB
+  site/index.html gzip < ${DEFAULT_BUDGETS.indexHtmlGzipBytes / KiB} KiB
+  site/styles/redesign.css gzip < ${DEFAULT_BUDGETS.redesignCssGzipBytes / KiB} KiB
+  Every site/styles/*.css gzip < ${DEFAULT_BUDGETS.cssGzipBytes / KiB} KiB
+  Every site/js/*.js gzip < ${DEFAULT_BUDGETS.jsGzipBytes / KiB} KiB
 `;
 
 export function parseCliArgs(argv) {

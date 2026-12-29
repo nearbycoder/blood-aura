@@ -13,6 +13,7 @@ import { accessSync, constants, existsSync, openSync, readFileSync, readSync, cl
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BUNDLED_XR_WORLDS } from '../site/js/protocol-data.js';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -659,17 +660,7 @@ export function checkAdb(env) {
   };
 }
 
-const XR_WASM_WORLDS = [
-  'blood-aura.wasm',
-  'aura-pulse.wasm',
-  'aura-cinema.wasm',
-  'aura-zen.wasm',
-  'aura-solar.wasm',
-  'aura-beats.wasm',
-  'aura-whiteboard.wasm',
-  'aura-tabletop.wasm',
-  'aura-cyberdeck.wasm',
-];
+const XR_WASM_WORLDS = BUNDLED_XR_WORLDS.map(({ id }) => `${id}.wasm`);
 
 export function checkWasm() {
   const dir = join(root, 'site', 'xr');
@@ -736,7 +727,7 @@ export function checkWasm() {
     status: 'pass',
     version: String(version),
     path: dir,
-    detail: `${ready}/${total} ready · ${valid.length} valid WebAssembly ${versionLabel} binaries · ${(totalSize / 1024).toFixed(1)} KB · site/xr/*.wasm`,
+    detail: `${ready}/${total} ready · ${valid.length} valid WebAssembly ${versionLabel} binaries · ${(totalSize / 1024).toFixed(1)} KiB · site/xr/*.wasm`,
   };
 }
 
@@ -1197,7 +1188,7 @@ export function helpText(opts = {}) {
     `${c(ANSI.bold, 'Checks')}`,
     '  Node.js >= 20 · Blood compiler (~/.blood/bin/blood) · JDK 21 ·',
     '  Android SDK 36 · Android NDK r28+ · CMake 3.22.1+ · ADB ·',
-    '  all 9 compiled Blood 0.0.25 site/xr/blood-aura.wasm worlds (\\0asm magic, 9/9 ready) ·',
+    `  all ${XR_WASM_WORLDS.length} compiled Blood worlds, including site/xr/blood-aura.wasm (\\0asm magic and version) ·`,
     '  multi-page PWA (manifest.webmanifest, sw.js, arcade.html, docs.html, remote.html) ·',
     '  all 7 Android R8/ProGuard rules (app + 6 consumer-rules.pro) ·',
     '  site/assets/site-stats.json manifest ·',

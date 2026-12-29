@@ -1,7 +1,7 @@
 // Blood Aura — Interactive 5-Bay Modular Synth Lab for the Aura Synth world.
 //
 // Standalone, zero-dependency ES module for the Blood Aura GitHub Pages site.
-// Pairs with the Blood 0.0.25 world `aura-synth.wasm` (site/xr/aura-synth.wasm):
+// Pairs with the Blood 0.0.26 world `aura-synth.wasm` (site/xr/aura-synth.wasm):
 // an obsidian-glass, five-bay modular rack (VCO, VCF, LFO, ADSR, REVERB) with
 // twelve rotary knobs, glowing SVG catenary patch cables, a 16-bar harmonic
 // oscilloscope ribbon, four synth patches (Obsidian Pad, Crimson Acid, Prism
@@ -44,14 +44,14 @@ const formatNumber = (value) => {
 
 const toKebab = (value) => String(value || '').trim().toLowerCase().replace(/[\s_-]+/g, '_');
 
-/* ── Identity / pairing with the Blood 0.0.25 world ───────────────────────── */
+/* ── Identity / pairing with the Blood 0.0.26 world ───────────────────────── */
 
 export const SYNTH_WORLD_ID = 'aura-synth';
 export const SYNTH_WORLD_URL = './arcade.html?world=aura-synth';
 export const SYNTH_WASM_URL = './xr/aura-synth.wasm';
 export const SYNTH_ENGINE = Object.freeze({
   world: SYNTH_WORLD_ID,
-  engine: 'Blood 0.0.25',
+  engine: 'Blood 0.0.26',
   wasm: SYNTH_WASM_URL,
   abi: 'bxr.abi v1',
   updateHz: 120,
@@ -1426,7 +1426,7 @@ export function mountModularSynthLab(containerEl, options = {}) {
   const headEl = makeEl('header', 'msl-head');
   const titlesEl = makeEl('div', 'msl-titles');
   const eyebrowEl = makeEl('span', 'msl-eyebrow');
-  eyebrowEl.textContent = 'BLOOD 0.0.25 · AURA-SYNTH.WASM · 5-BAY RACK';
+  eyebrowEl.textContent = 'BLOOD 0.0.26 · AURA-SYNTH.WASM · 5-BAY RACK';
   const titleEl = makeEl('h3', 'msl-title');
   const titleText = makeEl('span');
   titleText.textContent = 'Modular Synth ';

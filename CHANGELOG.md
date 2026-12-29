@@ -2,25 +2,33 @@
 
 All notable changes to **Blood Aura** are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.25, `bloodxr.com`).
+Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.26, `bloodxr.com`).
 
 ---
 
 ## [Unreleased]
 
 ### Added
+- Restore a saved space with a local shortcut like **Open space Night Studio**. Recent spaces are available on the empty stage. Replacing or deleting a space requires confirmation.
+- Pinch targets show hand positions on supported XR panels. The parked window shelf scrolls through long lists.
+- The browser can time the actual WASM worlds offline, cancel the measurement and restore the baseline.
 - **`:core-ui`**, a design system module every screen is built from: one theme, one typeface (Archivo, SIL Open Font License), 50+ icons, and controls sized for a pinch ray.
 - **Settings**, with pages for display, sound, your space, look, hands and puck, and voice and account. Signing in to OpenAI, choosing or cloning a voice and saved spaces can now be reached from the app.
 - **The 3D worlds run in the app.** All twelve are built as native libraries (`tools/android-worlds.mjs`) and drawn by a C++ OpenGL ES 3 port of the engine's own renderer, live in a window or full screen. One finger touches, two look around and pinch to walk. The launcher shows a picture of each world.
-- **Stepping inside surrounds you on OpenXR devices**: both eyes, head, hands and controllers, see-through on glasses that blend. Tested against a simulated headset, not yet on real glasses. World sounds are not played yet.
+- **Stepping inside surrounds you on OpenXR devices**: both eyes, head, hands and controllers, see-through on glasses that blend. Tested against a simulated headset, not yet on real glasses. World audio pauses in the background and resumes with the activity.
 - UI tests that draw every screen on the JVM, check each control's size, label and visibility, and drive the shell against the real dispatcher.
 
 ### Changed
+- Rebuilt all 12 worlds for the web and both Android architectures with [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). WASM downloads total 800.3 KB at gzip level 9, down 2.9% at the same compression setting.
+- Layout planning now ranks windows once. Secondary worlds follow a 30 fps cap and parked worlds stop rendering.
 - **Moved to Blood 0.0.25** (from 0.0.22), with the vendored Blood XR engine synced to upstream `875dbbe`. All twelve worlds are rebuilt for the web and Android. They behave the same frame for frame, and the web builds are 1.3% smaller compressed (837.9 KB).
 - **Rebuilt the app's interface.** The focused window takes the middle, others stand to the sides, and parked ones wait on a shelf. Panels are opaque, nothing overlaps a window, and the dock, launcher, quick wheel, captions, Watch and Play bars and the cinema, gaming, browser and widget panels share the same controls. Phones get their own layout.
 - Back closes the open menu before it leaves the app.
 
 ### Fixed
+- Interrupted model downloads preserve working voice files. Cancelling speech or signing out stops stale audio and pending requests.
+- Incomplete streamed tool calls are discarded. Slow consumers can finish reading a complete response.
+- The web player releases input and graphics resources when closed. Offline caching recovers from corrupt entries on the next successful fetch.
 - The last open window could not be parked; it came straight back.
 - **The app crashed at launch on Android XR devices**: its Compose for XR didn't match its XR runtime. It is now `1.1.0-alpha01`, and the app opens in Full Space, where its panel can show.
 - An XR device that can't show panels right now gets the app in an ordinary window instead of nothing.

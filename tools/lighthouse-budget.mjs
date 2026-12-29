@@ -15,20 +15,20 @@
 //   { ok, score, categories, checks, warnings, errors, metrics }
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { gzipLength as gzipSize } from './xr-size.mjs';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-const KB = 1024;
+const KiB = 1024;
 
 /** Default gzip budgets for the static Blood Aura site (sizes in bytes). */
 export const DEFAULT_BUDGETS = Object.freeze({
-  indexHtmlGzipBytes: 45 * KB,
-  cssFileGzipBytes: 25 * KB,
-  jsFileGzipBytes: 45 * KB,
-  wasmTotalGzipBytes: 1050 * KB,
+  indexHtmlGzipBytes: 45 * KiB,
+  cssFileGzipBytes: 25 * KiB,
+  jsFileGzipBytes: 45 * KiB,
+  wasmTotalGzipBytes: 1050 * KiB,
   wasmExpectedCount: 12,
   maxRenderBlockingExternalScripts: 0,
 });
@@ -125,9 +125,8 @@ function walkFiles(dir) {
 
 const toPosix = (value) => value.split(sep).join('/');
 const relPath = (base, file) => toPosix(relative(base, file));
-const gzipSize = (buffer) => gzipSync(buffer, { level: 9 }).length;
-const fmtKB = (bytes) => `${(bytes / KB).toFixed(1)} KB`;
-const roundKB = (bytes) => Number((bytes / KB).toFixed(1));
+const fmtKB = (bytes) => `${(bytes / 1000).toFixed(1)} KB`;
+const roundKB = (bytes) => Number((bytes / 1000).toFixed(1));
 
 function decodeHtmlEntities(value) {
   return String(value)
@@ -1028,8 +1027,8 @@ Options:
   -h, --help     Show this help
 
 Checks:
-  Performance     index.html ≤ 45 KB gzip, CSS ≤ 25 KB each, JS ≤ 45 KB each,
-                  nine site/xr/*.wasm ≤ 800 KB gzip total, zero render-blocking
+  Performance     index.html ≤ ${DEFAULT_BUDGETS.indexHtmlGzipBytes / KiB} KiB gzip, CSS ≤ ${DEFAULT_BUDGETS.cssFileGzipBytes / KiB} KiB each, JS ≤ ${DEFAULT_BUDGETS.jsFileGzipBytes / KiB} KiB each,
+                  ${DEFAULT_BUDGETS.wasmExpectedCount} site/xr/*.wasm ≤ ${DEFAULT_BUDGETS.wasmTotalGzipBytes / KiB} KiB gzip total, zero render-blocking
                   external CDN <script> tags.
   Accessibility   lang="en", viewport, title, meta description, img alt, SVG
                   names, <main> landmark, prefers-reduced-motion CSS.

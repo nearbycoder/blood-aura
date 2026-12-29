@@ -3,11 +3,11 @@
 //   JS modules into site/xr/ (only site/xr/ is touched inside site/).
 //   --android also cross-compiles dist/libblood_aura_xr.so (android-arm64) when ANDROID_NDK_HOME is set.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { sizeReport } from './xr-size.mjs';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BLOOD = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
@@ -46,17 +46,6 @@ function ensureLock() {
   if (!existsSync(join(root, 'package.lock'))) {
     run(BLOOD, ['pkg', 'lock']);
   }
-}
-
-function sizeReport(label, file) {
-  const bytes = statSync(file).size;
-  const raw = readFileSync(file);
-  const gzip = gzipSync(raw).length;
-  const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
-  console.log(`${label}: ${file}`);
-  console.log(`  uncompressed: ${bytes} bytes (${kb(bytes)})`);
-  console.log(`  gzipped:      ${gzip} bytes (${kb(gzip)})`);
-  return { bytes, gzip };
 }
 
 /** Compiles xr-engine to dist/blood-aura.wasm and publishes it to site/xr/. */

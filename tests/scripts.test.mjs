@@ -195,6 +195,7 @@ test('doctor reports missing tools with copy-paste fixes when environment is emp
   assert.equal(byId.adb.status, 'fail');
   assert.match(byId.adb.fix, /platform-tools/);
   assert.equal(byId.wasm.status, 'pass');
+  assert.match(byId.wasm.detail, /^12\/12 ready/);
   assert.equal(byId.protocol.status, 'pass');
   assert.equal(byId['neutts-aar'].status, 'warn');
   assert.equal(byId['neutts-aar'].required, false);

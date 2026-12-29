@@ -4,11 +4,11 @@
 // The root workspace.blood is left untouched; Aura Synth keeps its own workspace.blood and the
 // build refreshes its engine/ copies from vendor/blood-xr/engine so paths resolve inside xr-engine/synth.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { sizeReport } from './xr-size.mjs';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BLOOD = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
@@ -55,17 +55,6 @@ function syncEngine() {
       filter: (from) => !from.endsWith('.DS_Store') && !from.endsWith('_tests.blood'),
     });
   }
-}
-
-function sizeReport(label, file) {
-  const bytes = statSync(file).size;
-  const raw = readFileSync(file);
-  const gzip = gzipSync(raw).length;
-  const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
-  console.log(`${label}: ${file}`);
-  console.log(`  uncompressed: ${bytes} bytes (${kb(bytes)})`);
-  console.log(`  gzipped:      ${gzip} bytes (${kb(gzip)})`);
-  return { bytes, gzip };
 }
 
 /** Compiles Aura Synth to dist/aura-synth.wasm and publishes it to site/xr/. */

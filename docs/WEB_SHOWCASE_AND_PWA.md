@@ -6,6 +6,8 @@ The [showcase](https://nearbycoder.github.io/blood-aura/) loads optional labs on
 
 Caches belong to the registration scope. On GitHub Pages the current names are `blood-aura@/blood-aura/:v1.1.0-shell` and `blood-aura@/blood-aura/:v1.1.0-wasm`. A local root deployment uses `blood-aura-v1.1.0-shell` and `blood-aura-v1.1.0-wasm`. Activation only cleans older caches for that project. Run `npm run test:browser` to exercise online and offline launches, project paths, deep links and cache isolation in Chromium.
 
+The service worker checks status, origin, scope and content type before reusing an asset. If the cache contains an HTML page under a script or WASM URL, the first online request can replace it. Redirects, error pages and responses marked `no-store` stay out of the cache. The browser test also corrupts a cached asset, checks offline world switching and cancels and reruns the [live WASM benchmark](PERFORMANCE_ENGINEERING.md#blood-0026-measurements).
+
 ## Earlier showcase design
 
 The following reference records the original nine-world showcase. Its cache keys, lab counts and bundle measurements apply to that earlier build.

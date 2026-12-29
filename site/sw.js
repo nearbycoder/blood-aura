@@ -1,7 +1,7 @@
 /*
  * Blood Aura offline-first Service Worker.
  * Caches the marketing showcase, interactive labs, and all twelve compiled
- * Blood 0.0.25 WASM XR worlds. Zero dependencies; safe to evaluate in Node
+ * Blood 0.0.26 WASM XR worlds. Zero dependencies; safe to evaluate in Node
  * with mocked globals for lifecycle and strategy testing.
  */
 
@@ -69,7 +69,7 @@ const SHELL_URLS = [
   // Include each entrypoint and its imports. Individual labs are cached when visited.
   ...[
     'site', 'home', 'simulator', 'world-player', 'renderer', 'renderer-perf', 'world', 'protocol-data', 'voice-parser',
-    'voice-console', 'spatial-audio', 'live-wasm-runner', 'bloodxr-arcade', 'wasm-bench-charts',
+    'voice-console', 'spatial-audio', 'live-wasm-runner', 'bloodxr-arcade', 'wasm-bench-charts', 'xr-bench-input', 'xr-bench-worker',
     'architecture-explorer', 'puck-companion-web', 'experience-demos', 'gesture-lab', 'voice-studio',
     'showcase-extras', 'labs-hub', 'command-palette', 'keyboard-shortcuts-overlay', 'onboarding-tour',
     'feature-atlas',

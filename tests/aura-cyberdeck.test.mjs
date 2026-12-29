@@ -1,5 +1,5 @@
 // Verifies Aura Cyber Deck, the Blood XR 120 Hz holographic telemetry workstation: builds the
-// standalone Blood 0.0.25 package to wasm, checks the bxr.abi v1 contract, exercises themes,
+// standalone Blood 0.0.26 package to wasm, checks the bxr.abi v1 contract, exercises themes,
 // live telemetry feeding, bare-hand and pointer slate inspection, AR/VR environments and zero
 // wasm memory page growth during warm frames.
 import test, { before } from 'node:test';

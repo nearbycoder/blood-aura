@@ -1,5 +1,5 @@
 // Verifies Aura Synth, the Blood XR 120 Hz 3D modular patch-cable spatial synthesizer, as a real
-// compiled Blood 0.0.25 wasm world:
+// compiled Blood 0.0.26 wasm world:
 //   - tools/build-synth.mjs produces a valid `\0asm` module and publishes site/xr/aura-synth.wasm
 //   - BloodXrWasmSession boots it at bxr.abi v1 with 120 Hz target, additive optics and black void
 //   - 5 meshes / 5 additive materials / 122 entities / live draws and finite transforms

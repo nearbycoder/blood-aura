@@ -1,11 +1,12 @@
-// Blood Aura — Compiled Blood 0.0.25 WASM XR Benchmark Charts.
+// Blood Aura — Compiled Blood 0.0.26 WASM XR Benchmark Charts.
 //
 // Zero-dependency ES module powering interactive SVG/HTML benchmark
 // visualizations for all 12 real compiled Blood XR worlds in `site/xr/`.
 // Pure data + calculators + SVG builders are 100% testable in Node without a
 // DOM; `mountWasmBenchCharts(containerEl)` is the opt-in browser mount.
 //
-// Metrics mirror `tools/bench-all-xr.mjs`:
+// Medians of seven runs of `node tools/bench-all-xr.mjs --frames 3000 --json`
+// on Linux x86-64, Node 26.10.0, after 120 warmup frames per run.
 //   • target refresh 120 Hz (8,333.33 µs) or 90 Hz (11,111.11 µs)
 //   • p99 frame time gate ≤ 50% of frame budget
 //   • zero WASM memory page growth after warmup (leak regression gate)
@@ -29,10 +30,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Blood Aura Stage',
       shortLabel: 'Blood Aura',
       targetHz: 120,
-      meanUs: 11.5,
-      p99Us: 17.2,
-      rawBytes: 273836,
-      gzipKb: 100.715,
+      meanUs: 8.0,
+      p99Us: 11.6,
+      rawBytes: 265698,
+      gzipKb: 98.392,
       pageGrowth: 0,
     },
     {
@@ -40,10 +41,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Pulse',
       shortLabel: 'Aura Pulse',
       targetHz: 120,
-      meanUs: 7.7,
-      p99Us: 14.2,
-      rawBytes: 162312,
-      gzipKb: 61.323,
+      meanUs: 6.0,
+      p99Us: 8.9,
+      rawBytes: 155816,
+      gzipKb: 59.2,
       pageGrowth: 0,
     },
     {
@@ -51,10 +52,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Cinema',
       shortLabel: 'Aura Cinema',
       targetHz: 90,
-      meanUs: 16.1,
-      p99Us: 24.5,
-      rawBytes: 263301,
-      gzipKb: 96.276,
+      meanUs: 13.3,
+      p99Us: 17.8,
+      rawBytes: 254150,
+      gzipKb: 94.0,
       pageGrowth: 0,
     },
     {
@@ -62,10 +63,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Zen Garden',
       shortLabel: 'Zen Garden',
       targetHz: 90,
-      meanUs: 13.8,
-      p99Us: 19.5,
-      rawBytes: 179163,
-      gzipKb: 69.638,
+      meanUs: 11.0,
+      p99Us: 14.6,
+      rawBytes: 173138,
+      gzipKb: 67.701,
       pageGrowth: 0,
     },
     {
@@ -73,10 +74,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Solar Orrery',
       shortLabel: 'Solar Orrery',
       targetHz: 120,
-      meanUs: 7.6,
-      p99Us: 15.0,
-      rawBytes: 143776,
-      gzipKb: 57.094,
+      meanUs: 5.9,
+      p99Us: 8.7,
+      rawBytes: 139166,
+      gzipKb: 55.169,
       pageGrowth: 0,
     },
     {
@@ -84,10 +85,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Beat Grid',
       shortLabel: 'Beat Grid',
       targetHz: 120,
-      meanUs: 8.9,
-      p99Us: 16.8,
-      rawBytes: 154247,
-      gzipKb: 59.243,
+      meanUs: 6.8,
+      p99Us: 11.1,
+      rawBytes: 152402,
+      gzipKb: 58.188,
       pageGrowth: 0,
     },
     {
@@ -95,10 +96,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Whiteboard 3D',
       shortLabel: 'Whiteboard',
       targetHz: 120,
-      meanUs: 7.2,
-      p99Us: 11.5,
-      rawBytes: 153629,
-      gzipKb: 58.626,
+      meanUs: 5.5,
+      p99Us: 8.3,
+      rawBytes: 148962,
+      gzipKb: 56.955,
       pageGrowth: 0,
     },
     {
@@ -106,10 +107,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Tabletop Chess',
       shortLabel: 'Tabletop',
       targetHz: 90,
-      meanUs: 6.5,
-      p99Us: 9.4,
-      rawBytes: 156425,
-      gzipKb: 60.505,
+      meanUs: 5.4,
+      p99Us: 8.1,
+      rawBytes: 150731,
+      gzipKb: 58.705,
       pageGrowth: 0,
     },
     {
@@ -117,10 +118,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Cyber Deck',
       shortLabel: 'Cyber Deck',
       targetHz: 120,
-      meanUs: 11.4,
-      p99Us: 16.6,
-      rawBytes: 189546,
-      gzipKb: 68.129,
+      meanUs: 8.9,
+      p99Us: 13.1,
+      rawBytes: 183449,
+      gzipKb: 66.196,
       pageGrowth: 0,
     },
     {
@@ -128,10 +129,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Earth',
       shortLabel: 'Earth',
       targetHz: 90,
-      meanUs: 13.8,
-      p99Us: 31.7,
-      rawBytes: 178166,
-      gzipKb: 66.437,
+      meanUs: 6.6,
+      p99Us: 10.2,
+      rawBytes: 171526,
+      gzipKb: 64.271,
       pageGrowth: 0,
     },
     {
@@ -139,10 +140,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Synth',
       shortLabel: 'Synth',
       targetHz: 120,
-      meanUs: 21.4,
-      p99Us: 35.5,
-      rawBytes: 159029,
-      gzipKb: 61.27,
+      meanUs: 11.4,
+      p99Us: 14.9,
+      rawBytes: 154153,
+      gzipKb: 59.374,
       pageGrowth: 0,
     },
     {
@@ -150,10 +151,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Studio 3D',
       shortLabel: 'Studio 3D',
       targetHz: 120,
-      meanUs: 11.5,
-      p99Us: 20.1,
-      rawBytes: 167810,
-      gzipKb: 64.744,
+      meanUs: 6.8,
+      p99Us: 9.8,
+      rawBytes: 160236,
+      gzipKb: 62.154,
       pageGrowth: 0,
     },
   ].map((entry) =>
@@ -164,7 +165,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       gzipBytes: Math.round(entry.gzipKb * 1000),
       pageGrowthPages: entry.pageGrowth,
       workload: 'moving 6DoF head + dual 26-joint tracked hands',
-      engine: 'Blood XR 0.0.25',
+      engine: 'Blood XR 0.0.26',
     }),
   ),
 );
@@ -471,7 +472,7 @@ export function computeFleetSummary(entries = WASM_BENCHMARK_DATASET) {
   return {
     count,
     totalRawBytes,
-    totalRawMb: roundTo(totalRawBytes / (1024 * 1024), 2),
+    totalRawMb: roundTo(totalRawBytes / 1_000_000, 2),
     totalGzipKb,
     totalGzipKB: totalGzipKb,
     totalGzipBytes,
@@ -546,6 +547,12 @@ export function filterBenchmarkEntries(entries = WASM_BENCHMARK_DATASET, filter 
   return list.filter((entry) => Number(entry.targetHz) === targetHz);
 }
 
+function passesGate(entry) {
+  const budget = getBudgetUs(entry);
+  return budget > 0 && entry.p99Us <= budget * P99_BUDGET_LIMIT_RATIO
+    && entry.meanUs <= budget && getPageGrowth(entry) === 0;
+}
+
 export function computeBudgetHeadroomRows(entries = WASM_BENCHMARK_DATASET) {
   const list = Array.isArray(entries) ? entries.filter((entry) => entry && typeof entry === 'object') : [];
   return list.map((entry) => {
@@ -570,6 +577,7 @@ export function computeBudgetHeadroomRows(entries = WASM_BENCHMARK_DATASET) {
       meanBudgetPctLabel: formatPct(meanBudgetPct, 2),
       headroomRatio: roundTo(headroomRatio, 2),
       headroomLabel: `${headroomRatio.toFixed(1)}×`,
+      passed: passesGate(entry),
       underPointThreePercent: p99BudgetPct < 0.3,
       zeroLeak: getPageGrowth(entry) === 0,
     };
@@ -587,14 +595,14 @@ export function buildBudgetHeadroomTable(entries = WASM_BENCHMARK_DATASET, optio
         .map((row) => {
           const highlighted = highlightId && highlightId === row.id;
           return `<tr class="wbc-table-row${highlighted ? ' is-highlighted' : ''}" data-world-id="${escapeHtml(row.id)}" data-target-hz="${escapeHtml(row.targetHz)}" data-p99-budget-pct="${escapeHtml(row.p99BudgetPct)}" data-mean-budget-pct="${escapeHtml(row.meanBudgetPct)}">
-            <th scope="row" class="wbc-table-name-cell"><span class="wbc-table-name">${escapeHtml(row.name)}</span><code class="wbc-table-id">${escapeHtml(row.id)}</code></th>
+            <th scope="row" class="wbc-table-name-cell"><button type="button" class="wbc-table-name" aria-pressed="${Boolean(highlighted)}">${escapeHtml(row.name)}</button><code class="wbc-table-id">${escapeHtml(row.id)}</code></th>
             <td><span class="wbc-hz-badge wbc-hz-${escapeHtml(row.targetHz)}">${escapeHtml(row.targetHz)} Hz</span></td>
             <td class="wbc-num">${escapeHtml(row.budgetLabel)}</td>
             <td class="wbc-num wbc-p99-cell">${escapeHtml(formatMicros(row.p99Us))}</td>
             <td class="wbc-num">${escapeHtml(formatMicros(row.meanUs))}</td>
             <td class="wbc-num wbc-pct-cell"><strong>${escapeHtml(row.p99BudgetPctLabel)}</strong><span class="wbc-pct-sub">of budget</span></td>
             <td class="wbc-num"><span class="wbc-headroom-pill">${escapeHtml(row.headroomLabel)}</span></td>
-            <td class="wbc-table-verdict"><span class="wbc-verdict-dot${row.underPointThreePercent && row.zeroLeak ? '' : ' is-warn'}" aria-hidden="true"></span>${row.underPointThreePercent && row.zeroLeak ? 'PASS' : 'WATCH'}</td>
+            <td class="wbc-table-verdict"><span class="wbc-verdict-dot${row.passed ? '' : ' is-warn'}" aria-hidden="true"></span>${row.passed ? 'PASS' : 'WATCH'}</td>
           </tr>`;
         })
         .join('')
@@ -629,8 +637,8 @@ export function buildBudgetHeadroomTable(entries = WASM_BENCHMARK_DATASET, optio
   <p class="wbc-table-note">${
     count > 0
       ? allUnderPointThree
-        ? `All ${count} worlds use under 0.3% of their frame budget at p99 — ${zeroLeakCount}/${count} zero-leak, leaving &gt;99.7% headroom for the Android XR compositor, hand tracking and system overlays.`
-        : `Worst p99 share in this view: ${escapeHtml(formatPct(Math.max(...rows.map((row) => row.p99BudgetPct))))} of its frame budget · ${zeroLeakCount}/${count} zero-leak.`
+        ? `All ${count} worlds use under 0.3% of their frame budget at p99 — ${zeroLeakCount}/${count} with no page growth.`
+        : `Worst p99 share in this view: ${escapeHtml(formatPct(Math.max(...rows.map((row) => row.p99BudgetPct))))} of its frame budget · ${zeroLeakCount}/${count} with no page growth.`
       : 'Adjust the filter to display budget utilization.'
   }</p>`;
 }
@@ -682,29 +690,31 @@ export function buildFrameTimeBarSvg(entries = WASM_BENCHMARK_DATASET, options =
       </linearGradient>
     </defs>`;
 
-  const accent = metric === 'meanUs' ? '#38bdf8' : '#dc2626';
+  const accent = metric === 'meanUs' ? '#7dd3fc' : '#fda4af';
   const plotLeft = 60;
   const plotRight = width - 26;
   const plotTop = 66;
   const plotBottom = height - 62;
   const plotW = Math.max(120, plotRight - plotLeft);
-  const plotH = Math.max(80, plotBottom - plotTop);
+  const plotH = Math.max(1, plotBottom - plotTop);
 
   const values = list.map((entry) => Math.max(0, Number(entry[metric]) || 0));
   const maxValue = values.length ? Math.max(...values) : 0;
-  const domainMax = Math.max(budget90, maxValue) * 1.06;
-  const scaleY = (value) => plotTop + plotH - (clamp(value, 0, domainMax) / domainMax) * plotH;
-
-  const y120 = scaleY(budget120);
-  const y90 = scaleY(budget90);
-
+  // Keep the frame budgets in the legend. Including both full budgets in the
+  // domain made every sub-100 µs world look exactly four pixels tall.
+  const step = Math.max(1, Math.ceil(maxValue * 1.1 / 4));
+  const domainMax = 4 * step;
+  const scaleY = value => plotBottom - (clamp(value, 0, domainMax) / domainMax) * plotH;
+  const ticks = Array.from({ length: 5 }, (_, i) => {
+    const value = step * i;
+    const y = roundTo(scaleY(value), 2);
+    return `<line x1="${plotLeft}" x2="${plotRight}" y1="${y}" y2="${y}" stroke="#94a3b8" opacity="0.16"/>
+      <text x="${plotLeft - 13}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="11">${formatInt(value)}</text>`;
+  }).join('');
   const budgetMarkup = `<g class="wbc-budget-guides" aria-hidden="true">
-      <line class="wbc-budget-line wbc-budget-120" x1="${plotLeft}" x2="${plotRight}" y1="${roundTo(y120, 2)}" y2="${roundTo(y120, 2)}" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="6 5" opacity="0.9"/>
-      <rect x="${plotRight - 178}" y="${roundTo(y120 + 4, 2)}" width="176" height="18" rx="5" fill="rgba(4,6,11,0.86)" stroke="rgba(56,189,248,0.32)" stroke-width="1"/>
-      <text x="${plotRight - 10}" y="${roundTo(y120 + 16.5, 2)}" text-anchor="end" fill="#38bdf8" font-size="11" font-weight="700" font-family="Inter, system-ui, sans-serif">120 Hz budget · ${formatBudgetUs(budget120)}</text>
-      <line class="wbc-budget-line wbc-budget-90" x1="${plotLeft}" x2="${plotRight}" y1="${roundTo(y90, 2)}" y2="${roundTo(y90, 2)}" stroke="#f87171" stroke-width="1.4" stroke-dasharray="3 5" opacity="0.9"/>
-      <rect x="${plotRight - 178}" y="${roundTo(y90 + 4, 2)}" width="176" height="18" rx="5" fill="rgba(4,6,11,0.86)" stroke="rgba(248,113,113,0.32)" stroke-width="1"/>
-      <text x="${plotRight - 10}" y="${roundTo(y90 + 16.5, 2)}" text-anchor="end" fill="#fca5a5" font-size="11" font-weight="700" font-family="Inter, system-ui, sans-serif">90 Hz budget · ${formatBudgetUs(budget90)}</text>
+      ${ticks}
+      <text x="${plotRight - 188}" y="36" text-anchor="end" fill="#7dd3fc" font-size="12" font-weight="600">120 Hz budget · ${formatBudgetUs(budget120)}</text>
+      <text x="${plotRight}" y="36" text-anchor="end" fill="#fca5a5" font-size="12" font-weight="600">90 Hz budget · ${formatBudgetUs(budget90)}</text>
     </g>`;
 
   let barsMarkup = '';
@@ -724,8 +734,7 @@ export function buildFrameTimeBarSvg(entries = WASM_BENCHMARK_DATASET, options =
         const cx = plotLeft + slot * (index + 0.5);
         const x = cx - barW / 2;
         const yTop = scaleY(value);
-        const rawH = plotBottom - yTop;
-        const barH = Math.max(4, rawH);
+        const barH = plotBottom - yTop;
         const yBar = plotBottom - barH;
         const labelY = Math.max(plotTop + 12, yBar - 7);
         const fill = metric === 'meanUs' ? `url(#${prefix}-frame-cyan)` : `url(#${prefix}-frame-crimson)`;
@@ -747,7 +756,7 @@ export function buildFrameTimeBarSvg(entries = WASM_BENCHMARK_DATASET, options =
 
   const title = `${metricLabel} vs refresh budget — ${list.length} Blood XR WASM world${list.length === 1 ? '' : 's'}`;
   const desc = list.length
-    ? `Bar chart of ${metricLabel.toLowerCase()} in microseconds per world, plotted on a linear scale from 0 to ${formatBudgetUs(domainMax)}. Every world sits well below the 8,333 µs 120 Hz budget and 11,111 µs 90 Hz budget.`
+    ? `Bar chart of ${metricLabel.toLowerCase()} in microseconds per world, plotted on a linear scale from 0 to ${formatBudgetUs(domainMax)}. Refresh budgets are shown separately for comparison.`
     : 'Empty benchmark chart.';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" class="wbc-svg wbc-frame-svg" role="img" aria-label="${escapeHtml(ariaLabel)}" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" font-family="Inter, system-ui, sans-serif">
@@ -756,8 +765,7 @@ export function buildFrameTimeBarSvg(entries = WASM_BENCHMARK_DATASET, options =
   ${defs}
   <rect class="wbc-chart-bg" x="0" y="0" width="${width}" height="${height}" rx="18" fill="#04060b"/>
   <rect class="wbc-plot-bg" x="${plotLeft - 8}" y="${plotTop - 8}" width="${plotW + 16}" height="${plotH + 16}" rx="12" fill="rgba(8,13,23,0.72)" stroke="rgba(148,163,184,0.14)" stroke-width="1"/>
-  <text x="${plotLeft}" y="38" fill="#94a3b8" font-size="11" font-weight="600" letter-spacing="0.04em" font-family="Inter, system-ui, sans-serif">FRAME TIME (µs) · LINEAR SCALE · LOWER IS BETTER</text>
-  <text x="${width - 26}" y="38" text-anchor="end" fill="${accent}" font-size="11" font-weight="700" font-family="Inter, system-ui, sans-serif">${escapeHtml(list.length)} WORLD${list.length === 1 ? '' : 'S'} SHOWN</text>
+  <text x="${plotLeft}" y="36" fill="#cbd5e1" font-size="12" font-weight="600">${width >= 620 ? 'UPDATE TIME (µs) · LOWER IS BETTER' : 'µs'}</text>
   ${budgetMarkup}
   <line x1="${plotLeft}" x2="${plotRight}" y1="${plotBottom}" y2="${plotBottom}" stroke="rgba(148,163,184,0.34)" stroke-width="1"/>
   ${barsMarkup}
@@ -799,7 +807,7 @@ export function buildSizeComparisonSvg(entries = WASM_BENCHMARK_DATASET, options
 
   const rows = list.map((entry) => {
     const rawBytes = Number(entry.rawBytes ?? entry.bytes) || 0;
-    const rawKb = rawBytes / 1024;
+    const rawKb = rawBytes / 1000;
     const gzipKb = Number(entry.gzipKb) || getGzipBytes(entry) / 1000;
     return { entry, rawBytes, rawKb, gzipKb };
   });
@@ -880,81 +888,35 @@ export function buildSizeComparisonSvg(entries = WASM_BENCHMARK_DATASET, options
    5. Live in-browser timing probe (injectable clock, works headless)
    ───────────────────────────────────────────────────────────────────────────── */
 
-function hashUnit(seed) {
-  const text = String(seed);
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+// The worker owns its WASM instances. Terminating it also cancels any downloads.
+export async function runLiveTimingProbe(entries = WASM_BENCHMARK_DATASET, options = {}) {
+  const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
+  if (!list.length) return [];
+  const { signal, onProgress, samples } = options;
+  signal?.throwIfAborted();
+  if (options.now || options.fetch || typeof Worker === 'undefined') {
+    const { measureWorlds } = await import('./xr-bench-worker.js');
+    return measureWorlds(list, options);
   }
-  hash ^= hash >>> 13;
-  hash = Math.imul(hash, 0x5bd1e995);
-  hash ^= hash >>> 15;
-  return (hash >>> 0) / 4294967295;
-}
-
-const probeSink = { value: 0 };
-
-export function runLiveTimingProbe(entries = WASM_BENCHMARK_DATASET, options = {}) {
-  const opts = options && typeof options === 'object' ? options : {};
-  const list = Array.isArray(entries) ? entries.filter((entry) => entry && typeof entry === 'object') : [];
-  const frames = Number.isInteger(opts.frames) && opts.frames >= 3 && opts.frames <= 240 ? opts.frames : 24;
-  const clock =
-    typeof opts.now === 'function'
-      ? opts.now
-      : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
-  const workScale = Number.isFinite(Number(opts.workScale)) && Number(opts.workScale) > 0 ? Number(opts.workScale) : 180;
-
-  const results = [];
-  for (const entry of list) {
-    const meanBase = Number(entry.meanUs) || 1;
-    const p99Base = Number(entry.p99Us) || meanBase;
-    const samples = [];
-
-    for (let frame = 0; frame < frames; frame += 1) {
-      const jitter = 0.85 + 0.3 * hashUnit(`${entry.id}:probe:${frame}`);
-      const iterations = Math.max(48, Math.round(meanBase * workScale * jitter));
-      const start = Number(clock());
-      let acc = (Number(entry.rawBytes) || 1) ^ frame;
-      for (let i = 0; i < iterations; i += 1) {
-        acc = Math.imul(acc ^ (i + 0x9e3779b9), 0x85ebca6b);
-        acc ^= acc >>> 13;
-      }
-      const end = Number(clock());
-      probeSink.value = (probeSink.value + (acc & 1)) | 0;
-      if (Number.isFinite(start) && Number.isFinite(end)) {
-        const elapsedUs = (end - start) * 1000;
-        if (elapsedUs > 0) samples.push(roundTo(elapsedUs, 2));
-      }
-    }
-
-    const measured = samples.length > 0;
-    if (!measured) {
-      for (let frame = 0; frame < frames; frame += 1) {
-        const unit = hashUnit(`${entry.id}:fallback:${frame}`);
-        const spread = 0.92 + 0.16 * unit;
-        samples.push(roundTo(Math.max(0.1, p99Base * spread), 2));
-      }
-    }
-
-    const count = samples.length;
-    const meanUs = count ? roundTo(samples.reduce((sum, value) => sum + value, 0) / count, 2) : roundTo(p99Base, 2);
-    const sorted = [...samples].sort((a, b) => a - b);
-    const p99Index = count ? Math.min(count - 1, Math.max(0, Math.ceil(count * 0.99) - 1)) : 0;
-    const p99Us = roundTo(Math.max(meanUs, count ? sorted[p99Index] : p99Base), 2);
-
-    results.push({
-      id: entry.id,
-      name: entry.name,
-      targetHz: Number(entry.targetHz) || 0,
-      meanUs,
-      p99Us,
-      frames: count,
-      measured,
+  const worker = new Worker(new URL('./xr-bench-worker.js', import.meta.url), { type: 'module' });
+  let abort;
+  try {
+    return await new Promise((resolve, reject) => {
+      abort = () => reject(signal.reason);
+      signal?.addEventListener('abort', abort, { once: true });
+      worker.onerror = () => reject(new Error('Could not start the WASM timing worker.'));
+      worker.onmessageerror = () => reject(new Error('Could not read the timing results.'));
+      worker.onmessage = ({ data }) => {
+        if (data.error) reject(new Error(data.error));
+        else if (data.results) resolve(data.results);
+        else onProgress?.(data.completed);
+      };
+      worker.postMessage({ entries: list, samples });
     });
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    worker.terminate();
   }
-
-  return results;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -1325,9 +1287,43 @@ export const WASM_BENCH_CSS = `
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--wbc-dim);
   white-space: nowrap;
+}
+.wbc-root .wbc-compact-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 8px;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+  background: transparent;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.wbc-root .wbc-compact-row[aria-pressed=true] {
+  border-color: #38bdf8;
+  background: rgba(56,189,248,0.09);
+}
+.wbc-root .wbc-compact-track {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+}
+.wbc-root .wbc-compact-track i {
+  border-radius: 4px;
+  height: 6px;
+  background: #fb7185;
+}
+.wbc-root .wbc-compact-track i + i {
+  background: #38bdf8;
 }
 .wbc-root .wbc-svg {
   display: block;
@@ -1398,6 +1394,12 @@ export const WASM_BENCH_CSS = `
 }
 .wbc-root .wbc-table-name {
   display: block;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
   white-space: nowrap;
 }
 .wbc-root .wbc-table-id {
@@ -1576,14 +1578,14 @@ function renderSummaryChips(summary, baseCount) {
     ? `${summary.maxHeadroomWorld.name} · ${summary.maxHeadroomWorld.ratio.toFixed(1)}×`
     : '—';
   const chips = [
-    ['Compiled worlds', `${baseCount} WASM · Blood XR 0.0.25`, ''],
+    ['Compiled worlds', `${baseCount} WASM · Blood XR 0.0.26`, ''],
     ['Total raw', `${formatInt(summary.totalRawBytes)} B · ${summary.totalRawMb.toFixed(2)} MB`, ''],
     ['Total gzip', `${formatKb(summary.totalGzipKb)} · ${formatInt(summary.totalGzipBytes)} B`, 'is-cyan'],
     ['Fastest mean', fastest, ''],
     ['Highest p99', highest, ''],
     ['Max headroom', maxHeadroom, 'is-cyan'],
     ['P99 budget used', `max ${formatPct(summary.maxP99BudgetPct)} of frame budget`, 'is-cyan'],
-    ['Memory growth', `${summary.zeroLeakLabel} zero-leak · ${summary.totalGrowthPages} pages`, 'is-mint'],
+    ['Memory growth', `${summary.zeroLeakLabel} with no page growth · ${summary.totalGrowthPages} pages`, 'is-mint'],
   ];
   return chips
     .map(
@@ -1601,7 +1603,7 @@ function buildDetailCardHtml(entry, state) {
   }
 
   const isLive = Boolean(state.liveById && state.liveById.has(entry.id));
-  const live = isLive ? state.liveById.get(entry.id) : null;
+  const live = state.liveById?.get(entry.id);
   const budgetUs = getBudgetUs(entry);
   const p99Us = Number(entry.p99Us) || 0;
   const meanUs = Number(entry.meanUs) || 0;
@@ -1611,12 +1613,12 @@ function buildDetailCardHtml(entry, state) {
   const meanPct = budgetUs > 0 ? (meanUs / budgetUs) * 100 : 0;
   const headroom = getHeadroomRatio(entry);
   const rawBytes = Number(entry.rawBytes ?? entry.bytes) || 0;
-  const rawKb = rawBytes / 1024;
+  const rawKb = rawBytes / 1000;
   const gzipKb = Number(entry.gzipKb) || getGzipBytes(entry) / 1000;
   const gzipRatio = rawBytes > 0 ? (getGzipBytes(entry) / rawBytes) * 100 : 0;
   const baselineP99 = Number(entry.baselineP99Us ?? p99Us);
   const baselineMean = Number(entry.baselineMeanUs ?? meanUs);
-  const passed = p99Us <= budgetUs && growth === 0;
+  const passed = passesGate(entry);
 
   return `<aside class="wbc-detail-card" data-wbc-selected-id="${escapeHtml(entry.id)}" aria-live="polite" aria-atomic="true">
     <div class="wbc-detail-head">
@@ -1632,7 +1634,7 @@ function buildDetailCardHtml(entry, state) {
     </div>
     ${
       isLive
-        ? `<p class="wbc-live-banner">Live timing probe active for this world — baseline p99 ${escapeHtml(formatMicros(baselineP99))}, mean ${escapeHtml(formatMicros(baselineMean))}.${live && live.measured === false ? ' Clock resolution fallback applied.' : ''}</p>`
+        ? `<p class="wbc-live-banner">${live.frames.toLocaleString('en-US')} updates · ${live.samples} batches of ${live.batchSize} · baseline p99 ${escapeHtml(formatMicros(baselineP99))}, mean ${escapeHtml(formatMicros(baselineMean))}.</p>`
         : ''
     }
     <dl class="wbc-detail-grid">
@@ -1642,9 +1644,39 @@ function buildDetailCardHtml(entry, state) {
       <div class="wbc-detail-stat"><dt>Frame budget</dt><dd>${escapeHtml(formatBudgetUs(budgetUs))}</dd><small>${escapeHtml(targetHz)} Hz refresh target</small></div>
       <div class="wbc-detail-stat"><dt>Raw WASM</dt><dd>${escapeHtml(formatKb(rawKb))}</dd><small>${escapeHtml(formatInt(rawBytes))} bytes raw</small></div>
       <div class="wbc-detail-stat"><dt>Gzip payload</dt><dd>${escapeHtml(formatKb(gzipKb))}</dd><small>${escapeHtml(formatPct(gzipRatio, 1))} of raw</small></div>
-      <div class="wbc-detail-stat"><dt>Memory growth</dt><dd>${escapeHtml(String(growth))} pages</dd><small>${growth === 0 ? 'zero-leak verified' : 'growth detected'}</small></div>
+      <div class="wbc-detail-stat"><dt>Memory growth</dt><dd>${escapeHtml(String(growth))} pages</dd><small>${growth === 0 ? 'No growth after warmup' : 'growth detected'}</small></div>
     </dl>
   </aside>`;
+}
+
+function buildCompactChart(entries, metric, selectedId) {
+  const size = metric === 'size';
+  const value = entry => size ? entry.rawBytes / 1000 : entry[metric];
+  const peak = Math.max(0.1, ...entries.map(value));
+  return entries.map(entry => {
+    const primary = value(entry);
+    const compressed = getGzipBytes(entry) / 1000;
+    const label = size
+      ? `${formatKb(primary)} raw · ${formatKb(compressed)} gz`
+      : `${formatMicros(primary)} · ${entry.targetHz} Hz`;
+    return `<button type="button" class="wbc-compact-row" data-world-id="${escapeHtml(entry.id)}" aria-pressed="${entry.id === selectedId}">
+      <span>${escapeHtml(shortLabelFor(entry))}</span><span>${escapeHtml(label)}</span>
+      <span class="wbc-compact-track" aria-hidden="true">
+        <i style="width:${roundTo(100 * primary / peak, 2)}%"></i>
+        ${size ? `<i style="width:${roundTo(100 * compressed / peak, 2)}%"></i>` : ''}
+      </span>
+    </button>`;
+  }).join('');
+}
+
+// Re-rendering replaces the controls. Keep keyboard focus on the same action,
+// or on the selected world in its original panel, even after a re-sort.
+function focusKey(element) {
+  const panel = findDataTarget(element, 'data-wbc-panel');
+  if (panel) return [panel.dataset.wbcPanel, findDataTarget(element, 'data-world-id')?.dataset.worldId].join('/');
+  const { wbcAction, wbcMetric, wbcFilter } = element.dataset;
+  if (['probe', 'cancel', 'baseline'].includes(wbcAction)) return 'probe';
+  return [wbcAction, wbcMetric, wbcFilter].join('/');
 }
 
 function renderPanelWrap(key, primaryKey, title, subtitle, body, tag, isLive) {
@@ -1698,27 +1730,28 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
     selectedId: defaultSelectedId,
     hoveredId: null,
     liveById: null,
+    controller: null,
+    completed: 0,
+    probeError: '',
     probeRuns: 0,
     lastProbe: null,
     destroyed: false,
   };
 
   const listeners = [];
+  const compactWidth = 760;
+  let compact = target.clientWidth > 0 && target.clientWidth < compactWidth;
+  const Observer = doc?.defaultView?.ResizeObserver;
+  const observer = Observer && new Observer(([entry]) => {
+    const width = entry.contentRect.width;
+    if (!width || state.destroyed || compact === (width < compactWidth)) return;
+    compact = width < compactWidth;
+    render();
+  });
 
   function getMergedEntries() {
     if (!state.liveById) return baseEntries;
-    return baseEntries.map((entry) => {
-      const live = state.liveById.get(String(entry.id));
-      if (!live) return entry;
-      return {
-        ...entry,
-        meanUs: live.meanUs,
-        p99Us: live.p99Us,
-        baselineMeanUs: entry.meanUs,
-        baselineP99Us: entry.p99Us,
-        live: true,
-      };
-    });
+    return baseEntries.map(entry => mergedEntryById(entry.id));
   }
 
   function mergedEntryById(id) {
@@ -1730,6 +1763,8 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
       ...base,
       meanUs: live.meanUs,
       p99Us: live.p99Us,
+      pageGrowth: live.pageGrowth,
+      pageGrowthPages: live.pageGrowth,
       baselineMeanUs: base.meanUs,
       baselineP99Us: base.p99Us,
       live: true,
@@ -1737,8 +1772,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
   }
 
   function getVisibleEntries() {
-    const merged = getMergedEntries();
-    const filtered = filterBenchmarkEntries(merged, state.filter);
+    const filtered = filterBenchmarkEntries(getMergedEntries(), state.filter);
     const active = metricDef(state.metric);
     return sortBenchmarkEntries(filtered, active.sortKey, state.sortAscending ? 'asc' : 'desc');
   }
@@ -1762,26 +1796,26 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
           : String(baseEntries[0]?.id ?? '');
     const focusEntry = mergedEntryById(focusId);
 
-    const frameSvg = buildFrameTimeBarSvg(visible, {
+    const frameSvg = compact ? buildCompactChart(visible, frameMetric, highlightId) : buildFrameTimeBarSvg(visible, {
       metric: frameMetric,
       highlightId,
       idPrefix: 'wbc',
     });
-    const sizeSvg = buildSizeComparisonSvg(visible, {
+    const sizeSvg = compact ? buildCompactChart(visible, 'size', highlightId) : buildSizeComparisonSvg(visible, {
       highlightId,
       idPrefix: 'wbc',
     });
     const headroomTable = buildBudgetHeadroomTable(visible, { highlightId });
 
     const filterLabel = filterDef(state.filter).label;
-    const filterLabelDisplay = state.filter === 'all' ? `All ${baseEntries.length}` : filterLabel;
-    const frameTitle = `${frameMetric === 'meanUs' ? 'Mean' : 'p99'} Frame Time vs Refresh Budget`;
+    const filterLabelDisplay = state.filter === 'all' ? '' : filterLabel + ' · ';
+    const frameTitle = `${frameMetric === 'meanUs' ? 'Mean' : 'p99'} update time`;
     const frameSubtitle =
       visible.length > 0
-        ? `${filterLabelDisplay} · ${visible.length} world${visible.length === 1 ? '' : 's'} against the 8,333 µs (120 Hz) and 11,111 µs (90 Hz) ceilings — linear scale, every world under 0.5% of budget.`
+        ? `${filterLabelDisplay}${visible.length} world${visible.length === 1 ? '' : 's'} · ${hasLive ? 'This device · Mean and p99 of per-update batch averages, including simulated input.' : 'Median of 7 runs of 3,000 WASM updates in Node 26.10.0.'}`
         : 'No worlds match the active filter.';
     const sizeTitle = 'Raw vs Gzip WASM Footprint';
-    const sizeSubtitle = 'Compiled Blood 0.0.25 binaries — raw bytes vs gzip payload, in KB.';
+    const sizeSubtitle = 'Blood 0.0.26 · Raw and gzip level 9 sizes in decimal KB.';
     const headroomTitle = 'Refresh Budget Utilization';
     const headroomSubtitle = "p99 and mean frame time as a share of each world's 120 Hz / 90 Hz budget.";
 
@@ -1810,7 +1844,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
         headroomTitle,
         headroomSubtitle,
         `<div class="wbc-table-wrap">${headroomTable}</div>`,
-        `${summary.zeroLeakLabel} zero-leak`,
+        `${summary.zeroLeakLabel} with no page growth`,
         hasLive,
       ),
     };
@@ -1822,20 +1856,16 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
           ? ['headroom', 'frame', 'size']
           : ['frame', 'size', 'headroom'];
 
-    const probeStatus = state.probeRuns
-      ? `Probe #${state.probeRuns} · ${liveResultCount}/${baseEntries.length} worlds timed live${
-          state.liveById && [...state.liveById.values()].every((item) => item.measured)
-            ? ' · monotonic clock'
-            : ' · deterministic fallback'
-        }`
-      : 'Baseline: frozen compiled-WASM dataset from tools/bench-all-xr.mjs';
+    const probeStatus = state.controller ? progressText() : state.probeError || (hasLive
+      ? `Probe #${state.probeRuns} · ${liveResultCount}/${baseEntries.length} worlds timed live`
+      : 'Baseline from tools/bench-all-xr.mjs');
 
-    const html = `<div class="wbc-root" data-wbc-root data-wbc-metric="${escapeHtml(state.metric)}" data-wbc-filter="${escapeHtml(state.filter)}" data-wbc-live="${hasLive ? 'true' : 'false'}" data-wbc-engine="${usingDataset ? 'blood-xr-0.0.25' : 'custom'}">
+    const html = `<div class="wbc-root" data-wbc-root data-wbc-metric="${escapeHtml(state.metric)}" data-wbc-filter="${escapeHtml(state.filter)}" data-wbc-live="${hasLive ? 'true' : 'false'}" data-wbc-engine="${usingDataset ? 'blood-xr-0.0.26' : 'custom'}">
   <header class="wbc-head">
     <div class="wbc-head-copy">
-      <span class="wbc-kicker">Blood XR 0.0.25 · ${baseEntries.length} compiled WASM XR worlds</span>
+      <span class="wbc-kicker">Blood XR 0.0.26 · ${baseEntries.length} compiled WASM XR worlds</span>
       <h2 class="wbc-title">Compiled WASM <span class="wbc-title-accent">Benchmark Atlas</span></h2>
-      <p class="wbc-lede">Every real compiled Blood XR world measured at 120 Hz or 90 Hz with a moving 6DoF head and dual 26-joint tracked hands — microsecond frame times, zero WASM page growth, raw vs gzip payloads.</p>
+      <p class="wbc-lede">Measure compiled world updates with a simulated headset and two tracked hands. Rendering, display latency and hardware tracking are excluded.</p>
     </div>
     <div class="wbc-summary" aria-label="Fleet benchmark summary">${renderSummaryChips(summary, baseEntries.length)}</div>
   </header>
@@ -1852,17 +1882,25 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
       <span class="wbc-control-label">Sort &amp; live probe</span>
       <div class="wbc-pill-row">
         <button type="button" class="wbc-pill wbc-sort-btn" data-wbc-action="sort" data-sort-direction="${state.sortAscending ? 'asc' : 'desc'}" aria-pressed="${state.sortAscending ? 'true' : 'false'}" title="Toggle sort direction">Sort: ${state.sortAscending ? 'Ascending ↑' : 'Descending ↓'}</button>
-        <button type="button" class="wbc-probe-btn" data-wbc-action="probe">Run Live In-Browser Timing Probe</button>
+        <button type="button" class="wbc-probe-btn" data-wbc-action="${state.controller ? 'cancel' : 'probe'}">${state.controller ? 'Cancel timing' : 'Run WASM on this device'}</button>
+        ${hasLive && !state.controller ? '<button type="button" class="wbc-pill" data-wbc-action="baseline">Show baseline</button>' : ''}
       </div>
-      <p class="wbc-probe-status" data-wbc-probe-status>${escapeHtml(probeStatus)}</p>
+      <p class="wbc-probe-status" role="status" data-wbc-probe-status>${escapeHtml(probeStatus)}</p>
     </div>
   </section>
   <div class="wbc-detail" data-wbc-detail>${buildDetailCardHtml(focusEntry, state)}</div>
   <div class="wbc-panels">${panelOrder.map((key) => panels[key]).join('')}</div>
-  <p class="wbc-footnote">Frozen baseline metrics mirror <code>tools/bench-all-xr.mjs</code> · p99 gate ≤ 50% of 120 Hz / 90 Hz frame budget · ${escapeHtml(summary.zeroLeakLabel)} binaries verified at ${escapeHtml(String(summary.totalGrowthPages))} growth pages after 120 warmup frames. Hover, focus or click any bar, row or table entry for details.</p>
+  <p class="wbc-footnote">Each world warms up for 120 frames. A pass requires p99 within half the target budget, mean within budget and no extra WASM memory pages. Select a world for timings and sizes.</p>
 </div>`;
 
+    const focused = doc?.activeElement;
+    const key = focused && target.contains?.(focused) ? focusKey(focused) : null;
     target.innerHTML = html;
+    if (key) {
+      const controls = target.querySelectorAll('button, [role="button"]');
+      const replacement = [...controls].find(control => focusKey(control) === key);
+      replacement?.focus({ preventScroll: true });
+    }
   }
 
   function updateDetailOnly() {
@@ -1917,27 +1955,57 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
     return true;
   }
 
+  let probeJob = null;
   function runProbe() {
-    if (state.destroyed) return [];
-    const probeOptions = opts.probe && typeof opts.probe === 'object' ? opts.probe : {};
-    const results = runLiveTimingProbe(baseEntries, probeOptions);
-    state.liveById = new Map(results.map((item) => [String(item.id), item]));
-    state.probeRuns += 1;
-    state.lastProbe = {
-      runs: state.probeRuns,
-      worlds: results.length,
-      measured: results.filter((item) => item.measured).length,
-      results,
+    if (state.destroyed) return Promise.resolve([]);
+    if (probeJob) return probeJob;
+    const controller = new AbortController();
+    const { signal } = controller;
+    state.controller = controller;
+    state.completed = 0;
+    state.probeError = '';
+    const timer = setTimeout(() => controller.abort(new Error('The timing probe timed out.')), 60000);
+    const onProgress = completed => {
+      if (state.destroyed || signal.aborted) return;
+      state.completed = completed;
+      const status = target.querySelector('[data-wbc-probe-status]');
+      if (status) status.textContent = progressText();
     };
+    probeJob = runLiveTimingProbe(baseEntries, { ...opts.probe, signal, onProgress })
+      .then(results => {
+        if (state.destroyed || signal.aborted) return [];
+        state.liveById = new Map(results.map(item => [String(item.id), { ...item }]));
+        state.probeRuns++;
+        state.lastProbe = { runs: state.probeRuns, worlds: results.length, measured: results.length };
+        return results;
+      })
+      .catch(error => {
+        if (!state.destroyed && error?.name !== 'AbortError') {
+          state.probeError = `Timing stopped. ${error.message} Previous measurements are unchanged.`;
+        }
+        return [];
+      })
+      .then(results => {
+        clearTimeout(timer);
+        state.controller = null;
+        probeJob = null;
+        if (state.destroyed) return [];
+        render();
+        if (results.length && typeof opts.onProbe === 'function') {
+          try {
+            opts.onProbe(results, getState());
+          } catch {
+            /* The chart is independent of optional observers. */
+          }
+        }
+        return results;
+      });
     render();
-    if (typeof opts.onProbe === 'function') {
-      try {
-        opts.onProbe(results, getState());
-      } catch {
-        /* optional observer must never break the chart */
-      }
-    }
-    return results;
+    return probeJob;
+  }
+
+  function progressText() {
+    return `Timing compiled worlds · ${state.completed}/${baseEntries.length} complete`;
   }
 
   function getState() {
@@ -1955,6 +2023,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
       visibleCount: visible.length,
       totalCount: baseEntries.length,
       live,
+      probing: Boolean(state.controller),
       probeRuns: state.probeRuns,
       lastProbe: state.lastProbe
         ? {
@@ -1971,6 +2040,8 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
   function destroy() {
     if (state.destroyed) return;
     state.destroyed = true;
+    state.controller?.abort();
+    observer?.disconnect();
     for (const [type, handler] of listeners) {
       if (typeof target.removeEventListener === 'function') {
         target.removeEventListener(type, handler);
@@ -1997,6 +2068,16 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
       }
       if (action === 'sort') {
         state.sortAscending = !state.sortAscending;
+        render();
+        return;
+      }
+      if (action === 'cancel') {
+        state.controller?.abort();
+        return;
+      }
+      if (action === 'baseline' && !state.controller) {
+        state.liveById = null;
+        state.probeError = '';
         render();
         return;
       }
@@ -2046,11 +2127,19 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
     }
   };
   listen('click', onClick);
+  listen('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const bar = findDataTarget(event.target, 'data-world-id');
+    if (bar?.getAttribute('role') !== 'button') return;
+    event.preventDefault();
+    selectWorld(bar.getAttribute('data-world-id'));
+  });
   listen('mouseover', onMouseOver);
   listen('focusin', onFocusIn);
   listen('mouseleave', onMouseLeave);
 
   render();
+  observer?.observe(target);
 
   const api = {
     setMetric,

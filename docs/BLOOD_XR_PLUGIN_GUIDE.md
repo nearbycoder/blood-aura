@@ -1,6 +1,6 @@
 # Blood Aura — Blood XR Plugin Developer Guide
 
-Build custom 3D spatial worlds, floating widgets, and games for **Blood Aura** using **[Blood XR](https://bloodxr.com/) / Blood 0.0.25**. One Blood codebase compiles to both targets Blood Aura ships:
+Build custom 3D spatial worlds, floating widgets, and games for **Blood Aura** using **[Blood XR](https://bloodxr.com/) / Blood 0.0.26**. One Blood codebase compiles to both targets Blood Aura ships:
 
 | Target | Compiler invocation | Output | Runs in |
 | :--- | :--- | :--- | :--- |
@@ -9,7 +9,7 @@ Build custom 3D spatial worlds, floating widgets, and games for **Blood Aura** u
 
 Both targets speak **`bxr.abi` version 1** (the host contract defined in `vendor/blood-xr/engine/abi/abi.blood` and mirrored in `vendor/blood-xr/host/abi.js` and `android/native-bloodxr/src/main/cpp/abi.h`). Blood Aura adds a thin layer of `aura_*` scene hooks and `bxr_tool` voice hooks on top.
 
-> **Reference implementation:** [xr-engine/](../xr-engine) is Blood Aura’s own 3D spatial OS stage — a complete, working Blood 0.0.25 package (`package.blood`, `exports.blood`, `commands.blood`, `stage.blood`). Read it alongside this guide. The engine packages live under [vendor/blood-xr/engine](../vendor/blood-xr/engine) (`bxr` world, `bxr.abi`, `bxr.geo`, `bxr.input`, `bxr.interact`, `bxr.anim`, `bxr.ui`, `bxr.play`, …).
+> **Reference implementation:** [xr-engine/](../xr-engine) is Blood Aura’s own 3D spatial OS stage — a complete, working Blood 0.0.26 package (`package.blood`, `exports.blood`, `commands.blood`, `stage.blood`). Read it alongside this guide. The engine packages live under [vendor/blood-xr/engine](../vendor/blood-xr/engine) (`bxr` world, `bxr.abi`, `bxr.geo`, `bxr.input`, `bxr.interact`, `bxr.anim`, `bxr.ui`, `bxr.play`, …).
 
 ---
 
@@ -56,7 +56,7 @@ Blood Aura’s stage additionally exports `aura_command`, `aura_apply_command`, 
 
 | Tool | Version | Needed for |
 | :--- | :--- | :--- |
-| **Blood compiler** | **0.0.25** (pinned in `workspace.blood`) | All builds, `blood check`, `blood test` |
+| **Blood compiler** | **0.0.26** (pinned in `workspace.blood`) | All builds, `blood check`, `blood test` |
 | Node.js | ≥ 20 (CI uses 22) | `npm run build:xr`, host tests |
 | Clang + `wasm-ld` (LLD) | Clang 19+ | WebAssembly builds |
 | Android NDK | r28+ (`28.0.13004108`) | `android-arm64` builds (`android-arm64` host lib) |
@@ -77,7 +77,7 @@ Blood Aura’s workspace root contains:
 // workspace.blood
 Workspace {
     members: ["vendor/blood-xr/engine/*", "xr-engine"]
-    toolchain: "0.0.25"
+    toolchain: "0.0.26"
 }
 ```
 
@@ -632,7 +632,7 @@ Write tests for your world:
 | Events | `CFG_MAX_EVENTS`; stage uses 128 |
 | Materials | Hard limit `128` (`bxr.abi.MAX_MATERIALS`) |
 | Meshes | Prefer procedural lean primitives (`quad` 2 tris, `plane`, `cuboid` 12, `soft_disc`, `torus`, `sphere` 528); join many static pieces with `World.join`, use `Mesh.coarse`/`World.set_far` for distance LOD |
-| Wasm size | Blood Aura stage is **~100.1 KB gzipped**; watch bundle growth with `build-xr.mjs` size output; avoid pulling `sort_unstable`/`str.split` into hot paths if unneeded |
+| Wasm size | The Blood Aura stage is **98.4 KB at gzip level 9**. Track bundle growth with `build-xr.mjs` size output; avoid pulling `sort_unstable`/`str.split` into hot paths if unneeded |
 
 ### Common pitfalls
 

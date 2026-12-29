@@ -1,5 +1,5 @@
 // Verifies Aura Whiteboard 3D, the Blood XR spatial drawing canvas: builds the standalone Blood
-// 0.0.25 package to wasm, checks the bxr.abi v1 contract plus wb_* exports, steps simulated XREAL
+// 0.0.26 package to wasm, checks the bxr.abi v1 contract plus wb_* exports, steps simulated XREAL
 // Aura frames with bare hands, exercises the 192-node prism pool, palette dock, undo/clear, the
 // pre-drawn emblem, AR/VR environments and zero WASM memory page growth.
 import test, { before } from 'node:test';

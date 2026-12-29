@@ -172,7 +172,7 @@
             </article>
             <article class="xp-panel" role="tabpanel" id="xp-worlds" aria-labelledby="xp-tab-worlds" hidden>
               <div class="xp-screen"><video data-src="./media/clips/19-wasm-aura-tabletop.mp4" poster="./media/posters/19-wasm-aura-tabletop.webp" muted loop playsinline preload="none" aria-label="XR worlds, recorded live from the web build"></video></div>
-              <div class="xp-text"><div><p>Play 12 Blood XR worlds in the browser with 824 KB of compressed WebAssembly. On Android, the same Blood sources compile to native libraries.</p><a class="go" href="./arcade.html">Play all twelve</a></div>
+              <div class="xp-text"><div><p>Play 12 Blood XR worlds in the browser with 800.3 KB of compressed WebAssembly. On Android, the same Blood sources compile to native libraries.</p><a class="go" href="./arcade.html">Play all twelve</a></div>
               <ul><li>Stage and Pulse</li><li>Cinema and Zen</li><li>Solar and Beats</li><li>Whiteboard and Tabletop</li><li>Cyber Deck</li><li>Earth</li><li>Synth</li><li>Studio 3D</li></ul></div>
             </article>
             <article class="xp-panel" role="tabpanel" id="xp-optics" aria-labelledby="xp-tab-optics" hidden>
@@ -477,7 +477,7 @@
     <!-- Worlds -->
     <section class="band xr-section" id="blood-xr" aria-labelledby="xr-title">
       <div class="container">
-        <header class="hd"><h2 id="xr-title">Twelve worlds, 824 KB gzipped</h2>
+        <header class="hd"><h2 id="xr-title">Twelve worlds, 800.3 KB gzipped</h2>
           <div><p>All built with <a href="https://bloodxr.com/" target="_blank" rel="noopener noreferrer">Blood XR</a>, our own engine. One Blood source compiles to WebAssembly for the browser and native <code>android-arm64</code> for the glasses. Play with a mouse or touch, even without a WebXR headset.</p>
           <div class="links"><a class="go" href="./arcade.html">Open the arcade</a><a class="go" href="https://github.com/nearbycoder/blood-xr" target="_blank" rel="noopener noreferrer">Engine on GitHub</a></div></div></header>
         <ul class="worlds">
@@ -495,7 +495,7 @@
             <li><a href="./arcade.html?world=aura-studio3d"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="240" height="160" fill="#2d6a4a"/><ellipse cx="120" cy="136" rx="84" ry="16" fill="#1c4630"/><path d="m120 84 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m98 95 22 11v22l-22-11z" fill="#d9912c"/><path d="m142 95-22 11v22l22-11z" fill="#a96512"/><path d="m98 95 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m76 106 22 11v22l-22-11z" fill="#d9912c"/><path d="m120 106-22 11v22l22-11z" fill="#a96512"/><path d="m142 95 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m120 106 22 11v22l-22-11z" fill="#d9912c"/><path d="m164 106-22 11v22l22-11z" fill="#a96512"/><path d="m120 106 22 11-22 11-22-11z" fill="#ffd27a"/><path d="m98 117 22 11v22l-22-11z" fill="#d9912c"/><path d="m142 117-22 11v22l22-11z" fill="#a96512"/><path d="m98 73 22 11-22 11-22-11z" fill="#ff8b9f"/><path d="m76 84 22 11v22l-22-11z" fill="#d3173f"/><path d="m120 84-22 11v22l22-11z" fill="#8f0f2b"/><path d="m120 62 22 11-22 11-22-11z" fill="#ff8b9f"/><path d="m98 73 22 11v22l-22-11z" fill="#d3173f"/><path d="m142 73-22 11v22l22-11z" fill="#8f0f2b"/><path d="m98 51 22 11-22 11-22-11z" fill="#ff8b9f"/><path d="m76 62 22 11v22l-22-11z" fill="#d3173f"/><path d="m120 62-22 11v22l22-11z" fill="#8f0f2b"/></svg><b>Studio 3D</b><span>Sculpt in voxels on a turntable</span><i>120 Hz</i></a></li>
         </ul>
         <div class="engine">
-          <p><b>&lt;250 KB</b> WebAssembly for the main stage</p>
+          <p><b>98.4 KB</b> Gzipped WebAssembly for the main stage</p>
           <p><b>0</b> Runtime dependencies</p>
           <p><b>Single-source</b> Blood to WASM and native</p>
           <p><b>Live AI scene editing</b> Ask for a change with <code>mutate_xr_scene</code> while you stand in it</p>
@@ -750,7 +750,7 @@ Open Solar → Run</code></pre>
               <li class="layer"><span>L5 · Experience</span><b>5 spatial modes · 24 voice tools · additive glass HUD</b><i>Jetpack XR + OpenXR · additive-optics design system</i></li>
               <li class="layer"><span>L4 · Spatial Shell</span><b>Android XR Window Manager · 6DoF anchors · radial palm menu · snapshots</b><i>androidx.xr.compose · SceneCore · ARCore for Jetpack XR</i></li>
               <li class="layer"><span>L3 · Voice Agent</span><b>Local shortcuts and optional OpenAI conversation</b><i>Android speech and captions · optional NeuTTS Mini 1</i></li>
-              <li class="layer"><span>L2 · XR Engine</span><b>Blood 0.0.25 → WebAssembly and Android native libraries</b><i>12 worlds · OpenGL ES and OpenXR</i></li>
+              <li class="layer"><span>L2 · XR Engine</span><b>Blood 0.0.26 → WebAssembly and Android native libraries</b><i>12 worlds · OpenGL ES and OpenXR</i></li>
               <li class="layer"><span>L1 · Hardware</span><b>XREAL Aura — Dual Sony Micro-OLED · X1S · Snapdragon Reality Elite</b><i>70° X Prism · 5-level electrochromic · USB-C DP-In · Bose audio</i></li>
             </ol>
           </aside>

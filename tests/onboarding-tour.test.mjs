@@ -473,7 +473,7 @@ test('steps cover the exact required titles, targets and demo actions', () => {
     '120Hz Hyper Gaming Cockpit',
     'NeuTTS Mini 1 On-Device Voice',
     'Additive Optics & Electrochromic Dimming',
-    '12 Compiled Blood 0.0.25 WASM Worlds',
+    '12 Compiled Blood 0.0.26 WASM Worlds',
     '18 Interactive Spatial Labs & Open Source MIT',
   ]);
   assert.deepEqual(TOUR_STEPS.map((step) => step.target), [
@@ -496,10 +496,10 @@ test('steps cover the exact required titles, targets and demo actions', () => {
   assert.match(TOUR_STEPS[3].summary, /PKCE/);
   assert.match(TOUR_STEPS[4].demoAction, /#000000/);
   assert.match(TOUR_STEPS[4].demoAction, /0–5/);
-  assert.match(TOUR_STEPS[5].demoAction, /824 KB/);
+  assert.match(TOUR_STEPS[5].demoAction, /800\.3 KB/);
   assert.equal(TOUR_STEPS[5].demo.worlds, 12);
   assert.deepEqual(TOUR_STEPS[5].demo.refreshRatesHz, [90, 120]);
-  assert.match(TOUR_STEPS[5].title, /Blood 0\.0\.25/);
+  assert.match(TOUR_STEPS[5].title, /Blood 0\.0\.26/);
   assert.match(TOUR_STEPS[6].demoAction, /Playable Arcade \/ Remote \/ Docs/);
   assert.deepEqual(TOUR_STEPS[6].cta.map((item) => item.label), ['Playable Arcade', 'Remote', 'Docs']);
 });

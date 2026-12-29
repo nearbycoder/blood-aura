@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipLength } from './xr-size.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -91,7 +91,7 @@ export function collectSiteStats(options = {}) {
     const full = join(xrDir, file);
     const buffer = readFileSync(full);
     const rawBytes = buffer.length;
-    const gzipBytes = gzipSync(buffer, { level: 9 }).length;
+    const gzipBytes = gzipLength(buffer);
     const sha256 = createHash('sha256').update(buffer).digest('hex');
     return {
       id: basename(file, '.wasm'),

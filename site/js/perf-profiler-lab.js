@@ -46,7 +46,7 @@ export const STAGE_META = Object.freeze({
     label: 'WASM Step',
     short: 'WASM',
     color: '#b388ff',
-    detail: 'Blood 0.0.25 bxr_frame world tick',
+    detail: 'Blood 0.0.26 bxr_frame world tick',
   }),
   simdCull: Object.freeze({
     label: 'SIMD Cull',

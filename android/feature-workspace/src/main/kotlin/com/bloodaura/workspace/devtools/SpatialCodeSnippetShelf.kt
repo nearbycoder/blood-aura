@@ -1279,7 +1279,7 @@ class SpatialCodeSnippetShelf(
                 seed(
                     id = "seed-blood-workspace",
                     title = "Blood workspace manifest",
-                    code = "Workspace {\n    members: [{{members:\"vendor/blood-xr/engine/*\", \"xr-engine\"}}]\n    toolchain: \"{{toolchain:0.0.25}}\"\n}",
+                    code = "Workspace {\n    members: [{{members:\"vendor/blood-xr/engine/*\", \"xr-engine\"}}]\n    toolchain: \"{{toolchain:0.0.26}}\"\n}",
                     language = SnippetLanguage.BLOOD,
                     description = "Minimal workspace.blood listing XR members and pinned compiler toolchain.",
                     tags = listOf("blood", "xr", "workspace", "config"),

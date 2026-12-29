@@ -140,7 +140,7 @@ function stage(world) {
   const manifest = join(at, 'world/package.blood');
   const text = readFileSync(manifest, 'utf8');
   writeFileSync(manifest, text.replace(/path: "[^"]*engine\/(\w+)"/g, `path: "../${ENGINE}/$1"`));
-  writeFileSync(join(at, 'workspace.blood'), 'Workspace {\n    members: ["vendor/blood-xr/engine/*", "world"]\n    toolchain: "0.0.25"\n}\n');
+  writeFileSync(join(at, 'workspace.blood'), 'Workspace {\n    members: ["vendor/blood-xr/engine/*", "world"]\n    toolchain: "0.0.26"\n}\n');
   return at;
 }
 

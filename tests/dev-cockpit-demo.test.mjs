@@ -209,7 +209,7 @@ test('exported constants match the product spec', () => {
     assert.ok(SHELL_COMMANDS.includes(command), `shell supports ${command}`);
   }
   assert.equal(SHELL_COMMANDS.length, 9);
-  assert.equal(BLOOD_VERSION, '0.0.25');
+  assert.equal(BLOOD_VERSION, '0.0.26');
   assert.equal(BLOOD_PROTOCOL_VERSION, '1.0.0');
   assert.equal(DEFAULT_CWD, '~/blood-aura');
   assert.equal(DEFAULT_USER, 'dev');
@@ -446,7 +446,7 @@ test('blood --version prints deterministic CLI, Blood XR and protocol versions',
   assert.equal(result.name, 'blood');
   assert.deepEqual(result.args, ['--version']);
   assert.equal(result.lines.length, 3);
-  assert.match(result.plain, /blood 0\.0\.25 · Blood Aura CLI/);
+  assert.match(result.plain, /blood 0\.0\.26 · Blood Aura CLI/);
   assert.match(result.plain, /Blood XR 1\.0\.0 · protocol 1\.0\.0 · 24 spatial tools/);
   assert.match(result.plain, /XREAL Aura · Android XR · arm64-v8a/);
   assert.equal(runSimulatedShellCommand('blood -v').plain, result.plain);
@@ -1677,7 +1677,7 @@ test('runCommand executes shell commands, records history and clears on clear', 
   const demo = mountDevCockpitDemo(createMockContainer(doc), { autoPlay: false, script: 'one two three four' });
   const version = demo.runCommand('blood --version');
   assert.equal(version.exitCode, 0);
-  assert.match(version.plain, /blood 0\.0\.25/);
+  assert.match(version.plain, /blood 0\.0\.26/);
   assert.equal(demo.getState().terminal.history.length, 1);
   assert.equal(demo.getState().terminal.history[0].command, 'blood --version');
   assert.equal(demo.getState().terminal.commandsRun, 1);
@@ -2192,7 +2192,7 @@ test('end-to-end dev cockpit scenario: version check, review PR and voice-sync t
 
   // 1. Terminal: inspect the version, run the doctor, then clear.
   assert.equal(demo.setTab('terminal'), 'terminal');
-  assert.match(demo.runCommand('blood --version').plain, /blood 0\.0\.25/);
+  assert.match(demo.runCommand('blood --version').plain, /blood 0\.0\.26/);
   assert.match(demo.runCommand('doctor').plain, /6 passed/);
   assert.equal(demo.runCommand('clear').clear, true);
   assert.equal(demo.getState().terminal.history.length, 0);

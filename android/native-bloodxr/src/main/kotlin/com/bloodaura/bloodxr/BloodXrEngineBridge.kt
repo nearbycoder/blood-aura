@@ -165,7 +165,7 @@ data class XrStageState(
 }
 
 /**
- * JNI bridge to `libbloodxr_host.so`, which in turn speaks bxr.abi v1 to the real Blood 0.0.25
+ * JNI bridge to `libbloodxr_host.so`, which in turn speaks bxr.abi v1 to the real Blood 0.0.26
  * spatial stage (`libblood_aura_xr.so`) or serves the embedded fallback scene descriptor.
  *
  * The bridge keeps reusable frame buffers so the 120 Hz OpenXR render loop allocates nothing.

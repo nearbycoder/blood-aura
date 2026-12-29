@@ -1,7 +1,7 @@
 # Aura Whiteboard 3D
 
 A 120 Hz spatial air-sculpting and glowing holographic drawing canvas for XREAL Aura, written in
-Blood 0.0.25 on Blood XR (`bxr.abi` v1). It draws glowing 3D air-ribbon strokes in 6DoF with the
+Blood 0.0.26 on Blood XR (`bxr.abi` v1). It draws glowing 3D air-ribbon strokes in 6DoF with the
 right bare hand and runs additively over AR passthrough; VR and flat previews get a midnight studio
 floor and horizon glows.
 

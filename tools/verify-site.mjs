@@ -378,7 +378,7 @@ export async function verifySite(options = {}) {
       wasmIssues.push(`${file}: invalid \\0asm header`);
     }
   }
-  record(stats.wasmBinaries === REQUIRED_WASM.length && wasmIssues.length === 0, `All ${REQUIRED_WASM.length} compiled Blood 0.0.25 WASM binaries exist with valid \\0asm headers`, wasmIssues.join(' ; '));
+  record(stats.wasmBinaries === REQUIRED_WASM.length && wasmIssues.length === 0, `All ${REQUIRED_WASM.length} compiled Blood 0.0.26 WASM binaries exist with valid \\0asm headers`, wasmIssues.join(' ; '));
 
   // Demo reel & manifest media bundle
   const mediaDir = join(siteDir, 'media');

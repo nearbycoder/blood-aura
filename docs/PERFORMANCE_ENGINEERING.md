@@ -6,6 +6,18 @@ The [published world manifest](../site/assets/site-stats.json) records the 12 WA
 
 Local interactions read workspace state directly. Layout changes apply positional sound updates in a single batch. The Android renderer caps visible, unfocused worlds at 30 fps and suspends background or parked worlds. Measure display latency, sustained frame delivery and temperature on the target hardware.
 
+### Blood 0.0.26 measurements
+
+The 12 WASM modules shrank from 2,181,240 to 2,109,427 bytes with the new compiler. At gzip level 9 the total fell from 824,000 to 800,305 bytes. The raw and compressed sizes cover the playable worlds, excluding the menu, JavaScript, site assets and Android libraries.
+
+The [baseline chart](../site/js/wasm-bench-charts.js) reports the median of seven independent Linux x86-64 runs with Node 26.10.0. Each run used `node tools/bench-all-xr.mjs --frames 3000 --json` and 120 warmup frames per world. The input simulates two eyes, a moving head and two tracked hands. The CLI times the WASM host update after writing input. It checks draws, instances and memory. All 252,000 measured updates completed with zero net page growth per world. This check cannot detect allocations inside existing pages.
+
+In the [Arcade](https://nearbycoder.github.io/blood-aura/arcade.html#benchmarks), choose **Run WASM on this device** for a separate measurement. A worker boots each module, warms it up and records 100 batches. It starts with 32 updates per batch and increases the batch size if needed for the device clock. The browser reports the mean and p99 of **per-update batch averages**, including simulated input. The CLI reports individual frame costs. Neither includes GPU or display time.
+
+### Android layout
+
+A local JDK 21 comparison with commit `70dfba7` used a 1,232 × 620 Command Center stage and 32 windows at seeded yaw angles from −70° to 70°. The focus rotated through every window. The median layout cost fell from 13.95 to 1.15 µs and allocated bytes per layout fell from 12,397 to 2,335. The test took the median of nine batches after five warmups, then the median across three JVM launches per build. Placement and shelf checksums matched. This isolates the planner and excludes Compose, rendering and headset hardware.
+
 ## Hardware targets and earlier benchmarks
 
 The following engineering notes record design targets and earlier benchmarks. In particular, a WASM update benchmark does not measure motion-to-photon latency. For the shipped Android renderer see the [current engine summary](BLOOD_XR_WORLDS_AND_ENGINE.md#current-build).

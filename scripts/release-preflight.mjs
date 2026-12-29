@@ -158,7 +158,7 @@ export async function runReleasePreflight({
       const total = report.checks?.length ?? 0;
       const passed = report.checks?.filter((check) => check.ok).length ?? 0;
       const ok = Boolean(report.ok) && total > 0;
-      const gzipKb = ((report.totals?.gzipBytes ?? 0) / 1024).toFixed(1);
+      const gzipKb = ((report.totals?.gzipBytes ?? 0) / 1000).toFixed(1);
       const failure = report.failures?.[0]?.message;
       return {
         ok,

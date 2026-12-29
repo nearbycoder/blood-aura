@@ -1,4 +1,4 @@
-// Builds the standalone Blood Aura IMAX Cinema stage (Blood XR 0.0.25):
+// Builds the standalone Blood Aura IMAX Cinema stage (Blood XR 0.0.26):
 //   xr-engine/cinema/ -> dist/aura-cinema.wasm (wasm32-unknown-unknown), copied to site/xr/aura-cinema.wasm.
 //
 // Blood only admits workspace members inside a workspace's own root, and the shared repo
@@ -6,11 +6,11 @@
 // common ancestor of xr-engine/cinema and vendor/blood-xr/engine/*, keeping the package's
 // ../../vendor/blood-xr/engine/* dependency paths intact.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { sizeReport } from './xr-size.mjs';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BLOOD = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
@@ -41,17 +41,6 @@ function run(command, args, cwd) {
   return text;
 }
 
-function sizeReport(label, file) {
-  const bytes = statSync(file).size;
-  const raw = readFileSync(file);
-  const gzip = gzipSync(raw).length;
-  const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
-  console.log(`${label}: ${file}`);
-  console.log(`  uncompressed: ${bytes} bytes (${kb(bytes)})`);
-  console.log(`  gzipped:      ${gzip} bytes (${kb(gzip)})`);
-  return { bytes, gzip };
-}
-
 /** Stages a throwaway workspace holding the engine and the cinema package at the same relative paths. */
 function stageWorkspace() {
   const at = mkdtempSync(join(tmpdir(), 'aura-cinema-'));
@@ -66,7 +55,7 @@ function stageWorkspace() {
   writeFileSync(join(at, 'workspace.blood'), [
     'Workspace {',
     '    members: ["vendor/blood-xr/engine/*", "xr-engine/cinema"]',
-    '    toolchain: "0.0.25"',
+    '    toolchain: "0.0.26"',
     '}',
     '',
   ].join('\n'));

@@ -1,5 +1,5 @@
 // Verifies Aura Earth, Blood Aura's 90 Hz additive-optics holographic 3D glob: builds the standalone
-// Blood 0.0.25 package to wasm, checks the bxr.abi v1 contract through BloodXrWasmSession, steps 60
+// Blood 0.0.26 package to wasm, checks the bxr.abi v1 contract through BloodXrWasmSession, steps 60
 // interactive pointer/click frames with finite transforms, checks the pure-black void, meshes,
 // materials, city focus exports and exact +0 WASM memory page growth.
 import test, { before } from 'node:test';

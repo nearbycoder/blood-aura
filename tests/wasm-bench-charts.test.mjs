@@ -47,18 +47,18 @@ import {
 
 const manifest = JSON.parse(readFileSync(new URL('../site/assets/site-stats.json', import.meta.url)));
 const EXPECTED_WORLDS = [
-  { id: 'blood-aura', name: 'Blood Aura Stage', targetHz: 120, meanUs: 11.5, p99Us: 17.2, rawBytes: 273836 },
-  { id: 'aura-pulse', name: 'Aura Pulse', targetHz: 120, meanUs: 7.7, p99Us: 14.2, rawBytes: 162312 },
-  { id: 'aura-cinema', name: 'Aura Cinema', targetHz: 90, meanUs: 16.1, p99Us: 24.5, rawBytes: 263301 },
-  { id: 'aura-zen', name: 'Aura Zen Garden', targetHz: 90, meanUs: 13.8, p99Us: 19.5, rawBytes: 179163 },
-  { id: 'aura-solar', name: 'Aura Solar Orrery', targetHz: 120, meanUs: 7.6, p99Us: 15.0, rawBytes: 143776 },
-  { id: 'aura-beats', name: 'Aura Beat Grid', targetHz: 120, meanUs: 8.9, p99Us: 16.8, rawBytes: 154247 },
-  { id: 'aura-whiteboard', name: 'Aura Whiteboard 3D', targetHz: 120, meanUs: 7.2, p99Us: 11.5, rawBytes: 153629 },
-  { id: 'aura-tabletop', name: 'Aura Tabletop Chess', targetHz: 90, meanUs: 6.5, p99Us: 9.4, rawBytes: 156425 },
-  { id: 'aura-cyberdeck', name: 'Aura Cyber Deck', targetHz: 120, meanUs: 11.4, p99Us: 16.6, rawBytes: 189546 },
-  { id: 'aura-earth', name: 'Aura Earth', targetHz: 90, meanUs: 13.8, p99Us: 31.7, rawBytes: 178166 },
-  { id: 'aura-synth', name: 'Aura Synth', targetHz: 120, meanUs: 21.4, p99Us: 35.5, rawBytes: 159029 },
-  { id: 'aura-studio3d', name: 'Aura Studio 3D', targetHz: 120, meanUs: 11.5, p99Us: 20.1, rawBytes: 167810 },
+  { id: 'blood-aura', name: 'Blood Aura Stage', targetHz: 120, meanUs: 8.0, p99Us: 11.6, rawBytes: 265698 },
+  { id: 'aura-pulse', name: 'Aura Pulse', targetHz: 120, meanUs: 6.0, p99Us: 8.9, rawBytes: 155816 },
+  { id: 'aura-cinema', name: 'Aura Cinema', targetHz: 90, meanUs: 13.3, p99Us: 17.8, rawBytes: 254150 },
+  { id: 'aura-zen', name: 'Aura Zen Garden', targetHz: 90, meanUs: 11.0, p99Us: 14.6, rawBytes: 173138 },
+  { id: 'aura-solar', name: 'Aura Solar Orrery', targetHz: 120, meanUs: 5.9, p99Us: 8.7, rawBytes: 139166 },
+  { id: 'aura-beats', name: 'Aura Beat Grid', targetHz: 120, meanUs: 6.8, p99Us: 11.1, rawBytes: 152402 },
+  { id: 'aura-whiteboard', name: 'Aura Whiteboard 3D', targetHz: 120, meanUs: 5.5, p99Us: 8.3, rawBytes: 148962 },
+  { id: 'aura-tabletop', name: 'Aura Tabletop Chess', targetHz: 90, meanUs: 5.4, p99Us: 8.1, rawBytes: 150731 },
+  { id: 'aura-cyberdeck', name: 'Aura Cyber Deck', targetHz: 120, meanUs: 8.9, p99Us: 13.1, rawBytes: 183449 },
+  { id: 'aura-earth', name: 'Aura Earth', targetHz: 90, meanUs: 6.6, p99Us: 10.2, rawBytes: 171526 },
+  { id: 'aura-synth', name: 'Aura Synth', targetHz: 120, meanUs: 11.4, p99Us: 14.9, rawBytes: 154153 },
+  { id: 'aura-studio3d', name: 'Aura Studio 3D', targetHz: 120, meanUs: 6.8, p99Us: 9.8, rawBytes: 160236 },
 ];
 
 function assertWellFormedXml(xml, label = 'svg') {
@@ -298,13 +298,13 @@ test('helper accessors and formatters handle dataset and edge values', () => {
   assert.equal(getBudgetUs({ targetHz: 120 }), 8333.33);
   assert.equal(getBudgetUs({ targetHz: 60 }), 1_000_000 / 60);
   assert.equal(getBudgetUs(null), 0);
-  assert.equal(getGzipBytes(blood), 100715);
+  assert.equal(getGzipBytes(blood), 98392);
   assert.equal(getGzipBytes({ gzipKb: 10 }), 10000);
   assert.equal(getGzipBytes(null), 0);
   assert.equal(getPageGrowth(blood), 0);
   assert.equal(getPageGrowth({ pageGrowthPages: 2 }), 2);
   assert.equal(getPageGrowth(null), 0);
-  assert.equal(getHeadroomRatio(blood), 8333.33 / 17.2);
+  assert.equal(getHeadroomRatio(blood), 8333.33 / 11.6);
   assert.equal(getHeadroomRatio({ p99Us: 0, frameBudgetUs: 8333.33 }), 0);
 
   assert.equal(escapeHtml('<script>"a" & \'b\'</script>'), '&lt;script&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/script&gt;');
@@ -342,11 +342,11 @@ test('helper accessors and formatters handle dataset and edge values', () => {
 test('computeFleetSummary produces exact totals, extremes, headroom and zero-leak label', () => {
   const summary = computeFleetSummary();
   assert.equal(summary.count, 12);
-  assert.equal(summary.totalRawBytes, 2181240);
-  assert.equal(summary.totalRawMb, 2.08);
-  assert.equal(summary.totalGzipKb, 824);
-  assert.equal(summary.totalGzipKB, 824);
-  assert.equal(summary.totalGzipBytes, 824000);
+  assert.equal(summary.totalRawBytes, 2109427);
+  assert.equal(summary.totalRawMb, 2.11);
+  assert.equal(summary.totalGzipKb, 800.3);
+  assert.equal(summary.totalGzipKB, 800.3);
+  assert.equal(summary.totalGzipBytes, 800305);
   assert.equal(summary.totalGrowthPages, 0);
   assert.equal(summary.zeroLeakCount, 12);
   assert.equal(summary.zeroLeakLabel, '12/12');
@@ -355,24 +355,24 @@ test('computeFleetSummary produces exact totals, extremes, headroom and zero-lea
 
   assert.equal(summary.fastestWorld.id, 'aura-tabletop');
   assert.equal(summary.fastestWorld.name, 'Aura Tabletop Chess');
-  assert.equal(summary.fastestWorld.meanUs, 6.5);
-  assert.equal(summary.fastestWorld.p99Us, 9.4);
+  assert.equal(summary.fastestWorld.meanUs, 5.4);
+  assert.equal(summary.fastestWorld.p99Us, 8.1);
   assert.equal(summary.fastestId, 'aura-tabletop');
   assert.equal(summary.fastestName, 'Aura Tabletop Chess');
 
-  assert.equal(summary.highestP99.id, 'aura-synth');
-  assert.equal(summary.highestP99.p99Us, 35.5);
-  assert.equal(summary.highestP99Id, 'aura-synth');
-  assert.equal(summary.highestP99Name, 'Aura Synth');
+  assert.equal(summary.highestP99.id, 'aura-cinema');
+  assert.equal(summary.highestP99.p99Us, 17.8);
+  assert.equal(summary.highestP99Id, 'aura-cinema');
+  assert.equal(summary.highestP99Name, 'Aura Cinema');
 
-  assert.equal(summary.maxHeadroomRatio, 1182.03);
+  assert.equal(summary.maxHeadroomRatio, 1371.74);
   assert.equal(summary.maxHeadroomWorld.id, 'aura-tabletop');
-  assert.equal(summary.maxHeadroomWorld.ratio, 1182.03);
-  assert.equal(summary.minHeadroomRatio, 234.74);
+  assert.equal(summary.maxHeadroomWorld.ratio, 1371.74);
+  assert.equal(summary.minHeadroomRatio, 559.28);
   assert.equal(summary.minHeadroomWorld.id, 'aura-synth');
-  assert.equal(summary.maxP99BudgetPct, 0.426);
-  assert.equal(summary.averageMeanUs, 11.45);
-  assert.equal(summary.averageP99Us, 19.33);
+  assert.equal(summary.maxP99BudgetPct, 0.1788);
+  assert.equal(summary.averageMeanUs, 7.97);
+  assert.equal(summary.averageP99Us, 11.43);
 });
 
 test('computeFleetSummary handles empty arrays and non-zero growth entries safely', () => {
@@ -427,16 +427,16 @@ test('sortBenchmarkEntries supports all five metrics ascending and descending', 
   assert.deepEqual(p99Asc, [
     'aura-tabletop',
     'aura-whiteboard',
-    'aura-pulse',
     'aura-solar',
-    'aura-cyberdeck',
+    'aura-pulse',
+    'aura-studio3d',
+    'aura-earth',
     'aura-beats',
     'blood-aura',
+    'aura-cyberdeck',
     'aura-zen',
-    'aura-studio3d',
-    'aura-cinema',
-    'aura-earth',
     'aura-synth',
+    'aura-cinema',
   ]);
   assert.deepEqual(
     sortBenchmarkEntries(WASM_BENCHMARK_DATASET, 'p99Us', 'desc').map((entry) => entry.id),
@@ -449,14 +449,14 @@ test('sortBenchmarkEntries supports all five metrics ascending and descending', 
     'aura-whiteboard',
     'aura-solar',
     'aura-pulse',
+    'aura-earth',
     'aura-beats',
-    'aura-cyberdeck',
     'aura-studio3d',
     'blood-aura',
-    'aura-earth',
+    'aura-cyberdeck',
     'aura-zen',
-    'aura-cinema',
     'aura-synth',
+    'aura-cinema',
   ]);
 
   assert.deepEqual(
@@ -466,8 +466,8 @@ test('sortBenchmarkEntries supports all five metrics ascending and descending', 
       'aura-whiteboard',
       'aura-beats',
       'aura-tabletop',
-      'aura-synth',
       'aura-pulse',
+      'aura-synth',
       'aura-studio3d',
       'aura-earth',
       'aura-cyberdeck',
@@ -480,21 +480,21 @@ test('sortBenchmarkEntries supports all five metrics ascending and descending', 
   const headroomAsc = sortBenchmarkEntries(WASM_BENCHMARK_DATASET, 'headroom').map((entry) => entry.id);
   assert.deepEqual(headroomAsc, [
     'aura-synth',
-    'aura-earth',
-    'aura-studio3d',
     'aura-cinema',
+    'aura-cyberdeck',
     'blood-aura',
     'aura-beats',
-    'aura-cyberdeck',
-    'aura-solar',
     'aura-zen',
+    'aura-studio3d',
     'aura-pulse',
+    'aura-solar',
     'aura-whiteboard',
+    'aura-earth',
     'aura-tabletop',
   ]);
   const headroomDesc = sortBenchmarkEntries(WASM_BENCHMARK_DATASET, 'headroom', 'desc').map((entry) => entry.id);
   assert.deepEqual(headroomDesc, [...headroomAsc].reverse());
-  assert.deepEqual(headroomDesc.slice(0, 3), ['aura-tabletop', 'aura-whiteboard', 'aura-pulse']);
+  assert.deepEqual(headroomDesc.slice(0, 3), ['aura-tabletop', 'aura-earth', 'aura-whiteboard']);
 
   assert.deepEqual(
     sortBenchmarkEntries(WASM_BENCHMARK_DATASET, 'targetHz').map((entry) => entry.id),
@@ -563,7 +563,7 @@ test('filterBenchmarkEntries splits 120Hz / 90Hz and composes with sorting', () 
   const sorted90 = sortBenchmarkEntries(filterBenchmarkEntries(WASM_BENCHMARK_DATASET, '90'), 'headroom', 'desc');
   assert.deepEqual(
     sorted90.map((entry) => entry.id),
-    ['aura-tabletop', 'aura-zen', 'aura-cinema', 'aura-earth'],
+    ['aura-tabletop', 'aura-earth', 'aura-zen', 'aura-cinema'],
   );
 });
 
@@ -583,20 +583,20 @@ test('headroom rows and table compute budget utilization for every world', () =>
     assert.equal(row.budgetLabel, entry.targetHz === 120 ? '8,333 µs' : '11,111 µs');
   }
   const blood = rows.find((row) => row.id === 'blood-aura');
-  assert.equal(blood.p99BudgetPctLabel, '0.21%');
+  assert.equal(blood.p99BudgetPctLabel, '0.14%');
   const cinema = rows.find((row) => row.id === 'aura-cinema');
-  assert.equal(cinema.p99BudgetPct, 0.2205);
-  assert.equal(cinema.p99BudgetPctLabel, '0.22%');
+  assert.equal(cinema.p99BudgetPct, 0.1602);
+  assert.equal(cinema.p99BudgetPctLabel, '0.16%');
   const tabletop = rows.find((row) => row.id === 'aura-tabletop');
-  assert.equal(tabletop.p99BudgetPctLabel, '0.08%');
-  assert.equal(tabletop.headroomLabel, '1182.0×');
+  assert.equal(tabletop.p99BudgetPctLabel, '0.07%');
+  assert.equal(tabletop.headroomLabel, '1371.7×');
   const synth = rows.find((row) => row.id === 'aura-synth');
-  assert.equal(synth.p99BudgetPct, 0.426);
-  assert.equal(synth.p99BudgetPctLabel, '0.43%');
-  assert.equal(synth.headroomRatio, 234.74);
-  assert.equal(synth.underPointThreePercent, false);
+  assert.equal(synth.p99BudgetPct, 0.1788);
+  assert.equal(synth.p99BudgetPctLabel, '0.18%');
+  assert.equal(synth.headroomRatio, 559.28);
+  assert.equal(synth.underPointThreePercent, true);
   const earth = rows.find((row) => row.id === 'aura-earth');
-  assert.equal(earth.p99BudgetPct, 0.2853);
+  assert.equal(earth.p99BudgetPct, 0.0918);
   assert.equal(earth.underPointThreePercent, true);
   assert.ok(Math.max(...rows.map((row) => row.p99BudgetPct)) < 0.5);
 });
@@ -611,14 +611,16 @@ test('buildBudgetHeadroomTable renders all 12 worlds, percentages, notes and esc
     assert.ok(table.includes(`data-world-id="${entry.id}"`), `table includes ${entry.id}`);
     assert.ok(table.includes(entry.name), `table includes ${entry.name} name`);
   }
-  assert.ok(table.includes('0.21%'));
-  assert.ok(table.includes('0.22%'));
-  assert.ok(table.includes('0.43%'));
+  assert.ok(table.includes('0.14%'));
+  assert.ok(table.includes('0.16%'));
+  assert.ok(table.includes('0.18%'));
   assert.ok(table.includes('8,333 µs'));
   assert.ok(table.includes('11,111 µs'));
   assert.ok(table.includes('Frame budget utilization for 12 compiled Blood XR worlds'));
-  assert.ok(table.includes('Worst p99 share in this view: 0.43% of its frame budget'));
-  assert.ok(table.includes('12/12 zero-leak'));
+  assert.ok(table.includes('All 12 worlds use under 0.3% of their frame budget at p99'));
+  const slower = buildBudgetHeadroomTable([{ ...WASM_BENCHMARK_DATASET[0], p99Us: 35.5 }]);
+  assert.ok(slower.includes('Worst p99 share in this view: 0.43% of its frame budget'));
+  assert.ok(table.includes('12/12 with no page growth'));
 
   const highlighted = buildBudgetHeadroomTable(WASM_BENCHMARK_DATASET, { highlightId: 'aura-tabletop' });
   assert.match(highlighted, /class="wbc-table-row is-highlighted" data-world-id="aura-tabletop"/);
@@ -673,8 +675,8 @@ test('buildFrameTimeBarSvg supports mean metric, customs sizes, highlights and e
   assert.match(meanSvg, /aria-label="Mean frame time in microseconds for 12 Blood Aura WASM XR worlds/);
   assert.ok(meanSvg.includes('viewBox="0 0 640 320"'));
   assert.ok(meanSvg.includes('fill="url(#custom-prefix-frame-cyan)"'));
-  assert.ok(meanSvg.includes('7.6 µs'));
-  assert.ok(meanSvg.includes('16.1 µs'));
+  assert.ok(meanSvg.includes('5.9 µs'));
+  assert.ok(meanSvg.includes('13.3 µs'));
   assert.match(meanSvg, /<g class="wbc-bar is-highlighted" data-world-id="aura-solar"/);
   const otherBar = meanSvg.match(/<g class="wbc-bar"[^>]*data-world-id="blood-aura"[^>]*>[\s\S]*?<\/g>/);
   assert.ok(otherBar, 'blood-aura bar exists');
@@ -722,11 +724,11 @@ test('buildSizeComparisonSvg renders raw vs gzip KB for all 12 WASMs and escapes
   assert.equal((svg.match(/class="wbc-size-row[ "]/g) || []).length, 12);
   for (const entry of WASM_BENCHMARK_DATASET) {
     assert.ok(svg.includes(`data-world-id="${entry.id}"`));
-    assert.ok(svg.includes(`${(entry.rawBytes / 1024).toFixed(1)} KB raw`), `${entry.id} raw label`);
+    assert.ok(svg.includes(`${(entry.rawBytes / 1000).toFixed(1)} KB raw`), `${entry.id} raw label`);
     assert.ok(svg.includes(`${entry.gzipKb.toFixed(1)} KB gz`), `${entry.id} gzip label`);
   }
-  assert.ok(svg.includes('267.4 KB raw'));
-  assert.ok(svg.includes('100.7 KB gz'));
+  assert.ok(svg.includes('265.7 KB raw'));
+  assert.ok(svg.includes('98.4 KB gz'));
 
   const custom = buildSizeComparisonSvg(WASM_BENCHMARK_DATASET, {
     width: 700,
@@ -766,53 +768,56 @@ test('buildSizeComparisonSvg renders raw vs gzip KB for all 12 WASMs and escapes
    5. Live timing probe
    ───────────────────────────────────────────────────────────────────────────── */
 
-test('runLiveTimingProbe measures with injected monotonic clock and returns sorted p99 >= mean', () => {
-  const results = runLiveTimingProbe(WASM_BENCHMARK_DATASET, {
-    frames: 6,
-    now: makeStepClock(0.004),
+const readWorld = async (url, { signal }) => {
+  signal?.throwIfAborted();
+  assert.equal(url.protocol, 'file:');
+  assert.match(url.pathname, /\/site\/xr\/[a-z0-9-]+\.wasm$/);
+  return new Response(readFileSync(url), { headers: { 'Content-Type': 'application/wasm' } });
+};
+
+test('browser probe boots and steps each real world with no GPU and reports its own memory and draws', async () => {
+  const results = await runLiveTimingProbe(WASM_BENCHMARK_DATASET, {
+    samples: 6, now: makeStepClock(0.128), fetch: readWorld,
   });
   assert.equal(results.length, 12);
-  for (let i = 0; i < results.length; i += 1) {
-    const result = results[i];
+  for (const [i, result] of results.entries()) {
     const entry = WASM_BENCHMARK_DATASET[i];
     assert.equal(result.id, entry.id);
     assert.equal(result.name, entry.name);
     assert.equal(result.targetHz, entry.targetHz);
-    assert.equal(result.frames, 6);
+    assert.equal(result.frames, 6 * 32);
+    assert.equal(result.batchSize, 32);
     assert.equal(result.measured, true);
+    assert.equal(result.pageGrowth, 0);
+    assert.ok(result.minDraws > 0 && result.minInstances > 0, entry.id);
     assert.equal(result.meanUs, 4);
     assert.equal(result.p99Us, 4);
-    assert.ok(result.p99Us >= result.meanUs);
   }
 });
 
-test('runLiveTimingProbe falls back to deterministic synthetic timings when clock does not advance', () => {
-  const constantClock = () => 12.5;
-  const first = runLiveTimingProbe(WASM_BENCHMARK_DATASET, { frames: 8, now: constantClock });
-  const second = runLiveTimingProbe(WASM_BENCHMARK_DATASET, { frames: 8, now: constantClock });
-  assert.deepEqual(first, second);
-  assert.equal(first.length, 12);
-  for (let i = 0; i < first.length; i += 1) {
-    const result = first[i];
-    const entry = WASM_BENCHMARK_DATASET[i];
-    assert.equal(result.id, entry.id);
-    assert.equal(result.frames, 8);
-    assert.equal(result.measured, false);
-    assert.ok(result.meanUs > 0 && Number.isFinite(result.meanUs));
-    assert.ok(result.p99Us >= result.meanUs);
-    assert.ok(result.p99Us > 0 && result.p99Us < entry.p99Us * 1.2);
-  }
+test('a stalled timer never produces fabricated results, and a coarse clock is batched', async () => {
+  const entry = [WASM_BENCHMARK_DATASET[0]];
+  await assert.rejects(runLiveTimingProbe(entry, { samples: 6, now: () => 12, fetch: readWorld }), /clock/i);
+  let t = 0;
+  const [result] = await runLiveTimingProbe(entry, {
+    samples: 5, fetch: readWorld, now: () => (++t < 3 ? 0 : t * 0.64),
+  });
+  assert.equal(result.batchSize, 64);
+  assert.equal(result.frames, 320);
+  assert.equal(result.meanUs, 10);
+  assert.equal(result.p99Us, 10);
 });
 
-test('runLiveTimingProbe defaults frames and handles empty or custom entries', () => {
-  assert.deepEqual(runLiveTimingProbe([], { now: makeStepClock() }), []);
-  const single = runLiveTimingProbe(
-    [{ id: 'solo', name: 'Solo', targetHz: 120, meanUs: 2, p99Us: 4 }],
-    { now: (() => { let t = 0; return () => (t += 2); })() },
-  );
-  assert.equal(single.length, 1);
-  assert.equal(single[0].frames, 24);
-  assert.ok(single[0].p99Us >= single[0].meanUs);
+test('timing probe rejects missing modules and invalid ids, honours abort, and skips an empty data set', async () => {
+  assert.deepEqual(await runLiveTimingProbe([], { fetch: readWorld }), []);
+  let downloads = 0;
+  const fetch = async () => { downloads++; return new Response('missing', { status: 404 }); };
+  await assert.rejects(runLiveTimingProbe([{ id: '../escape' }], { fetch }), /invalid/i);
+  await assert.rejects(runLiveTimingProbe([{}], { fetch }), /invalid/i);
+  await assert.rejects(runLiveTimingProbe(undefined, { fetch, signal: AbortSignal.abort() }), { name: 'AbortError' });
+  assert.equal(downloads, 0);
+  await assert.rejects(runLiveTimingProbe(undefined, { fetch }), /404/);
+  assert.equal(downloads, 1);
 });
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -927,7 +932,7 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   for (const label of ['All 12', '120Hz', '90Hz']) {
     assert.ok(html.includes(`>${label}</button>`), `filter pill ${label}`);
   }
-  assert.ok(html.includes('Run Live In-Browser Timing Probe'));
+  assert.ok(html.includes('Run WASM on this device'));
   assert.ok(html.includes('Sort: Ascending ↑'));
   assert.match(html, /data-wbc-action="metric" data-wbc-metric="p99" aria-pressed="true"/);
   assert.match(html, /data-wbc-action="filter" data-wbc-filter="all" aria-pressed="true"/);
@@ -937,13 +942,13 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   assert.ok(html.includes('role="img"'));
   assert.ok(html.includes('wbc-size-svg'));
   assert.ok(html.includes('class="wbc-table"'));
-  assert.ok(html.includes('2,181,240 B'));
-  assert.ok(html.includes('824.0 KB'));
-  assert.ok(html.includes('12/12 zero-leak'));
+  assert.ok(html.includes('2,109,427 B'));
+  assert.ok(html.includes('800.3 KB'));
+  assert.ok(html.includes('12/12 with no page growth'));
   assert.ok(html.includes('data-wbc-selected-id="blood-aura"'));
   assert.ok(html.includes('Blood Aura Stage'));
-  assert.ok(html.includes('17.2 µs'));
-  assert.ok(html.includes('100.7 KB'));
+  assert.ok(html.includes('11.6 µs'));
+  assert.ok(html.includes('98.4 KB'));
 
   const state = api.getState();
   assert.equal(state.metric, 'p99');
@@ -958,16 +963,16 @@ test('mountWasmBenchCharts injects CSS once, renders controls/charts/detail, and
   assert.equal(state.probeRuns, 0);
   assert.equal(state.lastProbe, null);
   assert.equal(state.destroyed, false);
-  assert.equal(state.summary.totalRawBytes, 2181240);
-  assert.equal(state.summary.totalGzipKb, 824);
+  assert.equal(state.summary.totalRawBytes, 2109427);
+  assert.equal(state.summary.totalGzipKb, 800.3);
   assert.equal(state.summary.zeroLeakLabel, '12/12');
 
   // Mutating the state snapshot must not mutate internal state.
   state.summary.totalRawBytes = 0;
   state.visibleIds.push('mutated');
-  assert.equal(api.getState().summary.totalRawBytes, 2181240);
+  assert.equal(api.getState().summary.totalRawBytes, 2109427);
   assert.equal(api.getState().visibleIds.includes('mutated'), false);
-  assert.equal(container._listenerCount(), 4, 'delegated listeners attached for click/mouseover/focusin/mouseleave');
+  assert.equal(container._listenerCount(), 5, 'delegated listeners attached for click/keyboard/mouseover/focusin/mouseleave');
 
   // Second mount on same document reuses the single injected style element.
   const secondContainer = createFakeContainer(doc);
@@ -989,7 +994,7 @@ test('mount options configure initial metric, filter, sort and selection', () =>
   assert.equal(state.filter, '90');
   assert.equal(state.sortAscending, false);
   assert.equal(state.selectedId, 'aura-zen');
-  assert.deepEqual(state.visibleIds, ['aura-cinema', 'aura-earth', 'aura-zen', 'aura-tabletop']);
+  assert.deepEqual(state.visibleIds, ['aura-cinema', 'aura-zen', 'aura-earth', 'aura-tabletop']);
   assert.ok(container.innerHTML.includes('data-wbc-metric="mean"'));
   assert.ok(container.innerHTML.includes('data-wbc-filter="90"'));
   assert.ok(container.innerHTML.includes('Sort: Descending ↓'));
@@ -1012,7 +1017,7 @@ test('setMetric switches pills, chart metric, panel order and primary emphasis',
   assert.equal(api.getState().metric, 'mean');
   assert.ok(container.innerHTML.includes('data-wbc-metric="mean"'));
   assert.ok(container.innerHTML.includes('aria-label="Mean frame time in microseconds'));
-  assert.ok(container.innerHTML.includes('6.5 µs'));
+  assert.ok(container.innerHTML.includes('5.4 µs'));
   assert.match(container.innerHTML, /data-wbc-action="metric" data-wbc-metric="mean" aria-pressed="true"/);
   assert.match(container.innerHTML, /data-wbc-action="metric" data-wbc-metric="p99" aria-pressed="false"/);
   assert.match(container.innerHTML, /<section class="wbc-panel is-primary" data-wbc-panel="frame"/);
@@ -1054,9 +1059,9 @@ test('clicking metric, filter, sort and world controls updates state and markup'
     'aura-solar',
     'aura-pulse',
     'aura-beats',
-    'aura-cyberdeck',
     'aura-studio3d',
     'blood-aura',
+    'aura-cyberdeck',
     'aura-synth',
   ]);
   assert.match(container.innerHTML, /data-wbc-action="filter" data-wbc-filter="120" aria-pressed="true"/);
@@ -1067,7 +1072,7 @@ test('clicking metric, filter, sort and world controls updates state and markup'
   click(container, { 'data-wbc-action': 'sort' });
   assert.equal(api.getState().sortAscending, false);
   assert.ok(container.innerHTML.includes('Sort: Descending ↓'));
-  assert.equal(api.getState().visibleIds[0], 'aura-synth');
+  assert.equal(api.getState().visibleIds[0], 'aura-cinema');
   click(container, { 'data-wbc-action': 'sort' });
   assert.equal(api.getState().sortAscending, true);
   assert.equal(api.getState().visibleIds[0], 'aura-tabletop');
@@ -1085,7 +1090,7 @@ test('setFilter validates, narrows to 90Hz, auto-selects a visible world and res
   assert.equal(api.setFilter('90'), true);
   const state90 = api.getState();
   assert.equal(state90.filter, '90');
-  assert.deepEqual(state90.visibleIds, ['aura-tabletop', 'aura-zen', 'aura-cinema', 'aura-earth']);
+  assert.deepEqual(state90.visibleIds, ['aura-tabletop', 'aura-earth', 'aura-zen', 'aura-cinema']);
   assert.equal(state90.visibleCount, 4);
   assert.equal(state90.selectedId, 'aura-tabletop', 'selected world moves to first visible world');
   assert.ok(container.innerHTML.includes('data-wbc-selected-id="aura-tabletop"'));
@@ -1099,12 +1104,12 @@ test('setFilter validates, narrows to 90Hz, auto-selects a visible world and res
   assert.equal(state120.visibleCount, 8);
   assert.deepEqual(state120.visibleIds, [
     'aura-whiteboard',
-    'aura-pulse',
     'aura-solar',
-    'aura-cyberdeck',
+    'aura-pulse',
+    'aura-studio3d',
     'aura-beats',
     'blood-aura',
-    'aura-studio3d',
+    'aura-cyberdeck',
     'aura-synth',
   ]);
   assert.equal(state120.selectedId, 'aura-whiteboard');
@@ -1129,7 +1134,7 @@ test('selectWorld validates ids and hovers update the detail card without changi
   assert.equal(api.getState().hoveredId, 'aura-solar');
   assert.equal(api.getState().selectedId, 'aura-cinema');
   assert.ok(container._detail.innerHTML.includes('Aura Solar Orrery'));
-  assert.ok(container._detail.innerHTML.includes('15.0 µs'));
+  assert.ok(container._detail.innerHTML.includes('8.7 µs'));
   assert.ok(container._detail.innerHTML.includes('data-wbc-selected-id="aura-solar"'));
 
   focusIn(container, { 'data-world-id': 'aura-zen' });
@@ -1143,16 +1148,17 @@ test('selectWorld validates ids and hovers update the detail card without changi
   api.destroy();
 });
 
-test('live timing probe button updates charts, table, detail and state; callback fires', () => {
+test('live timing probe button updates charts, table, detail and state; callback fires', async () => {
   const probeCalls = [];
   const { container, api } = mountDefault({
-    probe: { frames: 6, now: makeStepClock(0.004) },
+    probe: { samples: 6, now: makeStepClock(0.128), fetch: readWorld },
     onProbe(results, state) {
       probeCalls.push({ results, state });
     },
   });
 
   click(container, { 'data-wbc-action': 'probe' });
+  await api.runProbe();
   assert.equal(probeCalls.length, 1);
   assert.equal(probeCalls[0].results.length, 12);
   assert.equal(probeCalls[0].state.probeRuns, 1);
@@ -1168,20 +1174,21 @@ test('live timing probe button updates charts, table, detail and state; callback
   assert.equal(state.live['blood-aura'].meanUs, 4);
   assert.equal(state.live['blood-aura'].p99Us, 4);
   assert.equal(state.summary.zeroLeakLabel, '12/12');
-  assert.equal(state.summary.totalRawBytes, 2181240);
+  assert.equal(state.summary.totalRawBytes, 2109427);
 
   const html = container.innerHTML;
   assert.ok(html.includes('data-wbc-live="true"'));
   assert.ok(html.includes('Live probe'));
   assert.ok(html.includes('4.0 µs'));
-  assert.ok(!html.includes('24.5 µs'), 'baseline p99 chart values replaced by live probe values');
-  assert.ok(html.includes('baseline p99 17.2 µs'));
-  assert.ok(html.includes('Probe #1 · 12/12 worlds timed live · monotonic clock'));
+  assert.ok(!html.includes('17.8 µs'), 'baseline p99 chart values replaced by live probe values');
+  assert.ok(html.includes('baseline p99 11.6 µs'));
+  assert.ok(html.includes('Probe #1 · 12/12 worlds timed live'));
   assert.match(html, /class="wbc-panel is-primary" data-wbc-panel="frame"/);
   assert.ok(html.includes('wbc-live-badge'));
 
   // Probe again increments run counter and uses fresh samples.
   click(container, { 'data-wbc-action': 'probe' });
+  await api.runProbe();
   assert.equal(api.getState().probeRuns, 2);
   assert.equal(probeCalls.length, 2);
   assert.ok(container.innerHTML.includes('Probe #2 · 12/12 worlds timed live'));
@@ -1192,28 +1199,54 @@ test('live timing probe button updates charts, table, detail and state; callback
   assert.equal(api.getState().live['blood-aura'].meanUs, 4);
 
   // Baseline dataset remains untouched.
-  assert.equal(BENCHMARK_BY_ID['blood-aura'].p99Us, 17.2);
-  assert.equal(BENCHMARK_BY_ID['blood-aura'].meanUs, 11.5);
+  assert.equal(BENCHMARK_BY_ID['blood-aura'].p99Us, 11.6);
+  assert.equal(BENCHMARK_BY_ID['blood-aura'].meanUs, 8.0);
   api.destroy();
 });
 
-test('live probe fallback path reports deterministic fallback status in UI', () => {
+test('probe keeps the baseline when timing fails and supports retry', async () => {
+  let stalled = true;
+  const tick = makeStepClock(0.128);
   const { container, api } = mountDefault({
-    probe: { frames: 5, now: () => 100 },
+    probe: { samples: 5, fetch: readWorld, now: () => stalled ? 10 : tick() },
   });
-  click(container, { 'data-wbc-action': 'probe' });
-  const state = api.getState();
-  assert.equal(state.probeRuns, 1);
-  assert.equal(state.lastProbe.measured, 0);
-  assert.equal(state.live['blood-aura'].measured, false);
-  assert.ok(container.innerHTML.includes('deterministic fallback'));
-  assert.ok(container.innerHTML.includes('Clock resolution fallback applied.'));
+  assert.deepEqual(await api.runProbe(), []);
+  assert.equal(api.getState().probeRuns, 0);
+  assert.equal(api.getState().live, null);
+  assert.equal(api.getState().probing, false);
+  assert.match(container.innerHTML, /clock/i);
+  stalled = false;
+  assert.equal((await api.runProbe()).length, 12);
+  assert.equal(api.getState().probeRuns, 1);
+  click(container, { 'data-wbc-action': 'baseline' });
+  assert.equal(api.getState().live, null);
+  assert.equal(api.getState().summary.totalRawBytes, manifest.totalRawBytes);
+  assert.ok(container.innerHTML.includes('data-wbc-live="false"'));
   api.destroy();
 });
 
-test('destroy removes listeners, clears markup and makes mutating methods no-ops', () => {
+test('destroy aborts a pending download, and repeated probes share one job', async () => {
+  let start;
+  const started = new Promise(resolve => { start = resolve; });
+  const fetch = (_url, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    start(signal);
+  });
+  const { container, api } = mountDefault({ probe: { fetch } });
+  const job = api.runProbe();
+  assert.equal(api.runProbe(), job);
+  const signal = await started;
+  assert.equal(api.getState().probing, true);
+  api.destroy();
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(await job, []);
+  assert.equal(container.innerHTML, '');
+  assert.equal(api.getState().live, null);
+});
+
+test('destroy removes listeners, clears markup and makes mutating methods no-ops', async () => {
   const { container, api } = mountDefault();
-  assert.equal(container._listenerCount(), 4);
+  assert.equal(container._listenerCount(), 5);
   assert.ok(container.innerHTML.length > 1000);
 
   api.destroy();
@@ -1228,7 +1261,7 @@ test('destroy removes listeners, clears markup and makes mutating methods no-ops
   assert.equal(api.setMetric('mean'), false);
   assert.equal(api.setFilter('90'), false);
   assert.equal(api.selectWorld('blood-aura'), false);
-  assert.deepEqual(api.runProbe(), []);
+  assert.deepEqual(await api.runProbe(), []);
   assert.equal(api.getState().metric, 'p99');
   assert.equal(container.innerHTML, '');
 });
@@ -1269,5 +1302,62 @@ test('custom entries with hostile strings are escaped and rendered safely on mou
   assert.deepEqual(api.getState().visibleIds, ['safe-90']);
   assert.equal(api.setFilter('120'), true);
   assert.deepEqual(api.getState().visibleIds, ['evil"><script>']);
+  api.destroy();
+});
+
+test('timing bars use the measured range without flattening fast worlds or inventing height at zero', () => {
+  const svg = buildFrameTimeBarSvg([0, 8, 16].map((p99Us, i) => ({ ...WASM_BENCHMARK_DATASET[i], p99Us })));
+  const heights = [...svg.matchAll(/class="wbc-bar-fill"[^>]* height="([^"]+)"/g)].map(m => Number(m[1]));
+  assert.equal(heights[0], 0);
+  assert.ok(heights[1] > 75);
+  assert.ok(Math.abs(heights[2] - heights[1] * 2) <= 0.02);
+  const slow = buildFrameTimeBarSvg([{ ...WASM_BENCHMARK_DATASET[0], p99Us: 12500 }]);
+  assert.ok(!slow.includes('Every world sits well below'));
+});
+
+test('the table and detail badge use the CLI half-budget gate and reject page growth', () => {
+  const first = WASM_BENCHMARK_DATASET[0];
+  for (const [p99Us, pageGrowth, expected] of [[100, 0, 'PASS'], [4200, 0, 'WATCH'], [60, 1, 'WATCH']]) {
+    const entries = [{ ...first, p99Us, pageGrowth }];
+    assert.equal(computeBudgetHeadroomRows(entries)[0].passed, expected === 'PASS');
+    assert.ok(buildBudgetHeadroomTable(entries).includes(`</span>${expected}</td>`));
+    const { container, api } = mountDefault({ entries });
+    assert.ok(container.innerHTML.includes(`class="wbc-verdict">${expected}`));
+    api.destroy();
+  }
+});
+
+test('narrow mounts use labelled touch targets and switch back to the charts on resize', () => {
+  const doc = createFakeDocument();
+  let notify, released = false;
+  doc.defaultView = { ResizeObserver: class {
+    constructor(fn) { notify = fn; }
+    observe() {}
+    disconnect() { released = true; }
+  } };
+  const container = createFakeContainer(doc);
+  container.clientWidth = 338;
+  const api = mountWasmBenchCharts(container);
+  assert.equal((container.innerHTML.match(/class="wbc-compact-row"/g) || []).length, 24);
+  assert.ok(!container.innerHTML.includes('wbc-frame-svg'));
+  click(container, { 'data-world-id': 'aura-zen' });
+  assert.equal(api.getState().selectedId, 'aura-zen');
+  notify([{ contentRect: { width: 915 } }]);
+  assert.ok(container.innerHTML.includes('wbc-frame-svg'));
+  assert.equal(api.getState().selectedId, 'aura-zen');
+  api.destroy();
+  assert.equal(released, true);
+});
+
+test('keyboard activation selects focused SVG bars and ignores unrelated keys', () => {
+  const { container, api } = mountDefault();
+  let prevented = 0;
+  for (const [key, id] of [['Enter', 'aura-zen'], [' ', 'aura-solar'], ['ArrowDown', 'aura-cinema']]) {
+    const target = makeTarget({ 'data-world-id': id, role: 'button' });
+    container._dispatch('keydown', { target, key, preventDefault: () => prevented++ });
+    if (key !== 'ArrowDown') assert.equal(api.getState().selectedId, id);
+  }
+  assert.equal(api.getState().selectedId, 'aura-solar');
+  assert.equal(prevented, 2);
   api.destroy();
 });

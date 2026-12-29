@@ -686,7 +686,7 @@ const BODY_DRAWERS = {
     // Status bar.
     ctx.fillStyle = 'rgba(47,156,244,0.22)';
     ctx.fillRect(0, H - 34, W, 34);
-    txt(ctx, '⑂ main*   Blood 0.0.25   UTF-8   LF', 18, H - 12, { size: 14, weight: 500, family: FONT_MONO, color: 'rgba(255,255,255,0.72)' });
+    txt(ctx, '⑂ main*   Blood 0.0.26   UTF-8   LF', 18, H - 12, { size: 14, weight: 500, family: FONT_MONO, color: 'rgba(255,255,255,0.72)' });
     txt(ctx, '120 Hz · 32 PPD · Spatially yours', W - 18, H - 12, { size: 14, weight: 500, family: FONT_MONO, align: 'right', color: 'rgba(255,255,255,0.55)' });
   },
 
@@ -750,7 +750,7 @@ const BODY_DRAWERS = {
       ['  ● ', `${world.windows.length} panels attached · ${world.mode.replace(/_/g, ' ')} · ${world.refreshHz}Hz`, '#e8fff7'],
       ['  ● ', `display 1920×1200×2 · 70° FOV · dim ${world.dimming}/5`, '#e8fff7'],
       ['  ● ', `voice ${world.voice.voiceId} · NeuTTS Mini 1 Q8_0 · 47 ms TTFA`, '#e8fff7'],
-      ['  ● ', `blood xr host · wasm <250 KB · android-arm64`, '#e8fff7'],
+      ['  ● ', `blood xr host · wasm 98.4 KB gz · android-arm64`, '#e8fff7'],
       ['$ ', 'aura voice --listen', appColor],
       ['  ◉ ', '“Open Discord and dim the lenses to 4.”', '#38bdf8'],
       ['  ✓ ', 'tool_call open_app → discord  ·  dimming → 4', '#9fb8b0'],

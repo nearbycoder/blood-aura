@@ -1,7 +1,7 @@
 // Blood Aura — Live bxr.abi v1 WASM Runner & Obsidian Additive-Optics Canvas Renderer.
 //
 // Zero-dependency, standalone ES module usable from the browser and from Node tests.
-// It instantiates the real compiled Blood 0.0.25 `site/xr/*.wasm` worlds with
+// It instantiates the real compiled Blood 0.0.26 `site/xr/*.wasm` worlds with
 // `WebAssembly.instantiate`, drives them through the exact `bxr.abi` v1 ABI
 // (`bxr_boot`, `bxr_frame`, `bxr_mesh_info`, `bxr_copy_mesh`, `bxr_copy_materials`,
 // `bxr_free`), parses the emitted draw records + instances, and projects them onto
@@ -819,7 +819,7 @@ export class BloodXrWasmSession {
   }
 
   /**
-   * Instantiates real Blood 0.0.25 WASM bytes, calls `bxr_boot`, validates ABI
+   * Instantiates real Blood 0.0.26 WASM bytes, calls `bxr_boot`, validates ABI
    * version 1, allocates the exact ABI buffers, runs one boot frame to populate
    * the revision counters, then extracts meshes and materials.
    */

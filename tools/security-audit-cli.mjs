@@ -453,7 +453,7 @@ export function runSecurityAudit({ root = REPO_ROOT } = {}) {
     record(
       'supply.wasm-headers',
       'supply-chain',
-      'All 9 WASM binaries have valid \\0asm v1 headers',
+      `All ${EXPECTED_WASM_COUNT} WASM binaries have valid \\0asm v1 headers`,
       8,
       magicOk,
       magicOk
@@ -1040,7 +1040,7 @@ Options:
 
 Checks (16 · 100 points):
   Supply Chain & Licensing (27)
-    zero external npm runtime deps · MIT LICENSE · 9 WASM \\0asm v1 headers ·
+    zero external npm runtime deps · MIT LICENSE · ${EXPECTED_WASM_COUNT} WASM \\0asm v1 headers ·
     SHA-256 checksums against site/assets/site-stats.json
   Crypto & Privacy Controls (35)
     PKCE S256 · AES-256-GCM LAN clipboard · HMAC-SHA256 LAN remote ·

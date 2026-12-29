@@ -240,9 +240,9 @@ test('CLI --help exits 0 and documents supported flags and budgets', () => {
   assert.match(result.stdout, /--json/);
   assert.match(result.stdout, /--strict/);
   assert.match(result.stdout, /--help/);
-  assert.match(result.stdout, /120 KB/);
-  assert.match(result.stdout, /45 KB/);
-  assert.match(result.stdout, /25 KB/);
+  assert.match(result.stdout, /120 KiB/);
+  assert.match(result.stdout, /45 KiB/);
+  assert.match(result.stdout, /25 KiB/);
 });
 
 test('CLI rejects unknown options and missing --root values', () => {

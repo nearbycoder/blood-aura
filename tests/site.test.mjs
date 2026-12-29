@@ -294,11 +294,23 @@ test('voice architecture section shows the 6-stage pipeline, 22-voice matrix and
   assert.ok(voiceSection.includes('.mtv'));
 });
 
+test('the public WASM sizes agree with the generated manifest in decimal KB', () => {
+  const { wasmWorlds, totalGzipBytes } = JSON.parse(readSite('assets/site-stats.json'));
+  const stage = wasmWorlds.find(world => world.id === 'blood-aura');
+  const label = bytes => `${(bytes / 1000).toFixed(1)} KB`;
+  for (const page of ['index.html', 'js/architecture-explorer.js', 'js/renderer.js']) {
+    assert.ok(readSite(page).includes(label(stage.gzipBytes)), `${page} stage size`);
+  }
+  for (const page of ['index.html', 'arcade.html', 'js/onboarding-tour.js', 'js/feature-atlas.js']) {
+    assert.ok(readSite(page).includes(label(totalGzipBytes)), `${page} total size`);
+  }
+});
+
 test('Blood XR section shows bloodxr.com, engine stats, all twelve WASM worlds and seven titles', () => {
   const xr = /<section class="band xr-section" id="blood-xr"[\s\S]*?<\/section>/.exec(html)[0];
   assert.ok(xr.includes('href="https://bloodxr.com/"'));
   assert.ok(xr.includes('href="https://github.com/nearbycoder/blood-xr"'));
-  for (const stat of ['&lt;250 KB', 'WebAssembly', 'android-arm64', 'Runtime dependencies', 'Single-source', 'Live AI scene editing', 'mutate_xr_scene', 'Blood']) {
+  for (const stat of ['WebAssembly', 'android-arm64', 'Runtime dependencies', 'Single-source', 'Live AI scene editing', 'mutate_xr_scene', 'Blood']) {
     assert.ok(xr.includes(stat), `Blood XR stat/feature: ${stat}`);
   }
   const cards = [...xr.matchAll(/data-launch-world="([^"]+)"/g)].map((match) => match[1]);

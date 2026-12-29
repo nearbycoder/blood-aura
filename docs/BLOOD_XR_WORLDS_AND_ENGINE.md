@@ -2,7 +2,7 @@
 
 ## Current build
 
-The [12-world catalog](WORLDS_12_SHOWCASE.md) lists the Blood 0.0.25 worlds and their target frame rates. The browser loads WASM. Android loads native libraries and uses the [OpenGL ES renderer](../android/native-bloodxr/src/main/cpp/render/world_renderer.cpp), with [OpenXR stereo views](../android/native-bloodxr/src/main/cpp/render/xr_headset.cpp) on compatible hardware. The [source manifest](../android/native-bloodxr/worlds.lock.json) covers both Android architectures.
+The [12-world catalog](WORLDS_12_SHOWCASE.md) lists the Blood 0.0.26 worlds and their target frame rates. The browser loads WASM. Android loads native libraries and uses the [OpenGL ES renderer](../android/native-bloodxr/src/main/cpp/render/world_renderer.cpp), with [OpenXR stereo views](../android/native-bloodxr/src/main/cpp/render/xr_headset.cpp) on compatible hardware. The [source manifest](../android/native-bloodxr/worlds.lock.json) covers both Android architectures.
 
 Run `node tools/android-worlds.mjs --check` to check the native files. See [Quick Start](../README.md#quick-start) for the complete build and test commands.
 

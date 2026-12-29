@@ -1,5 +1,5 @@
 // Blood Aura — Aura Studio 3D Voxel Sculpt Lab companion.
-// Zero-dependency ES module pairing with the Blood 0.0.25 `aura-studio3d.wasm` world.
+// Zero-dependency ES module pairing with the Blood 0.0.26 `aura-studio3d.wasm` world.
 // Pure voxel/projection/history/blueprint engines + an additive-optics canvas lab mount.
 //
 // The WASM world renders the floating 120 Hz turntable inside XREAL Aura; this module
@@ -1014,7 +1014,7 @@ function buildMarkup(state) {
 <div class="vsl" data-voxel-root>
   <header class="vsl-head">
     <div>
-      <span class="vsl-kicker">Aura Studio 3D · Blood 0.0.25 WASM · ${TARGET_HZ} Hz</span>
+      <span class="vsl-kicker">Aura Studio 3D · Blood 0.0.26 WASM · ${TARGET_HZ} Hz</span>
       <h2 class="vsl-title">Voxel Sculpt Lab</h2>
       <p class="vsl-sub">Additive-optics voxel turntable companion to <code>aura-studio3d.wasm</code> — sculpt the 8³ grid with four neon swatches, X/Z symmetry, a layer slider, 30-step undo/redo and copyable JSON blueprints.</p>
     </div>

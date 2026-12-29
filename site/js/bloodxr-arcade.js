@@ -58,7 +58,7 @@ function hexToRgba(color, alpha = 1) {
 /* ── Public constants ──────────────────────────────────────────────────────── */
 
 export const DEVICE_NAME = 'XREAL Aura';
-export const BLOODXR_COMPILER = 'Blood 0.0.25';
+export const BLOODXR_COMPILER = 'Blood 0.0.26';
 export const BLOODXR_TARGET_HZ = 120;
 export const BLOODXR_BALANCED_HZ = 90;
 export const BLOODXR_ABI = 'bxr.abi v1';
@@ -88,7 +88,7 @@ export const PREVIEW_PRESETS = Object.freeze({
   'aura-studio3d': 'studio3d-voxel-sculptor',
 });
 
-/* ── 1. Catalog: the 12 compiled Blood 0.0.25 WASM worlds ─────────────────── */
+/* ── 1. Catalog: the 12 compiled Blood 0.0.26 WASM worlds ─────────────────── */
 
 function worldDef(def) {
   const dimmingPreset = Object.freeze({
@@ -128,7 +128,7 @@ function worldDef(def) {
 }
 
 /**
- * All twelve compiled Blood 0.0.25 WASM worlds available in the Blood XR Arcade.
+ * All twelve compiled Blood 0.0.26 WASM worlds available in the Blood XR Arcade.
  * Every world exposes its exact `./xr/<file>.wasm` path, target refresh rate,
  * category, accent, dimming preset, bare-hand gesture instructions and a
  * bespoke 3D preview preset.
@@ -616,12 +616,12 @@ export function validateWasmHeader(bytes) {
   return inspectWasmHeader(bytes).ok;
 }
 
-/** Human-readable byte count, e.g. `267.8 KB`. */
+/** Human-readable byte count, e.g. `265.7 KB`. */
 export function formatWasmBytes(bytes) {
   const n = Math.max(0, finiteNumber(bytes, 0));
-  if (n < 1024) return `${Math.round(n)} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  if (n < 1000) return `${Math.round(n)} B`;
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1)} KB`;
+  return `${(n / 1_000_000).toFixed(2)} MB`;
 }
 
 /** One-line summary for a completed probe result. */
@@ -1194,7 +1194,7 @@ function buildWhiteboardPreset(ctx) {
 
   const notes = [
     { x: -2.25, y: 1.35, label: 'SHIP IT', color: '#fde68a', rotation: -0.08 },
-    { x: 2.2, y: -1.2, label: 'v0.0.25', color: '#a5f3fc', rotation: 0.06 },
+    { x: 2.2, y: -1.2, label: 'v0.0.26', color: '#a5f3fc', rotation: 0.06 },
   ];
   notes.forEach((note, i) => {
     prims.push(makePrim(cam, 'note', `whiteboard-note-${i}`, { x: note.x, y: note.y, z: -2.8 }, {
@@ -3706,7 +3706,7 @@ export function mountBloodXrArcade(containerEl, options = {}) {
 
   const headEl = makeEl('header', 'bxr-head');
   const headCopy = makeEl('div', 'bxr-head-copy');
-  headCopy.appendChild(makeEl('span', 'bxr-kicker', null, 'WAVE 7 · BLOOD 0.0.25 · LIVE WASM ARCADE'));
+  headCopy.appendChild(makeEl('span', 'bxr-kicker', null, 'WAVE 7 · BLOOD 0.0.26 · LIVE WASM ARCADE'));
   const titleEl = makeEl('h3', 'bxr-title');
   if (typeof doc.createTextNode === 'function') {
     titleEl.appendChild(doc.createTextNode('Interactive Blood XR Arcade'));
@@ -3719,11 +3719,11 @@ export function mountBloodXrArcade(containerEl, options = {}) {
     'p',
     'bxr-sub',
     null,
-    'Twelve compiled Blood 0.0.25 WASM worlds in one obsidian-glass launcher. Drag the live additive-optics stage to orbit, click to pulse a target, then boot and validate the real ./xr/<world>.wasm binary before launching in the Simulator.',
+    'Twelve compiled Blood 0.0.26 WASM worlds in one obsidian-glass launcher. Drag the live additive-optics stage to orbit, click to pulse a target, then boot and validate the real ./xr/<world>.wasm binary before launching in the Simulator.',
   ));
   const headMeta = makeEl('div', 'bxr-head-meta');
   headMeta.appendChild(makeEl('span', 'bxr-chip bxr-chip-live', null, `${BLOODXR_ARCADE_WORLDS.length} WORLDS LIVE`));
-  headMeta.appendChild(makeEl('span', 'bxr-chip', null, 'BLOOD 0.0.25 · BXR.ABI V1'));
+  headMeta.appendChild(makeEl('span', 'bxr-chip', null, 'BLOOD 0.0.26 · BXR.ABI V1'));
   headEl.appendChild(headCopy);
   headEl.appendChild(headMeta);
 

@@ -8,7 +8,7 @@
 //   1. SpatialWorld.execute() across all 24 protocol commands   (p99 < 2.0 ms)
 //   2. parseVoicePrompt() natural-language parser               (p99 < 2.0 ms)
 //   3. SpatialWorld 6-layout arrangement with 12 floating panels (p99 < 3.0 ms)
-//   4. All 9 compiled site/xr/*.wasm steady-state 60-frame steps via
+//   4. All 12 compiled site/xr/*.wasm steady-state 60-frame steps via
 //      BloodXrWasmSession (+0 WASM page growth, p99 < 4,000 µs)
 //
 // Usage:

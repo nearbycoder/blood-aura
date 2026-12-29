@@ -25,7 +25,7 @@ export const TAB_LABELS = Object.freeze({
   prompter: 'Invisible Teleprompter',
 });
 
-export const BLOOD_VERSION = '0.0.25';
+export const BLOOD_VERSION = '0.0.26';
 export const BLOOD_PROTOCOL_VERSION = '1.0.0';
 export const BLOOD_PACKAGE_VERSION = '0.1.0';
 

@@ -588,7 +588,7 @@ test('module is standalone, zero-dependency and pure at import time', () => {
 });
 
 test('module contains the required spec markers and strings', () => {
-  assert.match(source, /Blood 0\.0\.25/);
+  assert.match(source, /Blood 0\.0\.26/);
   assert.match(source, /bxr\.abi v1/);
   assert.match(source, /0 allocs/);
   assert.match(source, /120 Hz/);
@@ -602,7 +602,7 @@ test('module contains the required spec markers and strings', () => {
   assert.match(source, /filterArcadeWorlds/);
   assert.match(source, /boot to probe/);
   assert.match(source, /12-World Preview Stage/);
-  assert.match(source, /Twelve compiled Blood 0\.0\.25 WASM worlds/);
+  assert.match(source, /Twelve compiled Blood 0\.0\.26 WASM worlds/);
   assert.doesNotMatch(source, /9-World|9 worlds|Nine compiled/i);
 });
 
@@ -629,9 +629,9 @@ test('module exports the required helpers, catalogs and mount function', () => {
   assert.ok(Array.isArray(ARCADE_CATEGORIES));
 });
 
-test('public constants match the Blood 0.0.25 / XREAL Aura spec', () => {
+test('public constants match the Blood 0.0.26 / XREAL Aura spec', () => {
   assert.equal(DEVICE_NAME, 'XREAL Aura');
-  assert.equal(BLOODXR_COMPILER, 'Blood 0.0.25');
+  assert.equal(BLOODXR_COMPILER, 'Blood 0.0.26');
   assert.equal(BLOODXR_ABI, 'bxr.abi v1');
   assert.equal(BLOODXR_ALLOCS_PER_FRAME, 0);
   assert.deepEqual([...WASM_MAGIC], [0x00, 0x61, 0x73, 0x6d]);
@@ -642,7 +642,7 @@ test('public constants match the Blood 0.0.25 / XREAL Aura spec', () => {
 });
 
 /* ══════════════════════════════════════════════════════════════════════════
-   2. Catalog: the 9 compiled Blood 0.0.25 WASM worlds
+   2. Catalog: the 9 compiled Blood 0.0.26 WASM worlds
    ══════════════════════════════════════════════════════════════════════════ */
 
 test('BLOODXR_ARCADE_WORLDS exposes exactly the 12 required worlds in order', () => {
@@ -662,7 +662,7 @@ test('every world exposes its exact ./xr/<file>.wasm path and wasm metadata', ()
     assert.equal(world.wasmFile, `${world.id}.wasm`);
     assert.equal(world.wasmPath, `./xr/${world.id}.wasm`);
     assert.match(world.wasmPath, /^\.\/xr\/[a-z0-9-]+\.wasm$/);
-    assert.equal(world.compiler, 'Blood 0.0.25');
+    assert.equal(world.compiler, 'Blood 0.0.26');
     assert.equal(world.abi, 'bxr.abi v1');
     assert.equal(world.allocs, 0);
   }
@@ -891,7 +891,8 @@ test('validateWasmHeader accepts real compiled site/xr WASM binaries', () => {
   }
 });
 
-test('all 12 compiled site/xr/<world>.wasm binaries exist with valid headers and spec sizes', () => {
+test('all 12 compiled site/xr/<world>.wasm binaries exist with valid headers and manifest sizes', () => {
+  const { wasmWorlds } = JSON.parse(readFileSync(join(ROOT, 'site/assets/site-stats.json'), 'utf8'));
   for (const world of BLOODXR_ARCADE_WORLDS) {
     const wasmPath = join(ROOT, 'site', 'xr', `${world.id}.wasm`);
     assert.ok(existsSync(wasmPath), `site/xr/${world.id}.wasm exists`);
@@ -900,10 +901,10 @@ test('all 12 compiled site/xr/<world>.wasm binaries exist with valid headers and
     assert.equal(validateWasmHeader(bytes), true, `${world.id}.wasm header valid`);
     const info = inspectWasmHeader(bytes);
     assert.equal(info.byteLength, bytes.byteLength);
+    const binary = wasmWorlds.find(w => w.id === world.id);
+    assert.equal(bytes.byteLength, binary.rawBytes);
+    assert.equal(formatWasmBytes(bytes.byteLength), `${(binary.rawBytes / 1000).toFixed(1)} KB`);
   }
-  assert.equal(formatWasmBytes(readFileSync(join(ROOT, 'site', 'xr', 'aura-earth.wasm')).byteLength), '174.0 KB');
-  assert.equal(formatWasmBytes(readFileSync(join(ROOT, 'site', 'xr', 'aura-synth.wasm')).byteLength), '155.3 KB');
-  assert.equal(formatWasmBytes(readFileSync(join(ROOT, 'site', 'xr', 'aura-studio3d.wasm')).byteLength), '163.9 KB');
 });
 
 test('validateWasmHeader rejects bad magic, bad version and truncated headers', () => {
@@ -950,8 +951,9 @@ test('toUint8Array and inspectWasmHeader report detailed reasons', () => {
 
 test('formatWasmBytes and formatWasmProbeStatus produce readable strings', () => {
   assert.equal(formatWasmBytes(512), '512 B');
-  assert.equal(formatWasmBytes(2048), '2.0 KB');
-  assert.equal(formatWasmBytes(1024 * 1024 * 2), '2.00 MB');
+  assert.equal(formatWasmBytes(1000), '1.0 KB');
+  assert.equal(formatWasmBytes(265698), '265.7 KB');
+  assert.equal(formatWasmBytes(1024 * 1024 * 2), '2.10 MB');
   assert.equal(formatWasmBytes(-10), '0 B');
   assert.match(formatWasmProbeStatus(null), /idle/i);
   assert.match(formatWasmProbeStatus({ loading: true, url: './xr/a.wasm' }), /Probing/);
@@ -1422,7 +1424,7 @@ test('initial mount selects blood-aura and renders spec telemetry badges', () =>
   assert.equal(controller.elements.badgeHz.textContent, '120 Hz');
   assert.equal(controller.elements.badgeAllocs.textContent, '0 allocs');
   assert.equal(controller.elements.badgeAbi.textContent, 'bxr.abi v1');
-  assert.equal(controller.elements.badgeCompiler.textContent, 'Blood 0.0.25');
+  assert.equal(controller.elements.badgeCompiler.textContent, 'Blood 0.0.26');
   assert.equal(controller.elements.wasmPath.textContent, './xr/blood-aura.wasm');
   assert.equal(controller.elements.worldCards.get('blood-aura').button.getAttribute('aria-pressed'), 'true');
   assert.equal(controller.elements.worldCards.get('aura-zen').button.getAttribute('aria-pressed'), 'false');

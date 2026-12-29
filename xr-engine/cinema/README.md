@@ -1,6 +1,6 @@
 # Blood Aura IMAX Cinema Stage
 
-Standalone Blood 0.0.25 spatial stage for XREAL Aura, built with Blood XR (`bxr.abi` v1).
+Standalone Blood 0.0.26 spatial stage for XREAL Aura, built with Blood XR (`bxr.abi` v1).
 It lives apart from the root `xr-engine/` stage and keeps its own `workspace.blood`.
 
 ## Build

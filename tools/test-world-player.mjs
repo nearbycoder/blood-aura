@@ -152,6 +152,24 @@ try {
     return location.href;
   });
   assert.equal(share, url + 'arcade.html?world=aura-beats');
+  const timings = await inPage(async () => {
+    const mount = document.getElementById('bench-charts-mount');
+    mount.scrollIntoView();
+    const button = action => mount.querySelector(`[data-wbc-action="${action}"]`);
+    const status = () => mount.querySelector('[data-wbc-probe-status]')?.textContent;
+    await waitUntil(() => button('probe'));
+    button('probe').click();
+    button('cancel').click();
+    await waitUntil(() => button('probe'));
+    button('probe').click();
+    await waitUntil(() => button('probe'));
+    const result = [status(), mount.querySelector('[data-wbc-root]').dataset.wbcLive,
+      mount.querySelectorAll('.wbc-table-row').length];
+    button('baseline')?.click();
+    return [...result, mount.querySelector('[data-wbc-root]').dataset.wbcLive];
+  });
+  assert.deepEqual(timings, ['Probe #1 · 12/12 worlds timed live', 'true', 12, 'false']);
+  console.log('Offline WASM worker cancellation, 12-world measurement and baseline restore passed.');
   await load(share);
   await inPage(() => waitUntil(() => document.documentElement.dataset.world === 'aura-beats'));
   assert.deepEqual(errors, []);

@@ -38,6 +38,8 @@ import com.bloodaura.workspace.ui.LocalWorldViews
 import com.bloodaura.workspace.ui.VoicePanel
 import com.bloodaura.workspace.ui.rememberGameControllerName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -102,7 +104,10 @@ class MainActivity : ComponentActivity() {
             val icons = launcher?.icon ?: remember { { _: String -> null } }
             val scope = rememberCoroutineScope()
             val voicePanel = remember { voicePanelFor(scope) }
-            BloodAuraXrShell {
+            val showHandRays by remember {
+                runtime.commandBus.state.map { it.input.raysVisible }.distinctUntilChanged()
+            }.collectAsStateWithLifecycle(initialValue = false)
+            BloodAuraXrShell(showHandRays = showHandRays) {
                 CompositionLocalProvider(LocalAppIcons provides icons, LocalWorldViews provides runtime.bloodXrHost.worldViews) {
                     AuraSpatialRoot(
                         bus = runtime.commandBus,

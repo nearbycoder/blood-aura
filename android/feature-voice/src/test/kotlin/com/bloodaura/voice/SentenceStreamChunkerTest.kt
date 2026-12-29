@@ -93,4 +93,30 @@ class SentenceStreamChunkerTest {
         assertEquals("Final part", chunks.last())
         assertTrue(chunks.size >= 3)
     }
+
+    @Test
+    fun latePunctuationDoesNotBypassMaxChunkLength() {
+        val config = SentenceChunkerConfig(maxChunkChars = 20, softMaxChars = 10)
+        val chunker = SentenceStreamChunker(config)
+        val chunks = mutableListOf<String>()
+        chunks += chunker.feedToken("alpha beta gamma delta, epsilon.")
+        chunker.flush()?.let { chunks += it }
+
+        assertEquals(listOf("alpha beta gamma", "delta, epsilon."), chunks)
+        assertTrue(chunks.all { it.length <= config.maxChunkChars })
+    }
+
+    @Test
+    fun longSingleTokenIsCappedWithoutLosingWords() {
+        val config = SentenceChunkerConfig()
+        val text = "word ".repeat(60) + "done."
+        val chunks = SentenceStreamChunker.split(text, config)
+
+        assertTrue(chunks.size >= 2)
+        assertTrue(chunks.all { it.length <= config.maxChunkChars })
+        assertEquals(
+            text.split(Regex("\\s+")).filter { it.isNotEmpty() },
+            chunks.joinToString(" ").split(Regex("\\s+")).filter { it.isNotEmpty() },
+        )
+    }
 }

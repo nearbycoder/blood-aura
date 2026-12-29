@@ -6,6 +6,7 @@ import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.protocol.InMemoryAuraCommandBus
 import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
+import com.bloodaura.core.protocol.LoadWorkspaceSnapshotCommand
 import com.bloodaura.core.protocol.RecenterSpaceCommand
 import com.bloodaura.core.protocol.SwitchModeCommand
 import com.bloodaura.core.voice.VoiceState
@@ -101,6 +102,29 @@ class LocalWorkspaceCommandTest {
         assertEquals(listOf(LaunchBloodXrWorldCommand("aura-earth")), commands)
         assertTrue(cloud.prompts.isEmpty())
         assertTrue(tts.spoken.isEmpty())
+        assertTrue(voice.conversationHistory.value.isEmpty())
+    }
+
+    @Test fun openSavedSpaceByFullNameUsesTheStoredSpellingAndStaysLocal() = runBlocking {
+        bus.setState(bus.state.value.copy(snapshotNames = listOf("Studio", "Night Studio")))
+        voice.submitTextPrompt("Hey Aura, open space night studio.")
+        assertEquals(listOf(LoadWorkspaceSnapshotCommand("Night Studio")), commands)
+        assertEquals("Opened Night Studio.", voice.telemetry.value.assistantCaption)
+        assertTrue(cloud.prompts.isEmpty())
+        assertTrue(voice.conversationHistory.value.isEmpty())
+    }
+
+    @Test fun partialOrAmbiguousSpaceNamesNeverReplaceTheRoom() = runBlocking {
+        bus.setState(bus.state.value.copy(snapshotNames = listOf("Night Studio", "Desk", "Desk!")))
+        voice.signInWithApiKey("sk-test")
+        for (text in listOf("Open space Night", "Open space Desk!", "Open space Unknown", "Don't open space Desk",
+            "Open space Desk then open Solar", "Save space Desk")) {
+            assertTrue(text, !voice.runLocalShortcut(text).success)
+        }
+        assertTrue(commands.isEmpty())
+        assertTrue(voice.runLocalShortcut("Open space Desk").success)
+        assertEquals(listOf(LoadWorkspaceSnapshotCommand("Desk")), commands)
+        assertTrue(cloud.prompts.isEmpty())
         assertTrue(voice.conversationHistory.value.isEmpty())
     }
 

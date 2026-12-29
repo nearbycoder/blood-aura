@@ -3,12 +3,12 @@ package com.bloodaura.workspace.ui
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -17,12 +17,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.bloodaura.core.protocol.AnchorMode
 import com.bloodaura.core.protocol.AudioEqPreset
 import com.bloodaura.core.protocol.AuraMode
+import com.bloodaura.core.protocol.CloseAppCommand
 import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
 import com.bloodaura.core.xr.WorldStatus
 import com.bloodaura.core.protocol.OpenAppCommand
@@ -42,6 +44,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Uses the shell the way a person would and checks what really happened to the workspace. */
 class ShellBehaviorTest : ShellHarness() {
@@ -73,6 +76,25 @@ class ShellBehaviorTest : ShellHarness() {
         rule.onNodeWithTag("toast").assertExists()
     }
 
+    @Test fun reopenASavedSpaceFromTheEmptyRoom() {
+        run(
+            LaunchBloodXrWorldCommand("aura-solar"),
+            SaveWorkspaceSnapshotCommand("Orbit"),
+            LaunchBloodXrWorldCommand("aura-beats"),
+            SaveWorkspaceSnapshotCommand("Studio"),
+            CloseAppCommand(closeAll = true),
+        )
+        show()
+        rule.onNodeWithText("Open something").assertExists()
+        rule.onNodeWithText("Open Studio").assertExists()
+        auditControls("Recent spaces")
+        rule.onNodeWithText("Open Orbit").performClick()
+        rule.waitUntil(timeoutMillis = 5_000) { state.lastLoadedSnapshot == "Orbit" }
+        rule.waitForIdle()
+        assertEquals(listOf("aura-solar"), state.windows.map { it.worldId })
+        rule.onNodeWithText("Open Studio").assertDoesNotExist()
+    }
+
     @Test fun modesSwitchFromTheDock() {
         openThree(); show()
         AuraMode.entries.reversed().forEach { mode ->
@@ -94,12 +116,30 @@ class ShellBehaviorTest : ShellHarness() {
         assertEquals("Cinema", state.focusedWindow?.title)
     }
 
+    @Test fun aLongShelfOnlyCreatesVisibleEntriesAndCanReachTheLastParkedWindow() {
+        run(*Array(48) { OpenAppCommand("media:Panel $it", WindowKind.MEDIA_PLAYER) })
+        runBlocking { state.windows.forEach { bus.minimizeWindow(it.id) } }
+        assertEquals(48, state.windows.size)
+        val last = state.windows.last()
+        show()
+        val lastItem = hasText(last.title).and(hasAnyAncestor(hasTestTag("shelf")))
+        rule.onNode(lastItem).assertDoesNotExist()
+        rule.onNodeWithTag("shelf").performScrollToIndex(state.windows.lastIndex)
+        rule.onNode(lastItem).performClick()
+        rule.waitForIdle()
+        assertEquals(last.id, state.focusedWindowId)
+        assertFalse(state.focusedWindow!!.minimized)
+    }
+
     @Test fun parkingByWristFlickShowsUpToo() {
-        openThree(); show()
+        openThree()
+        run(SaveWorkspaceSnapshotCommand("Desk"))
+        show()
         runBlocking { state.windows.forEach { bus.minimizeWindow(it.id) } }
         assertEquals(emptyList<String>(), state.windows.filter { !it.minimized }.map { it.title })
         assertNull(state.focusedWindowId)
         rule.onNodeWithText("Everything is parked").assertExists()
+        rule.onNodeWithText("Open Desk").assertDoesNotExist()
         rule.onNodeWithText("3 open, 3 parked").assertExists()
         rule.onNodeWithTag("shelf").assertExists()
     }
@@ -203,6 +243,55 @@ class ShellBehaviorTest : ShellHarness() {
         rule.waitUntil(timeoutMillis = 5_000) { state.lastLoadedSnapshot == "Desk" }
         rule.waitForIdle()
         assertEquals(3, state.windows.size)
+    }
+
+    @Test fun removingASavedSpaceRequiresConfirmationAndKeepsTheLiveWindows() {
+        openThree()
+        run(SaveWorkspaceSnapshotCommand("Desk"))
+        show()
+        settings(SettingsPage.SPACE)
+        fun remove() = rule.onNodeWithContentDescription("Delete Desk").performScrollTo().performClick()
+
+        remove()
+        assertEquals(listOf("Desk"), state.snapshotNames)
+        rule.onNodeWithText("Cancel").performScrollTo().performClick()
+        assertEquals(listOf("Desk"), state.snapshotNames)
+        remove()
+        rule.onNodeWithText("Delete").performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 5_000) { state.snapshotNames.isEmpty() }
+        assertEquals(3, state.windows.size)
+        rule.onNodeWithContentDescription("Open Desk").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w640dp-h360dp-mdpi")
+    fun compactSavedSpaceConfirmationIsVisibleAndBackCancelsIt() {
+        run(SaveWorkspaceSnapshotCommand("Sunday studio"))
+        show()
+        settings(SettingsPage.SPACE)
+        rule.onNodeWithContentDescription("Delete Sunday studio").performScrollTo().performClick()
+        rule.onNodeWithText("Delete").assertIsDisplayed()
+        rule.onNodeWithText("Cancel").assertIsDisplayed()
+        auditControls("Delete a saved space")
+        back()
+        rule.onNodeWithText("Delete").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Open Sunday studio").assertExists()
+        assertEquals(listOf("Sunday studio"), state.snapshotNames)
+    }
+
+    @Test fun reusingASavedSpaceNameAsksBeforeReplacingTheOriginal() {
+        openThree()
+        run(SaveWorkspaceSnapshotCommand("Desk"), CloseAppCommand(closeAll = true))
+        show()
+        settings(SettingsPage.SPACE)
+        val field = rule.onNodeWithContentDescription("Name this space")
+        field.performScrollTo().performTextInput("desk")
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithText("Cancel").performScrollTo().performClick()
+        assertEquals(3, bus.snapshotStore.load("Desk")!!.state.windows.size)
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        rule.onNodeWithText("Replace").performScrollTo().performClick()
+        rule.waitUntil(timeoutMillis = 5_000) { state.snapshotNames == listOf("desk") }
+        assertTrue(bus.snapshotStore.load("Desk")!!.state.windows.isEmpty())
     }
 
     @Test fun backClosesWhatIsOpenBeforeLeaving() {

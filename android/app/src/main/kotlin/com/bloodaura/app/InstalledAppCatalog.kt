@@ -1,6 +1,7 @@
 package com.bloodaura.app
 
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 
 /** The drawer and voice commands share the same launchable apps, including their display names. */
 internal class InstalledAppCatalog(
@@ -40,45 +41,69 @@ internal class InstalledAppCatalog(
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         trySend(Unit)
         awaitClose { context.unregisterReceiver(receiver) }
-    }.conflate().map {
-        val apps = scan()
-        latest = apps
-        LauncherSnapshot(apps, context.packageManager)
+    }.conflate().mapNotNull {
+        val pm = runCatching { context.packageManager }.getOrNull() ?: return@mapNotNull null
+        val scan = scan(pm) ?: return@mapNotNull null
+        latest = scan.apps
+        LauncherSnapshot(scan.apps, pm, scan.activityComponents)
     }.flowOn(io)
 
     fun packageForLabel(label: String): String? {
         if (label.isBlank()) return null
-        val apps = latest ?: scan()
+        val apps = latest ?: runCatching { context.packageManager }.getOrNull()
+            ?.let { pm -> scan(pm)?.apps } ?: return null
         return (apps.firstOrNull { it.label.equals(label, ignoreCase = true) }
             ?: apps.firstOrNull { it.label.contains(label, ignoreCase = true) })?.packageName
     }
 
-    private fun scan(): List<InstalledAppInfo> {
-        val pm = context.packageManager
+    private data class ScanResult(
+        val apps: List<InstalledAppInfo>,
+        val activityComponents: Map<String, ComponentName>,
+    )
+
+    private fun scan(pm: PackageManager): ScanResult? {
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val activities = runCatching { pm.queryIntentActivities(query, 0) }.getOrElse { return latest.orEmpty() }
+        val activities = runCatching { pm.queryIntentActivities(query, 0) }.getOrNull() ?: return null
         val seen = hashSetOf(context.packageName)
-        return activities.mapNotNull { info ->
-            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+        val components = hashMapOf<String, ComponentName>()
+        val apps = activities.mapNotNull { info ->
+            val activityInfo = info.activityInfo ?: return@mapNotNull null
+            val pkg = activityInfo.packageName ?: return@mapNotNull null
             if (!seen.add(pkg)) return@mapNotNull null
+            val activityName = activityInfo.name
+            if (activityName != null && activityName.isNotBlank()) {
+                val fullName = if (activityName.startsWith(".")) pkg + activityName else activityName
+                components[pkg] = ComponentName(pkg, fullName)
+            }
             val label = runCatching { info.loadLabel(pm)?.toString() }.getOrNull()
             InstalledAppInfo(pkg, label?.takeIf { it.isNotBlank() } ?: pkg)
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        return ScanResult(apps, components)
     }
 }
 
 /** A new loader per scan refreshes even icon-only upgrades and isolates in-flight old loads. */
-internal class LauncherSnapshot(val apps: List<InstalledAppInfo>, pm: PackageManager) {
+internal class LauncherSnapshot(
+    val apps: List<InstalledAppInfo>,
+    pm: PackageManager,
+    private val activityComponents: Map<String, ComponentName> = emptyMap(),
+) {
     private val packages = apps.mapTo(hashSetOf()) { it.packageName }
     // 32 ARGB icons at 192 px occupy at most 4.5 MiB. The grid loads visible icons off main.
     private val icons = object : LruCache<String, Optional<ImageBitmap>>(32) {
         override fun create(key: String): Optional<ImageBitmap> = Optional.ofNullable(
-            runCatching { pm.getApplicationIcon(key).toBitmap(192, 192).asImageBitmap() }.getOrNull(),
+            runCatching {
+                val drawable = activityComponents[key]?.let { component ->
+                    runCatching { pm.getActivityIcon(component) }.getOrNull()
+                } ?: pm.getApplicationIcon(key)
+                drawable.toBitmap(192, 192).asImageBitmap()
+            }.getOrNull(),
         )
     }
     val icon: (String) -> ImageBitmap? = { pkg ->

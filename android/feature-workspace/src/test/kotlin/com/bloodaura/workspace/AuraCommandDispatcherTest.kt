@@ -12,6 +12,7 @@ import com.bloodaura.core.protocol.AuraCommandCatalog
 import com.bloodaura.core.protocol.AuraJson
 import com.bloodaura.core.protocol.AuraLanguages
 import com.bloodaura.core.protocol.AuraMode
+import com.bloodaura.core.protocol.AuraWorkspaceState
 import com.bloodaura.core.protocol.AuraProtocolCodec
 import com.bloodaura.core.protocol.CaptureKind
 import com.bloodaura.core.protocol.CaptureSpatialMomentCommand
@@ -53,8 +54,10 @@ import com.bloodaura.core.voice.AuraVoiceCloning
 import com.bloodaura.core.voice.VoiceState
 import com.bloodaura.core.voice.VoiceTelemetry
 import com.bloodaura.core.xr.AuraPlatformActions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -195,6 +198,41 @@ class AuraCommandDispatcherTest {
             now += ms
             return now
         }
+    }
+
+    @Test
+    fun observersOnlySeeOneCompleteRevisionPerSuccessfulCommand() = runTest {
+        val h = Harness()
+        val states = mutableListOf<AuraWorkspaceState>()
+        // An immediate observer also sees intermediate writes that a frame clock can conflate.
+        backgroundScope.launch(Dispatchers.Unconfined) {
+            h.dispatcher.state.collect { states += it }
+        }
+        val first = h.state().revision
+        assertTrue(h.dispatcher.dispatchLocal(OpenAppCommand("test.app", WindowKind.ANDROID_APP)).success)
+        val id = h.state().windows.single().id
+        assertTrue(h.dispatcher.minimizeWindow(id).success)
+        assertTrue(h.dispatcher.restoreWindow(id).success)
+        assertTrue(h.dispatcher.dispatchLocal(GamingProfileCommand(dpInEnabled = true, fpsOverlay = true)).success)
+        assertFalse(h.dispatcher.dispatchLocal(FocusWindowCommand(windowId = "missing")).success)
+        val listed = h.send(ListOpenWindowsCommand)
+        assertEquals(AuraJson.encodeState(h.state()), listed.stateJson)
+
+        assertEquals((first..first + 5).toList(), states.map { it.revision })
+        assertTrue(states[2].windows.single().minimized)
+        assertFalse(states[3].windows.single().minimized)
+        assertTrue(states[4].gaming.fpsOverlay)
+        assertEquals(WindowKind.DP_IN_STREAM, states[4].focusedWindow?.kind)
+    }
+
+    @Test
+    fun localListNeverSerializesTheFullWorkspace() = runTest {
+        val h = Harness()
+        h.send(OpenAppCommand("test.app", WindowKind.ANDROID_APP))
+        val local = h.dispatcher.dispatchLocal(ListOpenWindowsCommand)
+        assertTrue(local.success)
+        assertTrue(local.summary.contains(h.state().windows.single().title))
+        assertEquals("{}", local.stateJson)
     }
 
     @Test

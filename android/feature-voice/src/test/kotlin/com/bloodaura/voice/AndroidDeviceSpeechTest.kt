@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import com.bloodaura.neutts.NeuTtsEngineState
 import com.bloodaura.neutts.NeuTtsEvent
 import com.bloodaura.neutts.NeuTtsSynthesisRequest
 import kotlinx.coroutines.async
@@ -118,6 +119,28 @@ class AndroidDeviceSpeechTest {
         }
         assertEquals(listOf("english", "english", "french"), chunks.await())
         assertSame(service, shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()))
+    }
+
+    @Test fun stoppingWhileTheServiceInitializesReturnsPromptlyAndKeepsTheNextRequest() = runBlocking {
+        ShadowTextToSpeech.addVoice(voice("installed"))
+        val cancelled = async { speech.speak(request).toList() }
+        awaitCondition { ShadowTextToSpeech.getLastTextToSpeechInstance() != null }
+        val service = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        awaitCondition { service.onInitListener != null }
+        speech.stopAndFlush()
+        assertTrue(withTimeout(1_000) { cancelled.await() }.isEmpty())
+        assertNull(service.lastSpokenText)
+        assertNull(speech.telemetry.value)
+        assertEquals(NeuTtsEngineState.Unloaded, speech.state.value)
+
+        val next = async { speech.speak(request).toList() }
+        service.onInitListener.onInit(TextToSpeech.SUCCESS)
+        awaitCondition {
+            shadowOf(Looper.getMainLooper()).idle()
+            next.isCompleted
+        }
+        assertEquals(request.text, service.lastSpokenText)
+        assertEquals("installed", next.await().filterIsInstance<NeuTtsEvent.Completed>().single().telemetry.voiceId)
     }
 
     @Test fun interruptionDoesNotReportCompletionOrPlayLateCallbacks() = runBlocking {

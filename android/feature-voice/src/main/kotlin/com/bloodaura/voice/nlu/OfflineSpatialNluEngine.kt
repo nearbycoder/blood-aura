@@ -95,10 +95,21 @@ class OfflineSpatialNluEngine(
      * Require a complete match before acting without a connected account. The general
      * parser may extract just part of a longer, negated or multi-step request.
      */
-    internal fun workspaceShortcut(utterance: String): AuraCommand? {
+    internal fun workspaceShortcut(utterance: String, savedSpaces: List<String> = emptyList()): AuraCommand? {
         if (utterance.length > 160) return null
-        val text = stripWakeWord(utterance).lowercase(Locale.ROOT).trimEnd('.', '!', '?')
-            .replace(WHITESPACE_RE, " ").removePrefix("please ").removeSuffix(" please").trim()
+        val request = stripWakeWord(utterance).replace(WHITESPACE_RE, " ").trim()
+            .lowercase(Locale.ROOT).removePrefix("please ")
+        if (request.startsWith("open space ")) {
+            // Restoring replaces the current layout. Only accept a complete, unambiguous name.
+            val name = request.removePrefix("open space ")
+            val spoken = name.trimEnd('.', '!', '?')
+            val saved = savedSpaces.singleOrNull {
+                val candidate = it.lowercase(Locale.ROOT).replace(WHITESPACE_RE, " ")
+                candidate == name || candidate == spoken
+            } ?: return null
+            return LoadWorkspaceSnapshotCommand(saved)
+        }
+        val text = request.trimEnd('.', '!', '?').removeSuffix(" please").trim()
         if (text in RECENTER_PHRASES) return RecenterSpaceCommand()
 
         val verb = LAUNCH_WORLD_VERBS.firstOrNull { text.startsWith("$it ") }

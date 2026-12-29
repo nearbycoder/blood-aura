@@ -139,14 +139,8 @@ class AuraCommandDispatcher(
         } catch (t: Throwable) {
             AuraCommandResult(false, "Failed to ${command.name}: ${t.message ?: t::class.simpleName}")
         }
-        val updated = if (raw.success) {
-            _state.value.copy(revision = before.revision + 1).also { _state.value = it }
-        } else {
-            // Roll the published state back to the last committed snapshot on failure.
-            _state.value = before
-            before
-        }
-        if (includeState) raw.copy(stateJson = AuraJson.encodeState(updated)) else raw
+        if (!raw.success) _state.value = before
+        if (includeState) raw.copy(stateJson = AuraJson.encodeState(_state.value)) else raw
     }
 
     // ── Command router ──────────────────────────────────────────────────────
@@ -603,7 +597,7 @@ class AuraCommandDispatcher(
         val now = clock()
         val current = _state.value
         val parts = mutableListOf<String>()
-        var gaming = current.gaming.copy(
+        val gaming = current.gaming.copy(
             dpInEnabled = command.dpInEnabled ?: current.gaming.dpInEnabled,
             lowLatencyMode = command.lowLatencyMode ?: current.gaming.lowLatencyMode,
             fpsOverlay = command.fpsOverlay ?: current.gaming.fpsOverlay,
@@ -617,11 +611,9 @@ class AuraCommandDispatcher(
         command.crosshairHud?.let { parts += "crosshair HUD ${if (it) "on" else "off"}" }
 
         if (command.dpInEnabled == true) {
-            // Commit gaming flags first so the DP-In panel opens with the new profile.
-            _state.value = _state.value.copy(gaming = gaming)
-            openOrFocusDpIn(now)
+            val result = openOrFocusDpIn(now, current.copy(gaming = gaming))
             parts += "USB-C DP-In ${if (dpIn.isConnected) "stream live" else "window open (awaiting signal)"}"
-            return AuraCommandResult(true, "Gaming profile: ${parts.joinToString(", ")}")
+            return result.copy(summary = "Gaming profile: ${parts.joinToString(", ")}")
         }
         if (command.dpInEnabled == false) {
             val dpWindows = windowManager.windows.filter { it.kind == WindowKind.DP_IN_STREAM }
@@ -869,8 +861,8 @@ class AuraCommandDispatcher(
     private fun handleListOpenWindows(): AuraCommandResult {
         val current = _state.value
         val focused = current.focusedWindow
-        val resident = current.windows.count { it.lod != WindowLod.HIBERNATED }
         val hibernated = current.windows.count { it.lod == WindowLod.HIBERNATED }
+        val resident = current.windows.size - hibernated
         val summary = buildString {
             append("${current.windows.size} open window(s) ($resident live, $hibernated hibernated)")
             append(" · ${current.mode.label}")
@@ -886,7 +878,9 @@ class AuraCommandDispatcher(
                 append("]")
             }
         }
-        return AuraCommandResult(true, summary, AuraJson.encodeState(current))
+        // A successful query still advances the protocol revision, without changing the room.
+        _state.value = current.copy(revision = current.revision + 1)
+        return AuraCommandResult(true, summary)
     }
 
     // ── 24. capture_spatial_moment ──────────────────────────────────────────
@@ -910,24 +904,36 @@ class AuraCommandDispatcher(
 
     // ── Hand-gesture / UI convenience operations (outside the 24-command wire protocol) ──
 
-    /** Parks (minimizes) a window into the orbital dock — e.g. from a left wrist flick. */
-    override suspend fun minimizeWindow(windowId: String): AuraCommandResult = mutex.withLock {
+    override suspend fun deleteSnapshot(name: String): AuraCommandResult = mutex.withLock {
         val before = _state.value
-        val window = windowManager.setMinimized(windowId, true, clock())
-            ?: return@withLock AuraCommandResult(false, "Window not found: $windowId", AuraJson.encodeState(before))
-        succeed(_state.value, "Parked '${window.title}' into the orbital dock")
-        val updated = _state.value.copy(revision = before.revision + 1).also { _state.value = it }
-        AuraCommandResult(true, "Parked '${window.title}' into the orbital dock", AuraJson.encodeState(updated))
+        val result = try {
+            withContext(Dispatchers.IO) { snapshotStore.deleteAndList(name) }
+        } catch (_: IOException) {
+            return@withLock fail("Couldn’t delete that space. Your saved layouts are unchanged.")
+        }
+        val removed = result.snapshot ?: return@withLock fail("That space is no longer saved.")
+        _state.value = before.copy(
+            snapshotNames = result.names,
+            lastLoadedSnapshot = before.lastLoadedSnapshot?.takeUnless { it.equals(removed.name, ignoreCase = true) },
+            revision = before.revision + 1,
+        )
+        AuraCommandResult(true, "Deleted “${removed.name}”")
     }
 
+    /** Parks (minimizes) a window into the orbital dock — e.g. from a left wrist flick. */
+    override suspend fun minimizeWindow(windowId: String): AuraCommandResult = setParked(windowId, true)
+
     /** Restores a parked window and focuses it. */
-    suspend fun restoreWindow(windowId: String): AuraCommandResult = mutex.withLock {
-        val before = _state.value
-        val window = windowManager.setMinimized(windowId, false, clock())
-            ?: return@withLock AuraCommandResult(false, "Window not found: $windowId", AuraJson.encodeState(before))
-        succeed(_state.value, "Restored '${window.title}' from the orbital dock")
-        val updated = _state.value.copy(revision = before.revision + 1).also { _state.value = it }
-        AuraCommandResult(true, "Restored '${window.title}' from the orbital dock", AuraJson.encodeState(updated))
+    suspend fun restoreWindow(windowId: String): AuraCommandResult = setParked(windowId, false)
+
+    private suspend fun setParked(windowId: String, parked: Boolean): AuraCommandResult = mutex.withLock {
+        val window = windowManager.setMinimized(windowId, parked, clock())
+        val result = when {
+            window == null -> fail("Window not found: $windowId")
+            parked -> succeed(_state.value, "Parked '${window.title}' into the orbital dock")
+            else -> succeed(_state.value, "Restored '${window.title}' from the orbital dock")
+        }
+        result.copy(stateJson = AuraJson.encodeState(_state.value))
     }
 
     // ── External hardware hooks ─────────────────────────────────────────────
@@ -937,7 +943,7 @@ class AuraCommandDispatcher(
      * source is plugged in. Updates hardware telemetry and opens the
      * passthrough window when DP-In or Hyper Gaming mode is active.
      */
-    suspend fun onDisplayPortSourceConnected(source: DpInSource) = mutex.withLock {
+    suspend fun onDisplayPortSourceConnected(source: DpInSource): Unit = mutex.withLock {
         dpIn.onSourceConnected(source)
         val current = _state.value
         val hardware = current.hardware.copy(
@@ -945,10 +951,11 @@ class AuraCommandDispatcher(
             dpInSourceName = source.name,
             dpInLatencyMs = dpIn.state.value.profile?.latencyMs ?: current.hardware.dpInLatencyMs,
         )
-        _state.value = current.copy(hardware = hardware).syncAll()
-        if (_state.value.gaming.dpInEnabled || _state.value.mode == AuraMode.HYPER_GAMING) {
-            openOrFocusDpIn(clock())
-            _state.value = _state.value.copy(revision = _state.value.revision + 1)
+        val draft = current.copy(hardware = hardware)
+        if (current.gaming.dpInEnabled || current.mode == AuraMode.HYPER_GAMING) {
+            openOrFocusDpIn(clock(), draft)
+        } else {
+            _state.value = draft.syncAll()
         }
     }
 
@@ -962,13 +969,12 @@ class AuraCommandDispatcher(
 
     // ── Helpers ─────────────────────────────────────────────────────────────
 
-    private fun openOrFocusDpIn(now: Long): AuraCommandResult {
-        val current = _state.value
+    private fun openOrFocusDpIn(now: Long, current: AuraWorkspaceState = _state.value): AuraCommandResult {
+        val draft = if (current.gaming.dpInEnabled) current else current.copy(gaming = current.gaming.copy(dpInEnabled = true))
         val existing = current.windows.firstOrNull { it.kind == WindowKind.DP_IN_STREAM }
         if (existing != null) {
             val focused = windowManager.focusWindow(existing.id, now) ?: existing
             dpIn.bindWindow(focused.id)
-            val draft = _state.value.copy(gaming = _state.value.gaming.copy(dpInEnabled = true))
             return succeed(draft, "Focused USB-C DP-In panel '${focused.title}' (${focused.id})")
         }
         val spec = dpIn.createPassthroughWindowSpec(widthMeters = 1.6f, curveDeg = 30f)
@@ -986,7 +992,6 @@ class AuraCommandDispatcher(
             nowMillis = now,
         )
         dpIn.bindWindow(window.id)
-        val draft = _state.value.copy(gaming = _state.value.gaming.copy(dpInEnabled = true))
         val summary = if (spec != null) {
             "Opened USB-C DP-In passthrough: ${spec.widthPx}×${spec.heightPx} @ ${spec.refreshHz}Hz " +
                 "(${spec.latencyBudgetMs.roundToInt()}ms budget) as ${window.id}"
@@ -1000,18 +1005,20 @@ class AuraCommandDispatcher(
 
     private fun succeed(next: AuraWorkspaceState, summary: String): AuraCommandResult {
         val before = _state.value
-        val normalized = next.syncAll()
+        // One publication per command keeps the revision and its data inseparable for observers.
+        val normalized = next.syncAll(revision = before.revision + 1)
         syncWindowChanges(before, normalized)
         _state.value = normalized
         return AuraCommandResult(true, summary)
     }
 
-    private fun AuraWorkspaceState.syncAll(): AuraWorkspaceState {
+    private fun AuraWorkspaceState.syncAll(revision: Long = this.revision): AuraWorkspaceState {
         val wm = windowManager.state.value
         val dim = dimmer.state.value
         val audioState = audioRouter.state.value
         val dp = dpIn.state.value
         return copy(
+            revision = revision,
             windows = wm.windows,
             focusedWindowId = wm.focusedWindowId,
             layout = wm.layout,

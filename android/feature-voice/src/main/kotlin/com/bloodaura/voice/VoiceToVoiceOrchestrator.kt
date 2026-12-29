@@ -6,6 +6,7 @@ import com.bloodaura.core.protocol.AuraCommandBus
 import com.bloodaura.core.protocol.AuraCommandResult
 import com.bloodaura.core.protocol.BloodXrCatalog
 import com.bloodaura.core.protocol.LaunchBloodXrWorldCommand
+import com.bloodaura.core.protocol.LoadWorkspaceSnapshotCommand
 import com.bloodaura.core.protocol.RecenterSpaceCommand
 import com.bloodaura.core.protocol.SwitchModeCommand
 import com.bloodaura.core.voice.AuraVoiceBridge
@@ -294,12 +295,13 @@ class VoiceToVoiceOrchestrator(
 
     /** A local request stays on the device even if the user signs in while it runs. */
     internal suspend fun runLocalShortcut(text: String): AuraCommandResult {
-        val command = shortcutParser.workspaceShortcut(text)
-            ?: return AuraCommandResult(false, "Try “Open Solar”, “Focus mode” or “Recenter”.")
+        val command = shortcutParser.workspaceShortcut(text, commandBus.state.value.snapshotNames)
+            ?: return AuraCommandResult(false, "Try “Open Solar”, “Focus mode”, “Recenter” or “Open space” followed by the full saved name.")
         val result = commandBus.dispatchLocal(command)
         if (!result.success) return result
         val reply = when (command) {
             is LaunchBloodXrWorldCommand -> "Opened ${BloodXrCatalog.titleFor(command.worldId)}."
+            is LoadWorkspaceSnapshotCommand -> "Opened ${command.snapshotName}."
             is SwitchModeCommand -> "Switched to ${command.mode.label}."
             is RecenterSpaceCommand -> "Recentered your space."
             else -> result.summary

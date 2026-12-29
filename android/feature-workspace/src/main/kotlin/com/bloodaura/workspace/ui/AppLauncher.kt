@@ -16,9 +16,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +137,10 @@ fun AppLauncher(
     val worlds = LocalWorldViews.current != null
     val items = remember(installedApps, worlds) { launcherItems(installedApps).filter { worlds || it.tab != LauncherTab.WORLDS } }
     val shown = remember(items, tab, query) { filterLauncher(items, tab, query) }
+    val gridState = rememberLazyGridState()
+    // A scrolled list keeps its old anchor when results shrink, which can hide
+    // the top search matches until the user scrolls back up.
+    LaunchedEffect(tab, query, worlds) { gridState.scrollToItem(0) }
     val open: (AuraCommand) -> Unit = {
         onCommand(it)
         onDismiss()
@@ -166,7 +172,8 @@ fun AppLauncher(
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(132.dp),
-            modifier = Modifier.fillMaxSize().padding(top = 16.dp),
+            state = gridState,
+            modifier = Modifier.fillMaxSize().padding(top = 16.dp).testTag("launcher-grid"),
             contentPadding = PaddingValues(bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

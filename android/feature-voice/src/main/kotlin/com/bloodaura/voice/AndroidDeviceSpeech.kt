@@ -52,6 +52,7 @@ internal class AndroidDeviceSpeech(context: Context) : VoiceTtsEngine {
     private val utterance = AtomicLong()
     private val words = Regex("\\S+")
     private var service: Service? = null
+    private var waiting: CompletableDeferred<Boolean>? = null
     private var active: CompletableDeferred<Boolean>? = null
     private var closed = false
     override val state = MutableStateFlow<NeuTtsEngineState>(NeuTtsEngineState.Unloaded)
@@ -61,7 +62,11 @@ internal class AndroidDeviceSpeech(context: Context) : VoiceTtsEngine {
 
     private class Service(context: Context) {
         val ready = CompletableDeferred<Boolean>()
-        val engine = TextToSpeech(context) { ready.complete(it == TextToSpeech.SUCCESS) }
+        @Volatile var initSucceeded = false
+        val engine = TextToSpeech(context) {
+            initSucceeded = it == TextToSpeech.SUCCESS
+            ready.complete(initSucceeded)
+        }
         private var language: Locale? = null
         private var selected: Voice? = null
         private var rate: Float? = null
@@ -114,11 +119,28 @@ internal class AndroidDeviceSpeech(context: Context) : VoiceTtsEngine {
             val tokens = words.findAll(request.text).toList()
             val locale = Locale.forLanguageTag(language.replace('_', '-'))
             var speaking = false
+            var initialized = false
             try {
-                if (withTimeoutOrNull(5_000) { current.ready.await() } != true) {
+                val wake = CompletableDeferred<Boolean>()
+                synchronized(this@AndroidDeviceSpeech) {
+                    if (closed || generation.get() != ticket || current !== service) return@withLock
+                    waiting = wake
+                }
+                val readyHandle = current.ready.invokeOnCompletion { wake.complete(current.initSucceeded) }
+                val ready = try {
+                    withTimeoutOrNull(5_000) { wake.await() }
+                } finally {
+                    readyHandle.dispose()
+                    synchronized(this@AndroidDeviceSpeech) {
+                        if (waiting === wake) waiting = null
+                    }
+                }
+                if (generation.get() != ticket) return@withLock
+                if (ready != true) {
                     releaseService()
                     return@withLock
                 }
+                initialized = true
                 val voice = current.select(locale, request.speechRate.coerceIn(0.75f, 1.5f)) ?: return@withLock
                 val listener = object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String) {
@@ -185,7 +207,9 @@ internal class AndroidDeviceSpeech(context: Context) : VoiceTtsEngine {
                     if (service === current) {
                         if (speaking && generation.get() == ticket) runCatching { engine.stop() }
                         runCatching { engine.setOnUtteranceProgressListener(null) }
-                        state.value = NeuTtsEngineState.Ready("android", language, true, "Android offline")
+                        if (initialized) {
+                            state.value = NeuTtsEngineState.Ready("android", language, true, "Android offline")
+                        }
                     }
                 }
             }
@@ -196,6 +220,10 @@ internal class AndroidDeviceSpeech(context: Context) : VoiceTtsEngine {
     override fun stopAndFlush(): Long {
         val start = SystemClock.elapsedRealtimeNanos()
         generation.incrementAndGet()
+        waiting?.let {
+            waiting = null
+            it.complete(false)
+        }
         active?.let {
             active = null
             it.complete(false)

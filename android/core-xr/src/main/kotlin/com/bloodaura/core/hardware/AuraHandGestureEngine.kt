@@ -281,6 +281,7 @@ class AuraHandGestureEngine(
     private var twoHandLastAngleDeg: Float = 0f
     private var currentPalmMenuHand: HandSide? = null
     private var currentPalmMenuAnchor: Vec3? = null
+    private var lastFrameTimestampMillis: Long? = null
 
     /** Updates which hand may bloom the radial menu (from `toggle_hand_rays`). */
     fun setPalmMenuHands(hand: PalmMenuHand) {
@@ -293,6 +294,11 @@ class AuraHandGestureEngine(
 
     /** Clears all transient gesture state (e.g. when entering a new mode). */
     fun reset() {
+        clearTransientState()
+        lastFrameTimestampMillis = null
+    }
+
+    private fun clearTransientState() {
         trackers.clear()
         twoHandActive = false
         twoHandLastDistance = 0f
@@ -300,6 +306,32 @@ class AuraHandGestureEngine(
         currentPalmMenuHand = null
         currentPalmMenuAnchor = null
         _state.value = HandGestureState()
+    }
+
+    /**
+     * A long timestamp jump or clock rollback means the tracking session was
+     * paused/recreated (the XR controller simply stops emitting frames). End
+     * gestures owned by the old session so they cannot leak a stale pinch,
+     * palm menu, or two-hand baseline into the first frame of the new session.
+     */
+    private fun endStaleSessionState(t: Long, visibleSides: Set<HandSide>): List<GestureEvent> {
+        val events = mutableListOf<GestureEvent>()
+        for ((side, tracker) in trackers) {
+            if (tracker.pinching && !tracker.distantClick) {
+                events += GestureEvent.PinchEnded(t, side, tracker.pinchTarget)
+            }
+            if (currentPalmMenuHand == side) {
+                events += GestureEvent.PalmMenuClosed(t, side)
+            }
+            if (side !in visibleSides) {
+                events += GestureEvent.HandLost(t, side)
+            }
+        }
+        if (twoHandActive) {
+            events += GestureEvent.TwoHandTransformEnded(t)
+        }
+        clearTransientState()
+        return events
     }
 
     fun onHandFrame(
@@ -325,6 +357,14 @@ class AuraHandGestureEngine(
         val hands: Map<HandSide, HandSnapshot> = frame.hands
             .filter { it.isValid }
             .associateBy { it.side }
+
+        val previousFrameAt = lastFrameTimestampMillis
+        if (previousFrameAt != null &&
+            (t < previousFrameAt || t - previousFrameAt > SESSION_GAP_MILLIS)
+        ) {
+            events += endStaleSessionState(t, hands.keys)
+        }
+        lastFrameTimestampMillis = t
 
         // 1. Clean up hands that dropped out of tracking.
         val lostSides = trackers.keys.filter { it !in hands }
@@ -625,5 +665,10 @@ class AuraHandGestureEngine(
         while (value > 180f) value -= 360f
         while (value < -180f) value += 360f
         return value
+    }
+
+    private companion object {
+        /** A gap this long between frames means the XR session likely paused/restarted. */
+        const val SESSION_GAP_MILLIS = 500L
     }
 }

@@ -36,6 +36,10 @@ interface AuraCommandBus {
      */
     suspend fun dispatchLocal(command: AuraCommand): AuraCommandResult = dispatch(command)
 
+    /** Removes a saved layout after local confirmation. Never exposed as a voice tool. */
+    suspend fun deleteSnapshot(name: String): AuraCommandResult =
+        AuraCommandResult(false, "This workspace can’t remove saved spaces.")
+
     /** Parks a window out of view without closing it. Not part of the voice protocol. */
     suspend fun minimizeWindow(windowId: String): AuraCommandResult =
         AuraCommandResult(false, "Parking windows is not supported here")

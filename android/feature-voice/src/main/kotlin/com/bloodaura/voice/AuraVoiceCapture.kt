@@ -15,6 +15,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.Closeable
+import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
 data class VoiceCaptureConfig(
@@ -86,27 +87,34 @@ class AuraVoiceCapture(
     val config: VoiceCaptureConfig = VoiceCaptureConfig(),
 ) : Closeable {
 
-    private enum class Mode { NONE, CONTINUOUS, BARGE_IN }
+    private enum class Mode { CONTINUOUS, BARGE_IN, SAMPLE }
 
-    private val lock = Any()
-    private var audioRecord: AudioRecord? = null
-    private var worker: Thread? = null
-    private var echoCanceler: AcousticEchoCanceler? = null
+    private class Capture(
+        val mode: Mode,
+        val record: AudioRecord,
+        val echoCanceler: AcousticEchoCanceler?,
+    ) {
+        @Volatile var rms = 0f
 
-    @Volatile
-    private var running = false
+        fun release() {
+            runCatching { record.stop() }
+            echoCanceler?.let {
+                runCatching { it.enabled = false }
+                runCatching { it.release() }
+            }
+            runCatching { record.release() }
+        }
+    }
 
-    @Volatile
-    private var mode = Mode.NONE
+    // Each recording owns its AudioRecord and echo canceler. Only the lifecycle
+    // lock changes ownership. Reads and callbacks never hold it, so stopping the
+    // microphone on the main thread doesn't have to join a blocked worker.
+    private val lifecycleLock = Any()
+    @Volatile private var active: Capture? = null
 
-    @Volatile
-    var lastRms: Float = 0f
-        private set
-
+    val lastRms: Float get() = active?.rms ?: 0f
     val sampleRate: Int get() = config.sampleRate
-
-    val isCapturing: Boolean
-        get() = running && mode != Mode.NONE
+    val isCapturing: Boolean get() = active != null
 
     val frameSamples: Int = (config.sampleRate * config.frameMs / 1000).coerceAtLeast(160)
 
@@ -126,35 +134,11 @@ class AuraVoiceCapture(
         isAssistantSpeaking: () -> Boolean,
         onFrame: (VoiceFrame) -> Unit,
         onError: (Throwable) -> Unit = {},
-    ): Boolean {
-        synchronized(lock) {
-            if (running && mode == Mode.CONTINUOUS) return true
-        }
-        stopInternal()
-        if (!hasPermission()) return false
-        val record = buildRecord() ?: return false
-        if (!startRecording(record)) {
-            releaseRecord(record)
-            return false
-        }
-        synchronized(lock) {
-            audioRecord = record
-            running = true
-            mode = Mode.CONTINUOUS
-            worker = Thread(
-                { runContinuousLoop(record, isAssistantSpeaking, onFrame, onError) },
-                "bloodaura-voice-vad",
-            ).apply {
-                isDaemon = true
-                start()
-            }
-        }
-        return true
+    ): Boolean = startWorker(Mode.CONTINUOUS, "bloodaura-voice-vad") { capture ->
+        runContinuousLoop(capture, isAssistantSpeaking, onFrame, onError)
     }
 
-    fun stopContinuous() {
-        if (mode == Mode.CONTINUOUS) stopInternal()
-    }
+    fun stopContinuous() = stop(Mode.CONTINUOUS)
 
     // --------------------------- barge-in monitor ---------------------------
 
@@ -162,35 +146,11 @@ class AuraVoiceCapture(
         isAssistantSpeaking: () -> Boolean = { true },
         onBargeIn: () -> Unit,
         onRms: (Float) -> Unit = {},
-    ): Boolean {
-        synchronized(lock) {
-            if (running && mode == Mode.BARGE_IN) return true
-        }
-        stopInternal()
-        if (!hasPermission()) return false
-        val record = buildRecord(config.bargeInAudioSource) ?: return false
-        if (!startRecording(record)) {
-            releaseRecord(record)
-            return false
-        }
-        synchronized(lock) {
-            audioRecord = record
-            running = true
-            mode = Mode.BARGE_IN
-            worker = Thread(
-                { runBargeInLoop(record, isAssistantSpeaking, onBargeIn, onRms) },
-                "bloodaura-voice-bargein",
-            ).apply {
-                isDaemon = true
-                start()
-            }
-        }
-        return true
+    ): Boolean = startWorker(Mode.BARGE_IN, "bloodaura-voice-bargein") { capture ->
+        runBargeInLoop(capture, isAssistantSpeaking, onBargeIn, onRms)
     }
 
-    fun stopBargeInMonitor() {
-        if (mode == Mode.BARGE_IN) stopInternal()
-    }
+    fun stopBargeInMonitor() = stop(Mode.BARGE_IN)
 
     // ------------------------- 5-8 s clone sampler -------------------------
 
@@ -204,20 +164,20 @@ class AuraVoiceCapture(
         onRms: (Float) -> Unit = {},
     ): FloatArray? = withContext(Dispatchers.IO) {
         if (!hasPermission()) return@withContext null
-        stopInternal()
-        val record = buildRecord() ?: return@withContext null
         val totalSamples = (config.sampleRate.toLong() * durationMs / 1000L).toInt().coerceAtLeast(1)
         val output = FloatArray(totalSamples)
+        val capture = synchronized(lifecycleLock) { beginLocked(Mode.SAMPLE) } ?: return@withContext null
         try {
-            if (!startRecording(record)) return@withContext null
             val buffer = ShortArray(frameSamples)
             var written = 0
             while (written < totalSamples) {
                 currentCoroutineContext().ensureActive()
+                if (active !== capture) return@withContext null
                 val toRead = minOf(buffer.size, totalSamples - written)
-                val read = record.read(buffer, 0, toRead)
-                if (read < 0) break
+                val read = capture.record.read(buffer, 0, toRead)
+                if (read < 0) return@withContext null
                 if (read == 0) continue
+                if (active !== capture) return@withContext null
                 var energy = 0.0
                 for (i in 0 until read) {
                     val sample = buffer[i] / 32768f
@@ -226,27 +186,74 @@ class AuraVoiceCapture(
                 }
                 written += read
                 val rms = sqrt(energy / read).toFloat()
-                lastRms = rms
+                capture.rms = rms
                 runCatching { onRms(rms) }
+                if (active !== capture) return@withContext null
                 runCatching { onProgress((written.toFloat() / totalSamples.toFloat()).coerceIn(0f, 1f)) }
             }
-            if (written == 0) null else output.copyOf(written)
+            // A cancellation during the last progress callback must discard
+            // the recording too. Only the current owner can complete a sample.
+            if (finish(capture)) output else null
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
             null
         } finally {
-            releaseRecord(record)
+            finish(capture)
         }
     }
 
-    override fun close() {
-        stopInternal()
+    override fun close() = stop()
+
+    private fun startWorker(mode: Mode, name: String, loop: (Capture) -> Unit): Boolean =
+        synchronized(lifecycleLock) {
+            if (active?.mode == mode) return true
+            val capture = beginLocked(mode) ?: return false
+            try {
+                thread(name = name, isDaemon = true) {
+                    try {
+                        loop(capture)
+                    } finally {
+                        finish(capture)
+                    }
+                }
+                true
+            } catch (e: Throwable) {
+                finish(capture)
+                throw e
+            }
+        }
+
+    private fun beginLocked(mode: Mode): Capture? {
+        stop()
+        if (!hasPermission()) return null
+        val capture = buildRecord(mode) ?: return null
+        if (!startRecording(capture.record)) {
+            capture.release()
+            return null
+        }
+        active = capture
+        return capture
     }
 
-    // ------------------------------ internals ------------------------------
+    private fun stop(mode: Mode? = null) {
+        synchronized(lifecycleLock) {
+            val capture = active ?: return
+            if (mode == null || mode == capture.mode) finish(capture)
+        }
+    }
 
-    private fun buildRecord(audioSource: Int = config.audioSource): AudioRecord? {
+    private fun finish(capture: Capture): Boolean = synchronized(lifecycleLock) {
+        if (active !== capture) return false
+        active = null
+        capture.release()
+        true
+    }
+
+    private fun buildRecord(mode: Mode): Capture? {
+        val audioSource = if (mode == Mode.BARGE_IN) config.bargeInAudioSource else config.audioSource
+        var record: AudioRecord? = null
+        var echoCanceler: AcousticEchoCanceler? = null
         return try {
             val minBuffer = AudioRecord.getMinBufferSize(
                 config.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -257,22 +264,31 @@ class AuraVoiceCapture(
                 .setSampleRate(config.sampleRate)
                 .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                 .build()
-            val record = AudioRecord.Builder()
+            val built = AudioRecord.Builder()
                 .setAudioSource(audioSource)
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferBytes)
                 .build()
-            if (record.state != AudioRecord.STATE_INITIALIZED) {
-                releaseRecord(record)
+            record = built
+            if (built.state != AudioRecord.STATE_INITIALIZED) {
+                runCatching { built.release() }
                 return null
             }
-            if (config.enableEchoCancellation && AcousticEchoCanceler.isAvailable()) {
-                echoCanceler = runCatching {
-                    AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
-                }.getOrNull()
+            if (config.enableEchoCancellation && runCatching { AcousticEchoCanceler.isAvailable() }.getOrDefault(false)) {
+                val created = runCatching { AcousticEchoCanceler.create(built.audioSessionId) }.getOrNull()
+                if (created != null) {
+                    echoCanceler = created
+                    runCatching { created.enabled = true }
+                }
             }
-            record
+            Capture(mode, built, echoCanceler)
         } catch (_: Throwable) {
+            val canceler = echoCanceler
+            if (canceler != null) {
+                runCatching { canceler.enabled = false }
+                runCatching { canceler.release() }
+            }
+            runCatching { record?.release() }
             null
         }
     }
@@ -286,42 +302,13 @@ class AuraVoiceCapture(
         }
     }
 
-    private fun releaseRecord(record: AudioRecord) {
-        runCatching { record.stop() }
-        runCatching { record.release() }
-        synchronized(lock) {
-            if (echoCanceler != null) {
-                runCatching { echoCanceler?.enabled = false }
-                runCatching { echoCanceler?.release() }
-                echoCanceler = null
-            }
-        }
-    }
-
-    private fun stopInternal() {
-        var record: AudioRecord? = null
-        var thread: Thread? = null
-        synchronized(lock) {
-            running = false
-            mode = Mode.NONE
-            record = audioRecord
-            thread = worker
-            audioRecord = null
-            worker = null
-        }
-        val rec = record
-        val thr = thread
-        if (rec != null) runCatching { rec.stop() }
-        if (thr != null && thr !== Thread.currentThread()) runCatching { thr.join(450) }
-        if (rec != null) releaseRecord(rec)
-    }
-
     private fun runContinuousLoop(
-        record: AudioRecord,
+        capture: Capture,
         isAssistantSpeaking: () -> Boolean,
         onFrame: (VoiceFrame) -> Unit,
         onError: (Throwable) -> Unit,
     ) {
+        val record = capture.record
         val buffer = ShortArray(frameSamples)
         val startedAt = SystemClock.elapsedRealtime()
         var noiseFloor = 0.01f
@@ -329,131 +316,109 @@ class AuraVoiceCapture(
         var speechMs = 0
         var silenceMs = 0
         var aboveBargeFrames = 0
-        try {
-            while (running && mode == Mode.CONTINUOUS) {
-                val read = try {
-                    record.read(buffer, 0, buffer.size)
-                } catch (t: Throwable) {
-                    runCatching { onError(t) }
-                    break
+        while (active === capture) {
+            val read = try {
+                record.read(buffer, 0, buffer.size)
+            } catch (t: Throwable) {
+                if (active === capture) runCatching { onError(t) }
+                break
+            }
+            if (read < 0) break
+            if (read == 0) continue
+            if (active !== capture) break
+            val rms = computeRms(buffer, read)
+            capture.rms = rms
+            noiseFloor = if (rms < noiseFloor) noiseFloor * 0.9f + rms * 0.1f else noiseFloor * 0.995f + rms * 0.005f
+            val speechThreshold = maxOf(config.speechThresholdRms, noiseFloor * config.noiseFloorMultiplier)
+            val bargeThreshold = maxOf(config.bargeInThresholdRms, noiseFloor * config.bargeInNoiseMultiplier)
+            val isSpeech = rms >= speechThreshold
+            var speechStarted = false
+            var speechEnded = false
+            if (isSpeech) {
+                silenceMs = 0
+                if (!inSpeech) {
+                    inSpeech = true
+                    speechMs = 0
+                    speechStarted = true
                 }
-                if (read < 0) break
-                if (read == 0) continue
-                val samples = if (read == buffer.size) buffer.copyOf() else buffer.copyOf(read)
-                val rms = computeRms(samples)
-                lastRms = rms
-                noiseFloor = if (rms < noiseFloor) noiseFloor * 0.9f + rms * 0.1f else noiseFloor * 0.995f + rms * 0.005f
-                val speechThreshold = maxOf(config.speechThresholdRms, noiseFloor * config.noiseFloorMultiplier)
-                val bargeThreshold = maxOf(config.bargeInThresholdRms, noiseFloor * config.bargeInNoiseMultiplier)
-                val isSpeech = rms >= speechThreshold
-                var speechStarted = false
-                var speechEnded = false
-                if (isSpeech) {
+                speechMs += config.frameMs
+            } else if (inSpeech) {
+                silenceMs += config.frameMs
+                if (silenceMs >= config.silenceHangoverMs) {
+                    inSpeech = false
+                    speechEnded = speechMs >= config.minSpeechMs
+                    speechMs = 0
                     silenceMs = 0
-                    if (!inSpeech) {
-                        inSpeech = true
-                        speechMs = 0
-                        speechStarted = true
-                    }
-                    speechMs += config.frameMs
-                } else if (inSpeech) {
-                    silenceMs += config.frameMs
-                    if (silenceMs >= config.silenceHangoverMs) {
-                        inSpeech = false
-                        speechEnded = speechMs >= config.minSpeechMs
-                        speechMs = 0
-                        silenceMs = 0
-                    }
                 }
-                val speaking = runCatching { isAssistantSpeaking() }.getOrDefault(false)
-                var bargeIn = false
-                if (speaking && rms >= bargeThreshold) {
-                    aboveBargeFrames++
-                    if (aboveBargeFrames >= config.bargeInFrames) {
-                        bargeIn = true
-                        aboveBargeFrames = 0
-                    }
-                } else {
+            }
+            val speaking = runCatching { isAssistantSpeaking() }.getOrDefault(false)
+            var bargeIn = false
+            if (speaking && rms >= bargeThreshold) {
+                aboveBargeFrames++
+                if (aboveBargeFrames >= config.bargeInFrames) {
+                    bargeIn = true
                     aboveBargeFrames = 0
                 }
-                val frame = VoiceFrame(
-                    samples = samples,
-                    rms = rms,
-                    isSpeech = isSpeech,
-                    speechStarted = speechStarted,
-                    speechEnded = speechEnded,
-                    bargeIn = bargeIn,
-                    timestampMs = SystemClock.elapsedRealtime() - startedAt,
-                    durationMs = read * 1000 / config.sampleRate,
-                )
-                runCatching { onFrame(frame) }
+            } else {
+                aboveBargeFrames = 0
             }
-        } finally {
-            synchronized(lock) {
-                if (mode == Mode.CONTINUOUS) {
-                    running = false
-                    mode = Mode.NONE
-                    audioRecord = null
-                    worker = null
-                }
-            }
-            releaseRecord(record)
+            val frame = VoiceFrame(
+                samples = buffer.copyOf(read),
+                rms = rms,
+                isSpeech = isSpeech,
+                speechStarted = speechStarted,
+                speechEnded = speechEnded,
+                bargeIn = bargeIn,
+                timestampMs = SystemClock.elapsedRealtime() - startedAt,
+                durationMs = read * 1000 / config.sampleRate,
+            )
+            if (active !== capture) break
+            runCatching { onFrame(frame) }
         }
     }
 
     private fun runBargeInLoop(
-        record: AudioRecord,
+        capture: Capture,
         isAssistantSpeaking: () -> Boolean,
         onBargeIn: () -> Unit,
         onRms: (Float) -> Unit,
     ) {
+        val record = capture.record
         val buffer = ShortArray(frameSamples)
         var aboveFrames = 0
         var fired = false
-        try {
-            while (running && mode == Mode.BARGE_IN && !fired) {
-                val read = try {
-                    record.read(buffer, 0, buffer.size)
-                } catch (_: Throwable) {
-                    break
-                }
-                if (read < 0) break
-                if (read == 0) continue
-                val samples = if (read == buffer.size) buffer.copyOf() else buffer.copyOf(read)
-                val rms = computeRms(samples)
-                lastRms = rms
-                runCatching { onRms(rms) }
-                val speaking = runCatching { isAssistantSpeaking() }.getOrDefault(true)
-                if (speaking && rms >= config.bargeInThresholdRms) {
-                    aboveFrames++
-                    if (aboveFrames >= config.bargeInFrames) {
-                        fired = true
-                        runCatching { onBargeIn() }
-                    }
-                } else {
-                    aboveFrames = 0
-                }
+        while (active === capture && !fired) {
+            val read = try {
+                record.read(buffer, 0, buffer.size)
+            } catch (_: Throwable) {
+                break
             }
-        } finally {
-            synchronized(lock) {
-                if (mode == Mode.BARGE_IN) {
-                    running = false
-                    mode = Mode.NONE
-                    audioRecord = null
-                    worker = null
+            if (read < 0) break
+            if (read == 0) continue
+            if (active !== capture) break
+            val rms = computeRms(buffer, read)
+            capture.rms = rms
+            if (active !== capture) break
+            runCatching { onRms(rms) }
+            val speaking = runCatching { isAssistantSpeaking() }.getOrDefault(true)
+            if (speaking && rms >= config.bargeInThresholdRms) {
+                aboveFrames++
+                if (aboveFrames >= config.bargeInFrames) {
+                    fired = true
+                    if (active === capture) runCatching { onBargeIn() }
                 }
+            } else {
+                aboveFrames = 0
             }
-            releaseRecord(record)
         }
     }
 
-    private fun computeRms(samples: ShortArray): Float {
-        if (samples.isEmpty()) return 0f
+    private fun computeRms(samples: ShortArray, count: Int): Float {
         var sum = 0.0
-        for (s in samples) {
-            val v = s / 32768f
+        for (i in 0 until count) {
+            val v = samples[i] / 32768f
             sum += v * v
         }
-        return sqrt(sum / samples.size).toFloat().coerceIn(0f, 1f)
+        return sqrt(sum / count).toFloat().coerceIn(0f, 1f)
     }
 }

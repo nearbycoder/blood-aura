@@ -55,11 +55,15 @@ data class WorkspaceSnapshot(
     val state: AuraWorkspaceState,
 )
 
+private const val SNAPSHOT_ARCHIVE_SCHEMA_VERSION = 1
+
 @Serializable
 private data class SnapshotArchive(
-    val schemaVersion: Int = 1,
-    val snapshots: List<WorkspaceSnapshot> = emptyList(),
+    val schemaVersion: Int,
+    val snapshots: List<WorkspaceSnapshot>,
 )
+
+private fun emptyArchive() = SnapshotArchive(SNAPSHOT_ARCHIVE_SCHEMA_VERSION, emptyList())
 
 /** Names and the selected space come from one archive read, including on slow storage. */
 internal data class SnapshotSelection(val snapshot: WorkspaceSnapshot?, val names: List<String>)
@@ -133,16 +137,20 @@ class WorkspaceSnapshotStore(
             }
     }
 
-    fun delete(name: String): Boolean = synchronized(lock) {
+    fun delete(name: String): Boolean = deleteAndList(name).snapshot != null
+
+    internal fun deleteAndList(name: String): SnapshotSelection = synchronized(lock) {
         val archive = readArchive()
-        val remaining = archive.snapshots.filterNot { it.name.equals(name.trim(), ignoreCase = true) }
-        if (remaining.size == archive.snapshots.size) return false
-        writeArchive(SnapshotArchive(snapshots = remaining))
-        true
+        val clean = name.trim()
+        val removed = archive.snapshots.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+            ?: return@synchronized SnapshotSelection(null, archive.names())
+        val updated = archive.copy(snapshots = archive.snapshots.filterNot { it === removed })
+        writeArchive(updated)
+        SnapshotSelection(removed, updated.names())
     }
 
     fun clear() {
-        synchronized(lock) { writeArchive(SnapshotArchive()) }
+        synchronized(lock) { writeArchive(emptyArchive()) }
     }
 
     /** Serializes a named snapshot to a standalone JSON document. */
@@ -160,7 +168,7 @@ class WorkspaceSnapshotStore(
         synchronized(lock) {
             val archive = readArchive()
             val updated = archive.snapshots.filterNot { it.name.equals(clean, ignoreCase = true) } + normalized
-            writeArchive(SnapshotArchive(snapshots = updated))
+            writeArchive(SnapshotArchive(SNAPSHOT_ARCHIVE_SCHEMA_VERSION, updated))
         }
         normalized
     }.getOrNull()
@@ -171,14 +179,22 @@ class WorkspaceSnapshotStore(
     }
 
     private fun readArchive(): SnapshotArchive {
-        val raw = storage.read() ?: return SnapshotArchive()
-        // A corrupt or newer archive is not an empty workspace. Never overwrite one on save.
+        val raw = storage.read() ?: return emptyArchive()
+        // A corrupt, malformed or newer archive is not an empty workspace. Never overwrite one on save.
         val archive = try {
             AuraJson.state.decodeFromString(SnapshotArchive.serializer(), raw)
         } catch (e: IllegalArgumentException) {
             throw IOException("Unreadable saved spaces", e)
         }
-        if (archive.schemaVersion != 1) throw IOException("Unsupported saved spaces version")
+        if (archive.schemaVersion != SNAPSHOT_ARCHIVE_SCHEMA_VERSION) {
+            throw IOException("Unsupported saved spaces version")
+        }
+        val names = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
+        for (snapshot in archive.snapshots) {
+            val clean = snapshot.name.trim()
+            if (clean.isEmpty() || clean != snapshot.name) throw IOException("Invalid saved space name")
+            if (!names.add(clean)) throw IOException("Duplicate saved space name")
+        }
         return archive
     }
 

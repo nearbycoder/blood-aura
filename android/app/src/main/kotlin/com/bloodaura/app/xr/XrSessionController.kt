@@ -29,8 +29,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private fun ComponentActivity.supportsXr(): Boolean =
@@ -47,6 +47,59 @@ internal fun ComponentActivity.missingAuraPermissions(): List<String> = buildLis
 // PALM and WRIST have different positions in the two enums. Match once, outside the frame loop.
 private val jointTypes = XrJoint.entries.map { HandJointType.fromOpenXrName(it.name) }
 internal fun XrJoint.toAuraJoint(): HandJointType? = jointTypes[ordinal]
+
+// The Session and its Hand streams are cached per activity. On resume a StateFlow replays its
+// last pre-pause state, so emit the initial value as "not tracked" instead of a stale pose.
+internal fun <T, R> Flow<T>?.freshSnapshots(transform: (T) -> R?): Flow<R?> {
+    val upstream = this ?: return flowOf(null)
+    return flow {
+        var initial = true
+        upstream.collect { item ->
+            val value: R? = if (initial) {
+                initial = false
+                null
+            } else {
+                transform(item)
+            }
+            emit(value)
+        }
+    }
+}
+
+private fun Flow<Hand.State>?.snapshots(side: HandSide): Flow<HandSnapshot?> =
+    freshSnapshots { it.toSnapshot(side) }
+
+internal suspend fun collectHandFrames(
+    left: Flow<HandSnapshot?>,
+    right: Flow<HandSnapshot?>,
+    onFrame: (HandFrame) -> Unit,
+) {
+    var handsVisible = false
+    try {
+        combine(left, right) { l, r ->
+            HandFrame(System.currentTimeMillis(), listOfNotNull(l, r))
+        }.collect { frame ->
+            handsVisible = frame.hands.isNotEmpty()
+            onFrame(frame)
+        }
+    } finally {
+        // On pause or a failed stream there may be no next frame to close a
+        // palm menu or release a pinch. End the gesture now, before resuming.
+        if (handsVisible) onFrame(HandFrame(System.currentTimeMillis(), emptyList()))
+    }
+}
+
+private fun Hand.State.toSnapshot(side: HandSide): HandSnapshot? {
+    if (trackingState != TrackingState.TRACKING) return null
+    val joints = EnumMap<HandJointType, Vec3>(HandJointType::class.java)
+    for ((joint, pose) in handJoints) {
+        val type = joint.toAuraJoint() ?: continue
+        val translation = pose.translation
+        joints[type] = Vec3(translation.x, translation.y, -translation.z)
+    }
+    if (joints.isEmpty()) return null
+    return HandSnapshot(side = side, joints = joints, tracked = true)
+}
 
 /**
  * Owns the Jetpack XR runtime [Session] used by Blood Aura:
@@ -105,12 +158,7 @@ class XrSessionController(
                     return@launch
                 }
                 // Convert only the hand that changed. The other snapshot is immutable and can be reused.
-                combine(left.snapshots(HandSide.LEFT), right.snapshots(HandSide.RIGHT)) { l, r ->
-                    HandFrame(timestampMillis = System.currentTimeMillis(), hands = buildList(2) {
-                        if (l != null) add(l)
-                        if (r != null) add(r)
-                    })
-                }.collect(onFrame)
+                collectHandFrames(left.snapshots(HandSide.LEFT), right.snapshots(HandSide.RIGHT), onFrame)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -131,21 +179,6 @@ class XrSessionController(
     private fun unavailable(message: String, error: Throwable? = null) {
         lastError = message
         Log.w(TAG, message, error)
-    }
-
-    private fun Flow<Hand.State>?.snapshots(side: HandSide): Flow<HandSnapshot?> =
-        this?.map { it.toSnapshot(side) } ?: flowOf(null)
-
-    private fun Hand.State.toSnapshot(side: HandSide): HandSnapshot? {
-        if (trackingState != TrackingState.TRACKING) return null
-        val joints = EnumMap<HandJointType, Vec3>(HandJointType::class.java)
-        for ((joint, pose) in handJoints) {
-            val type = joint.toAuraJoint() ?: continue
-            val translation = pose.translation
-            joints[type] = Vec3(translation.x, translation.y, -translation.z)
-        }
-        if (joints.isEmpty()) return null
-        return HandSnapshot(side = side, joints = joints, tracked = true)
     }
 
     companion object {

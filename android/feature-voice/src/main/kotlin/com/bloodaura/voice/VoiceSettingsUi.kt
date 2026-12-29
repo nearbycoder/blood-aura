@@ -293,7 +293,7 @@ internal fun WorkspaceShortcuts(runCommand: suspend (String) -> AuraCommandResul
     }
     Card {
         Text("Workspace shortcuts", style = MaterialTheme.typography.titleMedium)
-        Note("Try “Open Solar”, “Focus mode” or “Recenter”. Typed shortcuts run on this device without the microphone.")
+        Note("Try “Open Solar”, “Focus mode” or “Recenter”. To reopen a layout, type “Open space” and its full name. Typed shortcuts stay on this device and use no microphone.")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             AuraTextField(
                 text, { text = it; reply = "" }, "Type a shortcut", Modifier.weight(1f),

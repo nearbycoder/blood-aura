@@ -127,15 +127,17 @@ class SpatialWindowManager(
       'android/feature-workspace/src/main/kotlin/com/bloodaura/workspace/SpatialLayoutEngine.kt',
       'android/feature-workspace/src/main/kotlin/com/bloodaura/workspace/SpatialWindowManager.kt',
       'android/app/src/main/kotlin/com/bloodaura/app/xr/BloodAuraXrShell.kt',
+      'android/app/src/main/kotlin/com/bloodaura/app/xr/HandRayOverlay.kt',
     ],
     excerpt: {
       path: 'android/app/src/main/kotlin/com/bloodaura/app/xr/BloodAuraXrShell.kt',
-      lines: '27–42',
+      lines: '32–52',
       language: 'kotlin',
       code: `    if (!LocalSpatialCapabilities.current.isSpatialUiEnabled) {
         OnBlack(content)
         return
     }
+    val rays = rememberHandRayPolicy(showHandRays)
     Subspace {
         SpatialPanel(
             SubspaceModifier
@@ -143,8 +145,12 @@ class SpatialWindowManager(
                 .height(800.dp)
                 .movable()
                 .resizable(),
+            interactionPolicy = rays,
         ) {
-            OnBlack(content)
+            OnBlack {
+                content()
+                rays?.let { HandRayOverlay(it) }
+            }
         }
     }
 }`,

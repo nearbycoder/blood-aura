@@ -28,7 +28,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +74,7 @@ import com.bloodaura.core.protocol.AuraMode
 import com.bloodaura.core.protocol.AuraWorkspaceState
 import com.bloodaura.core.protocol.CloseAppCommand
 import com.bloodaura.core.protocol.FocusWindowCommand
+import com.bloodaura.core.protocol.LoadWorkspaceSnapshotCommand
 import com.bloodaura.core.protocol.MoveResizeWindowCommand
 import com.bloodaura.core.protocol.PinWindowCommand
 import com.bloodaura.core.protocol.SpatialWindow
@@ -244,7 +250,16 @@ fun AuraSpatialRoot(
                 when (current) {
                     Overlay.LAUNCHER -> Sheet { AppLauncher(installedApps, { overlay = null }, send) }
                     Overlay.SETTINGS -> Sheet {
-                        SettingsSheet(state, page, { page = it }, send, { overlay = null }, onExit, voicePanel = voicePanel)
+                        SettingsSheet(
+                            state, page, { page = it }, send, { overlay = null }, onExit,
+                            voicePanel = voicePanel,
+                            onDeleteSpace = { name ->
+                                scope.launch {
+                                    val result = bus.deleteSnapshot(name)
+                                    feedback = Feedback(result.summary, problem = !result.success)
+                                }
+                            },
+                        )
                     }
                     Overlay.WHEEL -> PalmRadialMenu(state, { overlay = null }, send)
                 }
@@ -327,18 +342,23 @@ private fun Stage(
         // Decided before measuring, so the shelf and the stage never fight over height.
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val width = maxWidth.value
-            val shelfHeight = if (state.windows.size > 1) 58f else 0f
-            val probe = StageLayout.plan(state.windows, state.focusedWindowId, state.mode, width, maxHeight.value)
-            val height = if (probe.shelf.isEmpty()) maxHeight.value else maxHeight.value - shelfHeight.coerceAtLeast(58f)
-            val plan = if (probe.shelf.isEmpty()) probe else StageLayout.plan(state.windows, state.focusedWindowId, state.mode, width, height)
+            val plan = remember(state.windows, state.focusedWindowId, state.mode, width, maxHeight) {
+                StageLayout.plan(state.windows, state.focusedWindowId, state.mode, width, maxHeight.value)
+            }
             val density = LocalDensity.current.density
 
             if (plan.hero == null) {
-                EmptyStage(hasParked = state.windows.isNotEmpty(), onOpenLauncher, Modifier.align(Alignment.Center))
+                EmptyStage(
+                    hasParked = state.windows.isNotEmpty(),
+                    savedSpaces = state.snapshotNames,
+                    onOpenSpace = { onSend(LoadWorkspaceSnapshotCommand(it)) },
+                    onOpenLauncher = onOpenLauncher,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
             plan.placed.forEach { placed ->
                 key(placed.window.id) {
-                    PlacedWindow(placed, plan, state, density, width, height, onSend, onPark)
+                    PlacedWindow(placed, plan, state, density, width, onSend, onPark)
                 }
             }
             plan.placed.firstOrNull { it.side == StagePlan.Side.CENTER }?.let { hero ->
@@ -367,7 +387,6 @@ private fun PlacedWindow(
     state: AuraWorkspaceState,
     density: Float,
     stageWidth: Float,
-    stageHeight: Float,
     onSend: (AuraCommand) -> Unit,
     onPark: (String) -> Unit,
 ) {
@@ -386,7 +405,7 @@ private fun PlacedWindow(
         override fun anchor(mode: AnchorMode) = onSend(PinWindowCommand(window.id, mode))
         override fun drop(offset: Offset) {
             val center = placed.bounds.center + offset / density
-            when (val drop = StageLayout.drop(plan, window.id, center, stageWidth, stageHeight)) {
+            when (val drop = StageLayout.drop(plan, window.id, center, stageWidth, plan.contentHeight)) {
                 StageDrop.Stay -> Unit
                 StageDrop.Focus -> focus()
                 is StageDrop.Move -> onSend(MoveResizeWindowCommand(window.id, x = drop.x, y = drop.y))
@@ -413,12 +432,14 @@ private fun PlacedWindow(
 /** Open windows that are not on the stage, one tap from coming back. */
 @Composable
 private fun Shelf(windows: List<SpatialWindow>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.testTag("shelf").horizontalScrollable(),
+    val scroll = rememberLazyListState()
+    LazyRow(
+        modifier.testTag("shelf").horizontalFades(scroll),
+        state = scroll,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        windows.forEach { window ->
+        items(windows, key = { it.id }) { window ->
             Row(
                 Modifier
                     .heightIn(min = Aura.MinTarget)
@@ -437,24 +458,43 @@ private fun Shelf(windows: List<SpatialWindow>, onOpen: (String) -> Unit, modifi
 }
 
 @Composable
-private fun EmptyStage(hasParked: Boolean, onOpenLauncher: () -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyStage(
+    hasParked: Boolean,
+    savedSpaces: List<String>,
+    onOpenSpace: (String) -> Unit,
+    onOpenLauncher: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Parked windows are still in use. Offer to replace the room only when it is empty.
+    val recent = if (hasParked) emptyList() else savedSpaces.take(3)
     Column(
-        modifier.widthIn(max = 520.dp).padding(16.dp),
+        modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            if (hasParked) "Everything is parked" else "Your room is clear",
+            when {
+                hasParked -> "Everything is parked"
+                recent.isNotEmpty() -> "Recent spaces"
+                else -> "Your room is clear"
+            },
             style = MaterialTheme.typography.displaySmall,
             textAlign = TextAlign.Center,
         )
         Text(
-            if (hasParked) "Pick something from the shelf below, or open something new."
-            else "Open an app, a site or a world and it floats right here. You can also just ask: “Open Chrome on the left.”",
+            when {
+                hasParked -> "Pick something from the shelf below, or open something new."
+                savedSpaces.size > recent.size -> "Find all your saved layouts in Settings → Your space."
+                recent.isNotEmpty() -> "Reopen a saved layout or start with something new."
+                else -> "Open an app, a site or a world. You can also say “Open Solar”."
+            },
             style = MaterialTheme.typography.bodyLarge,
             color = AuraPalette.TextSecondary,
             textAlign = TextAlign.Center,
         )
+        recent.forEach { name ->
+            AuraButton("Open $name", { onOpenSpace(name) }, Modifier.fillMaxWidth(), AuraIcons.Bookmark)
+        }
         AuraButton("Open something", onOpenLauncher, Modifier.padding(top = 8.dp), AuraIcons.Apps, AuraButtonStyle.PRIMARY)
     }
 }

@@ -36,25 +36,40 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var recognizer: SpeechRecognizer? = null
+    private val stateLock = Any()
 
-    @Volatile
+    // The recognizer belongs to the main looper. The state lock protects callback ownership.
+    private var recognizer: SpeechRecognizer? = null
     private var callbacks: Callbacks? = null
+    private var generation = 0L
+    private var recreateOnNextStart = false
 
     fun isAvailable(): Boolean = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
 
     fun start(language: String, callbacks: Callbacks) {
-        this.callbacks = callbacks
+        val (token, replaceRecognizer) = synchronized(stateLock) {
+            val replace = this.callbacks != null || recreateOnNextStart
+            recreateOnNextStart = false
+            this.callbacks = callbacks
+            val nextToken = ++generation
+            nextToken to replace
+        }
         mainHandler.post {
-            if (this.callbacks !== callbacks) return@post // Cancelled before the main looper ran.
+            if (activeCallbacks(token) == null) return@post // Cancelled or replaced before the main looper ran.
+            if (replaceRecognizer) {
+                runCatching { recognizer?.cancel() }
+                runCatching { recognizer?.destroy() }
+                recognizer = null
+            }
             if (recognizer == null) {
                 recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
             }
             val rec = recognizer
             if (rec == null) {
-                callbacks.onError("Speech recognition is not available on this device", false)
+                clearCallbacks(token)?.onError("Speech recognition is not available on this device", false)
                 return@post
             }
+            if (activeCallbacks(token) == null) return@post
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag(language))
@@ -67,35 +82,60 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             }
             runCatching {
-                rec.setRecognitionListener(listener(callbacks))
+                rec.setRecognitionListener(listener(token))
                 rec.startListening(intent)
             }.onFailure { error ->
-                callbacks.onError(error.message ?: "Could not start speech recognition", false)
+                clearCallbacks(token)?.onError(error.message ?: "Could not start speech recognition", false)
             }
         }
     }
 
     fun stop() {
-        mainHandler.post { runCatching { recognizer?.stopListening() } }
-    }
-
-    fun cancel() {
-        callbacks = null
-        mainHandler.post { runCatching { recognizer?.cancel() } }
-    }
-
-    override fun close() {
-        callbacks = null
-        val destroy = Runnable {
-            runCatching { recognizer?.cancel() }
-            runCatching { recognizer?.destroy() }
-            recognizer = null
+        val token = synchronized(stateLock) {
+            if (callbacks == null) null else generation
+        } ?: return
+        mainHandler.post {
+            if (activeCallbacks(token) == null) return@post
+            runCatching { recognizer?.stopListening() }
         }
-        if (Looper.myLooper() === mainHandler.looper) destroy.run() else mainHandler.post(destroy)
     }
 
-    private fun listener(owner: Callbacks) = object : RecognitionListener {
-        private val active: Callbacks? get() = callbacks?.takeIf { it === owner }
+    fun cancel() = endSession(destroy = false)
+
+    override fun close() = endSession(destroy = true)
+
+    private fun endSession(destroy: Boolean) {
+        val token = synchronized(stateLock) {
+            if (callbacks != null || destroy) recreateOnNextStart = true
+            callbacks = null
+            ++generation
+        }
+        val cleanup = Runnable {
+            // A later start owns the recognizer now and handles replacing the old one.
+            if (synchronized(stateLock) { token != generation }) return@Runnable
+            runCatching { recognizer?.cancel() }
+            if (destroy) {
+                runCatching { recognizer?.destroy() }
+                recognizer = null
+            }
+        }
+        if (Looper.myLooper() === mainHandler.looper) cleanup.run() else mainHandler.post(cleanup)
+    }
+
+    private fun activeCallbacks(token: Long): Callbacks? = synchronized(stateLock) {
+        if (generation == token) callbacks else null
+    }
+
+    private fun clearCallbacks(token: Long): Callbacks? = synchronized(stateLock) {
+        if (generation != token) return@synchronized null
+        val current = callbacks
+        callbacks = null
+        generation++
+        current
+    }
+
+    private fun listener(token: Long) = object : RecognitionListener {
+        private val active: Callbacks? get() = activeCallbacks(token)
 
         override fun onReadyForSpeech(params: Bundle?) = Unit
         override fun onBeginningOfSpeech() = Unit
@@ -107,15 +147,13 @@ class AndroidSpeechRecognizerStt(private val context: Context) : Closeable {
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
-            val cb = active ?: return
-            callbacks = null
+            val cb = clearCallbacks(token) ?: return
             val recoverable = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             cb.onError(errorMessage(error), recoverable)
         }
 
         override fun onResults(results: Bundle?) {
-            val cb = active ?: return
-            callbacks = null
+            val cb = clearCallbacks(token) ?: return
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (text.isNotBlank()) cb.onFinal(text.trim()) else cb.onError("No speech recognised", true)
         }

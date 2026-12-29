@@ -38,6 +38,45 @@ class WorkspaceSnapshotStoreTest {
     }
 
     @Test
+    fun deletingASavedSpaceUpdatesOnlyTheArchiveAndKeepsTheRoomOpen() = runTest {
+        val file = File(temp.root, "workspace_snapshots.json")
+        val active = dispatcher(file)
+        active.dispatchLocal(SaveWorkspaceSnapshotCommand("Quiet"))
+        active.dispatchLocal(LaunchBloodXrWorldCommand("aura-synth"))
+        active.dispatchLocal(SaveWorkspaceSnapshotCommand("Studio"))
+        active.dispatchLocal(LoadWorkspaceSnapshotCommand("Studio"))
+        val before = active.state.value
+
+        assertTrue(active.deleteSnapshot("  STUDIO  ").success)
+        val expected = before.copy(
+            snapshotNames = listOf("Quiet"),
+            lastLoadedSnapshot = null,
+            revision = before.revision + 1,
+        )
+        assertEquals(expected, active.state.value)
+        assertFalse(active.deleteSnapshot("Studio").success)
+        assertEquals(expected, active.state.value)
+        val fresh = dispatcher(file)
+        fresh.refreshSnapshotNames()
+        assertEquals(listOf("Quiet"), fresh.state.value.snapshotNames)
+        assertTrue(fresh.dispatchLocal(LoadWorkspaceSnapshotCommand("Quiet")).success)
+    }
+
+    @Test
+    fun failedSavedSpaceRemovalLeavesOriginalAndVisibleListIntact() = runTest {
+        val file = File(temp.root, "workspace_snapshots.json")
+        val active = dispatcher(file)
+        active.dispatchLocal(SaveWorkspaceSnapshotCommand("Original"))
+        val before = active.state.value
+        val saved = file.readText()
+        temp.newFolder("workspace_snapshots.json.tmp")
+
+        assertFalse(active.deleteSnapshot("Original").success)
+        assertEquals(before, active.state.value)
+        assertEquals(saved, file.readText())
+    }
+
+    @Test
     fun failedReplacementPreservesPreviousFileAndPublishedState() = runTest {
         val file = File(temp.root, "workspace_snapshots.json")
         val dispatcher = dispatcher(file)
@@ -68,6 +107,54 @@ class WorkspaceSnapshotStoreTest {
             assertFalse(dispatcher.dispatch(LoadWorkspaceSnapshotCommand("Test")).success)
             assertFalse(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("Test")).success)
             assertEquals(before, dispatcher.state.value)
+            assertEquals(data, file.readText())
+        }
+    }
+
+    @Test
+    fun malformedArchiveLayoutIsRejectedAndNeverOverwritten() = runTest {
+        val valid = WorkspaceSnapshotStore().run {
+            save("Desk", AuraWorkspaceState(), 10)
+            exportArchiveJson()
+        }
+        val malformed = listOf(
+            """{"schemaVersion":1}""",
+            valid.replace("\"snapshots\":", "\"spaces\":"),
+            valid.replace("\"schemaVersion\":1,", ""),
+        )
+        val file = File(temp.root, "workspace_snapshots.json")
+        for (data in malformed) {
+            assertTrue(data != valid)
+            file.writeText(data)
+            val dispatcher = dispatcher(file)
+            dispatcher.refreshSnapshotNames()
+            val before = dispatcher.state.value
+            assertFalse(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("New")).success)
+            assertFalse(dispatcher.dispatch(LoadWorkspaceSnapshotCommand("desk")).success)
+            assertEquals(data, file.readText())
+            assertEquals(before, dispatcher.state.value)
+        }
+    }
+
+    @Test
+    fun duplicateOrBlankPersistedNamesAreRejectedAndNeverOverwritten() = runTest {
+        val store = WorkspaceSnapshotStore()
+        store.save("Home", AuraWorkspaceState(), 1)
+        store.save("Desk", AuraWorkspaceState(), 2)
+        val valid = store.exportArchiveJson()
+        val invalid = listOf(
+            valid.replace("\"name\":\"Desk\"", "\"name\":\"home\""),
+            valid.replace("\"name\":\"Desk\"", "\"name\":\"   \""),
+            valid.replace("\"name\":\"Desk\"", "\"name\":\" Desk \""),
+        )
+        val file = File(temp.root, "workspace_snapshots.json")
+        for (data in invalid) {
+            assertTrue(data != valid)
+            file.writeText(data)
+            val dispatcher = dispatcher(file)
+            dispatcher.refreshSnapshotNames()
+            assertFalse(dispatcher.dispatch(SaveWorkspaceSnapshotCommand("New")).success)
+            assertFalse(dispatcher.dispatch(LoadWorkspaceSnapshotCommand("Home")).success)
             assertEquals(data, file.readText())
         }
     }

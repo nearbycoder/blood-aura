@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -333,6 +334,42 @@ class SpatialWindowManagerTest {
         assertEquals(WindowLod.FULL, restored.lod)
         assertEquals(a.id, mgr.state.value.focusedWindowId)
         assertNull(mgr.setMinimized("missing", true, now + 50))
+    }
+
+    @Test
+    fun parkingUnfocusedWindow_leavesFocusedWindowRecordAndRecencyUntouched() {
+        val (mgr, _) = manager()
+        val a = openApp(mgr, 1, 20_000L)
+        val b = openApp(mgr, 2, 20_010L)
+        val c = openApp(mgr, 3, 20_020L)
+        mgr.focusWindow(b.id, 20_030L)
+        val focusedBefore = mgr.state.value.windows.first { it.id == b.id }
+        assertEquals(20_030L, focusedBefore.lastFocusedAtMillis)
+
+        val parked = mgr.setMinimized(c.id, true, 20_040L)!!
+        assertTrue(parked.minimized)
+        assertEquals(WindowLod.HIBERNATED, parked.lod)
+        assertEquals(b.id, mgr.state.value.focusedWindowId)
+        val focusedAfter = mgr.state.value.windows.first { it.id == b.id }
+        assertSame(focusedBefore, focusedAfter)
+        assertEquals(20_030L, focusedAfter.lastFocusedAtMillis)
+        assertTrue(focusedAfter.focused && focusedAfter.audioFocus)
+        assertEquals(1, mgr.state.value.windows.count { it.focused })
+
+        // Parking an already parked window is also a no-op for the active record.
+        val parkedAgain = mgr.setMinimized(c.id, true, 20_050L)!!
+        assertSame(parked, parkedAgain)
+        assertSame(focusedBefore, mgr.state.value.windows.first { it.id == b.id })
+
+        // Restoring the parked window moves focus and stamps only the restored window.
+        val restored = mgr.setMinimized(c.id, false, 20_060L)!!
+        assertFalse(restored.minimized)
+        assertTrue(restored.focused && restored.audioFocus)
+        assertEquals(20_060L, restored.lastFocusedAtMillis)
+        assertEquals(c.id, mgr.state.value.focusedWindowId)
+        assertEquals(1, mgr.state.value.windows.count { it.focused })
+        assertFalse(mgr.state.value.windows.first { it.id == b.id }.focused)
+        assertFalse(mgr.state.value.windows.first { it.id == a.id }.focused)
     }
 
     @Test

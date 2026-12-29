@@ -93,9 +93,12 @@ class SentenceStreamChunker(
         val len = text.length
         if (len == 0) return null
         val threshold = if (emittedAny) config.minClauseChars else config.minFirstClauseChars
+        // Never scan for punctuation past the hard cap: a late comma/period must not
+        // produce an oversized NeuTTS chunk when fallback splitting could cap it.
+        val searchLimit = minOf(len, config.maxChunkChars)
 
         var i = 0
-        while (i < len) {
+        while (i < searchLimit) {
             val c = text[i]
             if (c == '\n') {
                 val segmentLen = text.substring(0, i).trim().length
@@ -141,7 +144,10 @@ class SentenceStreamChunker(
                     after.isWhitespace() -> true
                     else -> false // e.g. "Hello.World" or "3.5" — wait for more context.
                 }
-                if (boundaryHere) return Boundary(end)
+                if (boundaryHere) {
+                    if (end > config.maxChunkChars) break
+                    return Boundary(end)
+                }
                 i = end
                 continue
             }
@@ -153,7 +159,10 @@ class SentenceStreamChunker(
                 val atEnd = end >= len
                 if (atEnd || after.isWhitespace()) {
                     val segmentLen = text.substring(0, i).trim().length
-                    if (segmentLen >= threshold) return Boundary(end)
+                    if (segmentLen >= threshold) {
+                        if (end > config.maxChunkChars) break
+                        return Boundary(end)
+                    }
                 }
                 i = end
                 continue

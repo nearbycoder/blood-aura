@@ -336,18 +336,29 @@ class SpatialWindowManager(
 
     fun setMinimized(windowId: String, minimized: Boolean, nowMillis: Long = clock()): SpatialWindow? {
         val current = _state.value
-        if (current.windows.none { it.id == windowId }) return null
-        var focusId = current.focusedWindowId
-        val updated = current.windows.map { window ->
-            if (window.id == windowId) window.copy(minimized = minimized, focused = false, audioFocus = false) else window
+        val target = current.windows.firstOrNull { it.id == windowId } ?: return null
+        val updated = if (target.minimized == minimized) {
+            current.windows
+        } else {
+            current.windows.map { window ->
+                if (window.id == windowId) window.copy(minimized = minimized) else window
+            }
         }
+        var focusId = current.focusedWindowId
         if (minimized && focusId == windowId) {
             focusId = pickNextFocus(updated)
         } else if (!minimized) {
             focusId = windowId
         }
-        val withFocus = updated.map { window ->
-            if (window.id == focusId) window.copy(focused = true, audioFocus = true, lastFocusedAtMillis = nowMillis) else window
+        // Only a window that actually gains focus gets a new focus timestamp;
+        // parking an unrelated window leaves the focused record untouched.
+        val focusChanged = focusId != current.focusedWindowId
+        val withFocus = if (focusChanged) {
+            updated.map { window ->
+                if (window.id == focusId) window.copy(lastFocusedAtMillis = nowMillis) else window
+            }
+        } else {
+            updated
         }
         publishWithPowerStates(current.copy(windows = withFocus, focusedWindowId = focusId), nowMillis)
         return _state.value.windows.firstOrNull { it.id == windowId }

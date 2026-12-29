@@ -1,5 +1,6 @@
 package com.bloodaura.workspace.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -101,10 +107,7 @@ enum class SettingsPage(val label: String, val icon: ImageVector) {
  */
 typealias VoicePanel = @Composable (howItTalks: @Composable () -> Unit) -> Unit
 
-/**
- * Every setting in one place. Each control sends the same command the voice
- * agent would, so speaking and tapping can never disagree.
- */
+/** Settings use the shared command bus. Deletion requires a separate local confirmation. */
 @Composable
 fun SettingsSheet(
     state: AuraWorkspaceState,
@@ -115,6 +118,7 @@ fun SettingsSheet(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
     voicePanel: VoicePanel? = null,
+    onDeleteSpace: (String) -> Unit,
 ) {
     Row(modifier.fillMaxSize().testTag("settings")) {
         Column(
@@ -156,7 +160,7 @@ fun SettingsSheet(
                     when (page) {
                         SettingsPage.DISPLAY -> DisplayPage(state, onCommand)
                         SettingsPage.SOUND -> SoundPage(state, onCommand)
-                        SettingsPage.SPACE -> SpacePage(state, onCommand)
+                        SettingsPage.SPACE -> SpacePage(state, onCommand, onDeleteSpace)
                         SettingsPage.LOOK -> LookPage(state, onCommand)
                         SettingsPage.CONTROL -> ControlPage(state, onCommand)
                         SettingsPage.VOICE -> VoicePage(state, onCommand, voicePanel)
@@ -233,7 +237,11 @@ private fun ColumnScope.SoundPage(state: AuraWorkspaceState, send: (AuraCommand)
 }
 
 @Composable
-private fun ColumnScope.SpacePage(state: AuraWorkspaceState, send: (AuraCommand) -> Unit) {
+private fun ColumnScope.SpacePage(
+    state: AuraWorkspaceState,
+    send: (AuraCommand) -> Unit,
+    onDeleteSpace: (String) -> Unit,
+) {
     AuraSection("Arrangement") {
         WorkspaceLayout.entries.chunked(3).forEach { row ->
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,32 +260,104 @@ private fun ColumnScope.SpacePage(state: AuraWorkspaceState, send: (AuraCommand)
         )
         AuraButton("Bring everything in front of me", { send(RecenterSpaceCommand()) }, icon = AuraIcons.Recenter)
     }
-    AuraSection("Saved spaces", detail = "Keep the open windows, their places and your settings to come back to.") {
-        var name by remember { mutableStateOf("") }
-        val focus = LocalFocusManager.current
-        val save = {
-            if (name.isNotBlank()) {
-                send(SaveWorkspaceSnapshotCommand(name.trim()))
-                focus.clearFocus()
+    SavedSpaces(
+        state.snapshotNames,
+        save = { send(SaveWorkspaceSnapshotCommand(it)) },
+        open = { send(LoadWorkspaceSnapshotCommand(it)) },
+        delete = onDeleteSpace,
+    )
+}
+
+private data class SpaceConfirmation(val name: String, val action: Action) {
+    enum class Action { REPLACE, DELETE }
+}
+
+@Composable
+private fun SavedSpaces(
+    names: List<String>,
+    save: (String) -> Unit,
+    open: (String) -> Unit,
+    delete: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var pending by remember(names) { mutableStateOf<SpaceConfirmation?>(null) }
+    val focus = LocalFocusManager.current
+    val cancel = { pending = null }
+    BackHandler(enabled = pending != null, onBack = cancel)
+
+    val requestSave = {
+        val clean = name.trim()
+        if (clean.isNotEmpty()) {
+            focus.clearFocus()
+            if (names.any { it.equals(clean, ignoreCase = true) }) {
+                pending = SpaceConfirmation(clean, SpaceConfirmation.Action.REPLACE)
+            } else {
+                pending = null
+                save(clean)
                 name = ""
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            AuraTextField(
-                name, { name = it }, "Name this space", Modifier.weight(1f), AuraIcons.Bookmark,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { save() }),
-            )
-            AuraButton("Save", save, style = AuraButtonStyle.PRIMARY, enabled = name.isNotBlank())
-        }
-        state.snapshotNames.forEach { saved ->
-            Row(
-                Modifier.fillMaxWidth().clip(AuraTileShape).background(AuraPalette.Raised).padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(saved, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                AuraButton("Open", { send(LoadWorkspaceSnapshotCommand(saved)) }, Modifier.semantics { contentDescription = "Open $saved" })
+    }
+    AuraSection("Saved spaces", detail = "Keep the open windows, their places and your settings to come back to.") {
+        val change = pending
+        if (change?.action == SpaceConfirmation.Action.REPLACE) {
+            ConfirmSpaceChange("Replace “${change.name}” with this layout?", "Replace", cancel) {
+                pending = null
+                save(change.name)
+                name = ""
             }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                AuraTextField(
+                    name, { name = it }, "Name this space", Modifier.weight(1f), AuraIcons.Bookmark,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { requestSave() }),
+                )
+                AuraButton("Save", requestSave, style = AuraButtonStyle.PRIMARY, enabled = name.isNotBlank())
+            }
+        }
+        names.forEach { saved ->
+            if (change?.action == SpaceConfirmation.Action.DELETE && change.name == saved) {
+                ConfirmSpaceChange("Delete “$saved”? Open windows will stay in place.", "Delete", cancel) {
+                    pending = null
+                    delete(saved)
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().clip(AuraTileShape).background(AuraPalette.Raised)
+                        .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(saved, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    AuraButton("Open", { open(saved) }, Modifier.semantics { contentDescription = "Open $saved" })
+                    AuraIconButton(AuraIcons.Trash, "Delete $saved", {
+                        focus.clearFocus()
+                        pending = SpaceConfirmation(saved, SpaceConfirmation.Action.DELETE)
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmSpaceChange(question: String, action: String, cancel: () -> Unit, confirm: () -> Unit) {
+    val prompt = remember { BringIntoViewRequester() }
+    val safeChoice = remember { FocusRequester() }
+    LaunchedEffect(question) {
+        safeChoice.requestFocus()
+        prompt.bringIntoView()
+    }
+    Column(
+        Modifier.fillMaxWidth().bringIntoViewRequester(prompt).clip(AuraTileShape)
+            .background(AuraPalette.Raised).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(question, style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AuraButton(action, confirm)
+            AuraButton("Cancel", cancel, Modifier.focusRequester(safeChoice), style = AuraButtonStyle.PRIMARY)
         }
     }
 }
@@ -358,7 +438,7 @@ private fun ColumnScope.ControlPage(state: AuraWorkspaceState, send: (AuraComman
     val input = state.input
     AuraSwitchRow(
         "Show hand rays", input.raysVisible, { send(ToggleHandRaysCommand(raysVisible = it)) },
-        detail = "Draws a line from your hand to what you are pointing at.",
+        detail = "Highlight where each hand points on the XR panel.",
     )
     AuraSection("Palm menu", detail = "Turn this palm toward you to open the quick wheel.") {
         AuraSegmented(

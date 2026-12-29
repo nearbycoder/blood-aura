@@ -1,14 +1,19 @@
 package com.bloodaura.app
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.graphics.asAndroidBitmap
 import com.bloodaura.workspace.ui.InstalledAppInfo
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -110,6 +115,64 @@ class InstalledAppCatalogTest {
         assertEquals(before, shadowOf(app).getReceiversForIntent(added).size)
         install(pkg, "Changed while stopped")
         assertEquals("Changed while stopped", catalog.snapshots.first().apps.single().label)
+    }
+
+    @Test
+    fun packageReplacementRefreshesSnapshot() = runTest {
+        val catalog = InstalledAppCatalog(app, StandardTestDispatcher(testScheduler))
+        val states = mutableListOf<LauncherSnapshot>()
+        val job = backgroundScope.launch { catalog.snapshots.toList(states) }
+        runCurrent()
+        val pkg = "sample.replaced"
+        install(pkg, "Before")
+        app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED, Uri.parse("package:$pkg")))
+        shadowOf(Looper.getMainLooper()).idle()
+        runCurrent()
+        assertEquals("Before", states.last().apps.single().label)
+        pm.removeResolveInfosForIntent(query, pkg)
+        install(pkg, "After")
+        app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_REPLACED, Uri.parse("package:$pkg")))
+        shadowOf(Looper.getMainLooper()).idle()
+        runCurrent()
+        assertEquals("After", states.last().apps.single().label)
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun transientPackageManagerFailureDoesNotStopInstallRefresh() = runTest {
+        val pkg = "sample.recovered"
+        val failOnce = AtomicBoolean(true)
+        val flaky = object : ContextWrapper(app) {
+            override fun getPackageManager(): PackageManager {
+                if (failOnce.compareAndSet(true, false)) {
+                    throw IllegalStateException("package manager temporarily unavailable")
+                }
+                return super.getPackageManager()
+            }
+        }
+        val catalog = InstalledAppCatalog(flaky, StandardTestDispatcher(testScheduler))
+        val states = mutableListOf<LauncherSnapshot>()
+        val job = backgroundScope.launch { catalog.snapshots.toList(states) }
+        runCurrent()
+        assertTrue(states.isEmpty())
+        install(pkg, "Recovered")
+        app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED, Uri.parse("package:$pkg")))
+        shadowOf(Looper.getMainLooper()).idle()
+        runCurrent()
+        assertEquals(pkg, states.last().apps.single().packageName)
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun launcherIconUsesActivityOverride() = runTest {
+        val pkg = "sample.alias"
+        install(pkg, "Alias")
+        pm.setApplicationIcon(pkg, ColorDrawable(0xff0000ff.toInt()))
+        pm.addActivityIcon(ComponentName(pkg, "$pkg.Main"), ColorDrawable(0xffff0000.toInt()))
+        val catalog = InstalledAppCatalog(app, StandardTestDispatcher(testScheduler))
+        val icon = catalog.snapshots.first().icon(pkg)
+        assertNotNull(icon)
+        assertEquals(0xffff0000.toInt(), icon!!.asAndroidBitmap().getPixel(0, 0))
     }
 
     @Test

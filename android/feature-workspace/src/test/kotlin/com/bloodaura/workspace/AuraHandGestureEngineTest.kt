@@ -452,6 +452,89 @@ class AuraHandGestureEngineTest {
         assertTrue(events.any { it is GestureEvent.PinchStarted })
     }
 
+    // ── Tracking-session gap (XR pause / session recreation) ───────────────
+
+    @Test
+    fun sessionGap_endsStalePinchAndStartsFreshGesture() {
+        val engine = AuraHandGestureEngine()
+        val initial = engine.process(
+            frame(0, hand(HandSide.LEFT, Vec3.ZERO, pinch = true, palmUp = false)),
+        )
+        val firstStart = initial.filterIsInstance<GestureEvent.PinchStarted>().single()
+        assertTrue(engine.state.value.pinchActive)
+
+        // XR tracking resumes after a pause with a pinched hand somewhere new.
+        val resumed = engine.process(
+            frame(5_000, hand(HandSide.LEFT, Vec3(0.20f, 0f, 0f), pinch = true, palmUp = false)),
+        )
+        assertTrue(resumed.any { it is GestureEvent.PinchEnded && it.hand == HandSide.LEFT })
+        assertTrue(resumed.none { it is GestureEvent.HandLost })
+        assertTrue(resumed.none { it is GestureEvent.PinchDrag })
+        val restarted = resumed.filterIsInstance<GestureEvent.PinchStarted>().single()
+        assertEquals(HandSide.LEFT, restarted.hand)
+        assertEquals(firstStart.midpoint.x + 0.20f, restarted.midpoint.x, 0.001f)
+        assertTrue(engine.state.value.pinchActive)
+        assertEquals(HandSide.LEFT, engine.state.value.pinchHand)
+    }
+
+    @Test
+    fun sessionGap_closesStalePalmMenuAndRestartsDwell() {
+        val engine = AuraHandGestureEngine()
+        val left = hand(HandSide.LEFT, palmUp = true, fingersExtended = true)
+        engine.process(frame(0, left))
+        assertTrue(engine.process(frame(330, left)).any { it is GestureEvent.PalmMenuOpened })
+        assertTrue(engine.state.value.palmMenuVisible)
+
+        val resumed = engine.process(frame(5_000, left))
+        assertTrue(resumed.any { it is GestureEvent.PalmMenuClosed && it.hand == HandSide.LEFT })
+        assertTrue(resumed.none { it is GestureEvent.PalmMenuOpened })
+        assertTrue(resumed.none { it is GestureEvent.HandLost })
+        assertFalse(engine.state.value.palmMenuVisible)
+
+        // Dwell restarts from the resumed frame instead of using the pre-pause timer.
+        assertTrue(engine.process(frame(5_160, left)).none { it is GestureEvent.PalmMenuOpened })
+        assertTrue(engine.process(frame(5_330, left)).any { it is GestureEvent.PalmMenuOpened })
+    }
+
+    @Test
+    fun sessionGap_endsTwoHandTransformAndResetsBaseline() {
+        val engine = AuraHandGestureEngine()
+        engine.process(
+            frame(
+                0,
+                hand(HandSide.LEFT, Vec3.ZERO, pinch = true),
+                hand(HandSide.RIGHT, Vec3(0.20f, 0f, 0f), pinch = true),
+            ),
+        )
+        assertTrue(engine.state.value.twoHandActive)
+
+        // Resume with both hands pinched at completely different positions. The old
+        // baseline must not turn the jump into a huge scale/twist delta.
+        val resumed = engine.process(
+            frame(
+                5_000,
+                hand(HandSide.LEFT, Vec3(0.50f, 0.10f, 0f), pinch = true),
+                hand(HandSide.RIGHT, Vec3(0.90f, 0.10f, 0f), pinch = true),
+            ),
+        )
+        assertTrue(resumed.any { it is GestureEvent.TwoHandTransformEnded })
+        assertEquals(2, resumed.count { it is GestureEvent.PinchEnded })
+        assertEquals(2, resumed.count { it is GestureEvent.PinchStarted })
+        assertTrue(resumed.none { it is GestureEvent.TwoHandTransform })
+        assertTrue(engine.state.value.twoHandActive)
+
+        val settled = engine.process(
+            frame(
+                5_016,
+                hand(HandSide.LEFT, Vec3(0.50f, 0.10f, 0f), pinch = true),
+                hand(HandSide.RIGHT, Vec3(0.90f, 0.10f, 0f), pinch = true),
+            ),
+        )
+        val transform = settled.filterIsInstance<GestureEvent.TwoHandTransform>().single()
+        assertEquals(1f, transform.scaleDelta, 0.001f)
+        assertEquals(0f, transform.twistDeg, 0.001f)
+    }
+
     // ── Compute Puck touchpad controller ───────────────────────────────────
 
     @Test

@@ -1,6 +1,7 @@
 package com.bloodaura.workspace.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,22 +50,21 @@ import kotlin.math.roundToInt
 /** Scrolls sideways and fades out whichever edge has more behind it. */
 internal fun Modifier.horizontalScrollable(): Modifier = composed {
     val scroll = rememberScrollState()
+    horizontalFades(scroll).horizontalScroll(scroll)
+}
+
+internal fun Modifier.horizontalFades(scroll: ScrollableState): Modifier =
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
+        .drawWithCache {
             val fade = 40.dp.toPx().coerceAtMost(size.width / 4)
-            if (scroll.canScrollBackward) {
-                drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade), blendMode = BlendMode.DstIn)
-            }
-            if (scroll.canScrollForward) {
-                drawRect(
-                    Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width),
-                    blendMode = BlendMode.DstIn,
-                )
+            val left = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade)
+            val right = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width)
+            onDrawWithContent {
+                drawContent()
+                if (scroll.canScrollBackward) drawRect(left, blendMode = BlendMode.DstIn)
+                if (scroll.canScrollForward) drawRect(right, blendMode = BlendMode.DstIn)
             }
         }
-        .horizontalScroll(scroll)
-}
 
 @Composable
 private fun Bar(tag: String, modifier: Modifier, content: @Composable () -> Unit) {

@@ -1,5 +1,5 @@
 // Verifies Aura Studio 3D, Blood Aura's 120 Hz additive-optics spatial voxel & CAD turntable
-// sculptor: builds the standalone Blood 0.0.26 package to site/xr/aura-studio3d.wasm, boots it
+// sculptor: builds the standalone Blood 0.0.28 package to site/xr/aura-studio3d.wasm, boots it
 // through BloodXrWasmSession, checks the bxr.abi v1 contract and studio_* exports, exercises the
 // seeded cyber-arch + spire model, four neon swatches, symmetry mirror, pointer voxel placement and
 // turntable orbit over 60 stepped frames, finite transforms and exact +0 linear memory page growth.
@@ -139,7 +139,7 @@ function assertValidFrame(session, frame, label, pagesBefore) {
   assert.equal(covered, frame.instanceCount, `${label}: draw ranges must cover all instances once`);
 }
 
-test('Aura Studio 3D builds a real Blood 0.0.26 bxr.abi v1 WASM module', async () => {
+test('Aura Studio 3D builds a real Blood 0.0.28 bxr.abi v1 WASM module', async () => {
   assert.deepEqual(Array.from(wasmBytes.slice(0, 4)), [0x00, 0x61, 0x73, 0x6d], 'wasm magic header');
   assert.ok(wasmBytes.length > 20_000, 'wasm payload should be substantial');
   const rawSize = statSync(siteWasmPath).size;

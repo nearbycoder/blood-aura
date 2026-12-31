@@ -1,6 +1,6 @@
 # Contributing to Blood Aura
 
-Thank you for helping build **Blood Aura** — the open-source Android XR spatial OS for **XREAL Aura**, powered by **Blood XR** (`bloodxr.com`, Blood 0.0.26), local **NeuTTS Mini 1**, and **OpenAI Subscription** voice control.
+Thank you for helping build **Blood Aura** — the open-source Android XR spatial OS for **XREAL Aura**, powered by **Blood XR** (`bloodxr.com`, Blood 0.0.28), local **NeuTTS Mini 1**, and **OpenAI Subscription** voice control.
 
 Blood Aura is MIT-licensed. By contributing, you agree your contributions are licensed under the same [MIT License](LICENSE). For security vulnerabilities, **do not open a public issue** — follow [SECURITY.md](SECURITY.md).
 
@@ -20,7 +20,7 @@ Be respectful, assume good faith, and keep discussion focused on the work. Haras
 | :--- | :--- | :--- |
 | **Git** + GitHub account | any recent | Fork, clone, PRs |
 | **Node.js** | **≥ 20** (CI uses 22) | Site, simulator, WASM build scripts, Node tests |
-| **Blood compiler** | **0.0.26** (pinned in `workspace.blood`) | `xr-engine/` world/game packages → WASM + ARM64 |
+| **Blood compiler** | **0.0.28** (pinned in `workspace.blood`) | `xr-engine/` world/game packages → WASM + ARM64 |
 | **Clang + LLD (`wasm-ld`)** | Clang 19+ | WebAssembly builds |
 | **g++ / Clang++** | C++20-capable | Host compile audit of C++20 engine headers |
 | **JDK** | **21** (Kotlin `jvmTarget = 17`) | Android/Kotlin builds |
@@ -42,18 +42,18 @@ git remote add upstream https://github.com/nearbycoder/blood-aura.git
 git checkout -b feat/short-description
 ```
 
-### Install the Blood compiler (0.0.26)
+### Install the Blood compiler (0.0.28)
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/5e39bf1df33b6f948a10ad29dc8060682bf0233d/tools/install/install.sh
-echo "274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3  install.sh" | sha256sum --check
-sh install.sh --version 0.0.26
+curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/c3b7430d145ebedb7248e0b92a86780d14c8c211/tools/install/install.sh
+echo "29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251  install.sh" | sha256sum --check
+sh install.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 blood --version
 blood pkg fetch
 ```
 
-`workspace.blood` pins `toolchain: "0.0.26"`. Blood fetches the pinned version if you have another installed. The build scripts look for `blood` on `PATH` or via `BLOOD_BIN=/path/to/blood`.
+`workspace.blood` pins `toolchain: "0.0.28"`. Blood fetches the pinned version if you have another installed. The builders use `~/.blood/bin/blood` by default. Set `BLOOD_BIN=/path/to/blood` for a custom installation. Run `npm run doctor` from the project root to check the active compiler.
 
 ### Quick verification commands
 
@@ -63,9 +63,9 @@ All commands run from the repository root with **zero npm runtime dependencies**
 | :--- | :--- | :--- |
 | `npm run verify:all` | `verify:site` → `verify:lighthouse --strict` (100/100 budget gate) → `verify:security --strict` → `bench:xr` → `npm test` | Before every PR / release candidate |
 | `npm run preflight` | Unified release gate (`scripts/release-preflight.mjs`) running 5 in-process gates: site verification, Lighthouse budget (`≥ 95`), security audit (Grade A+ / `ok`), site manifest freshness, and the 9-WASM benchmark gate (`--fast` skips the benchmark) | Before tagging a release or merging release work |
-| `npm run doctor` | Environment health report (`scripts/doctor.mjs`): Node, Blood 0.0.26, Clang/wasm-ld, g++, JDK, Android SDK/NDK, CMake, Gradle, ADB. Add `-- --strict` to exit non-zero on required failures | After cloning or changing your toolchain |
+| `npm run doctor` | Environment health report (`scripts/doctor.mjs`): Node, Blood 0.0.28, Clang/wasm-ld, g++, JDK, Android SDK/NDK, CMake, Gradle, ADB. Add `-- --strict` to exit non-zero on required failures | After cloning or changing your toolchain |
 | `npm run bench:xr` | Unified 120 Hz benchmark + memory-leak regression gate (`tools/bench-all-xr.mjs`) across every `site/xr/*.wasm`: zero WASM page growth after warm-up, p99 ≤ 50% of the refresh budget | After changing any XR world, host, or engine |
-| `npm run build:xr` | Builds all Blood 0.0.26 worlds via `tools/build-all-xr.mjs` into `site/xr/*.wasm` and validates `\0asm` magic/version, sizes and digests | After changing `xr-engine/` |
+| `npm run build:xr` | Builds all Blood 0.0.28 worlds via `tools/build-all-xr.mjs` into `site/xr/*.wasm` and validates `\0asm` magic/version, sizes and digests | After changing `xr-engine/` |
 | `npm run dev:xr` | LAN-only watch → rebuild → HTTP + SSE hot-reload server (`scripts/dev-bloodxr.mjs`) for on-device iteration. e.g. `npm run dev:xr -- --world solar --host 192.168.1.40 --port 7788` | While live-editing a world on XREAL Aura |
 
 Focused gates used during development:
@@ -144,13 +144,14 @@ AURA_REQUIRE_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 node --test tests/android-worlds
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 blood pkg lock                 # after adding/changing a package dependency
-blood check xr-engine          # typecheck + ownership
-blood test xr-engine           # unit tests in the package
+blood check xr-engine --frozen # typecheck the main stage and check ownership
+blood test xr-engine --frozen  # test stage handles and panel isolation
+(cd xr-engine/pulse && blood test . --frozen)  # test one standalone world
 blood guide                    # offline language guide
 blood guide traps
 ```
 
-Do not run `blood check` and `blood test` concurrently — the workspace lock makes one refuse.
+Run `blood check` and `blood test` sequentially in a workspace. Each standalone world has its own workspace. [Android CI](.github/workflows/android-ci.yml) runs the main stage tests and each world with a `*_tests.blood` file after `npm run build:xr`.
 
 ---
 
@@ -167,8 +168,8 @@ Do not run `blood check` and `blood test` concurrently — the workspace lock ma
 | `android/native-neutts/` | C++/JNI NeuTTS Mini 1 bridge (`neutts.h`), Q8_0 model manager, 24 kHz low-latency player, voice cloning, fallback synth |
 | `android/native-bloodxr/` | JNI/OpenXR Blood XR host (`libbloodxr_host.so`), `bxr.abi` dlopen loader, Kotlin bridge, 9-world catalog, header-only C++20 perf/Vulkan engine headers |
 | `android/app/` | Android XR entry point, Jetpack XR shell, runtime wiring, platform actions (launch apps, refresh, brightness, captures) |
-| `xr-engine/` | Blood 0.0.26 root stage (`stage.blood`, `commands.blood`, `exports.blood`, `package.blood`) → `blood-aura.wasm` + ARM64 |
-| `xr-engine/<world>/` | Self-contained Blood 0.0.26 mini-game worlds: `pulse/`, `cinema/`, `zen/`, `solar/`, `beats/`, `whiteboard/`, `tabletop/`, `cyberdeck/` |
+| `xr-engine/` | Blood 0.0.28 root stage (`stage.blood`, `commands.blood`, `exports.blood`, `package.blood`) → `blood-aura.wasm` + ARM64 |
+| `xr-engine/<world>/` | Self-contained Blood 0.0.28 mini-game worlds: `pulse/`, `cinema/`, `zen/`, `solar/`, `beats/`, `whiteboard/`, `tabletop/`, `cyberdeck/`, `earth/`, `synth/`, `studio3d/` |
 | `vendor/blood-xr/` | Vendored Blood XR engine packages (`engine/*`), JS host (`host/*`), native build helpers (`native/*`) |
 | `site/` | GitHub Pages showcase, PWA (`manifest.webmanifest`, `sw.js`), live spatial simulator, 18-lab Labs Hub, voice console, generated `site/xr/` |
 | `scripts/` | `doctor.mjs`, `dev-bloodxr.mjs`, `release-preflight.mjs`, `setup-neutts.mjs`, `sideload-aura.mjs` |
@@ -211,9 +212,9 @@ shared/protocol/aura_commands.json
 
 ---
 
-## 4. Authoring New Blood 0.0.26 XR Worlds
+## 4. Authoring New Blood 0.0.28 XR Worlds
 
-Every XR world is a **Blood 0.0.26** package with its own workspace, exported `bxr.abi` v1 contract, and a matching builder script. The nine shipped worlds live under `xr-engine/`:
+Each world exports `bxr.abi` v1 and has a matching builder. The main stage uses the root workspace. The other 11 worlds pin the same compiler in their own `workspace.blood` files.
 
 | World | Source directory | Output | Role |
 | :--- | :--- | :--- | :--- |
@@ -226,6 +227,9 @@ Every XR world is a **Blood 0.0.26** package with its own workspace, exported `b
 | Aura Whiteboard | `xr-engine/whiteboard/` | `site/xr/aura-whiteboard.wasm` | Additive canvas / sketches |
 | Aura Tabletop | `xr-engine/tabletop/` | `site/xr/aura-tabletop.wasm` | Spatial chess tabletop |
 | Aura Cyberdeck | `xr-engine/cyberdeck/` | `site/xr/aura-cyberdeck.wasm` | Dev telemetry cockpit |
+| Aura Earth | `xr-engine/earth/` | `site/xr/aura-earth.wasm` | Interactive globe |
+| Aura Synth | `xr-engine/synth/` | `site/xr/aura-synth.wasm` | Modular synthesizer |
+| Aura Studio 3D | `xr-engine/studio3d/` | `site/xr/aura-studio3d.wasm` | Voxel sculpting |
 
 ### Recipe: add a new world
 
@@ -449,7 +453,7 @@ Release builds use R8 to optimize code and shrink resources. The release APK con
 
 ## 7. Testing Notes & Debugging
 
-- **Node tests** use `node --test`. The `npm run test:xr` suites (`xr-engine`, `aura-pulse`, `aura-cinema`) invoke their `tools/build-*.mjs` builders in `before` hooks, so the Blood 0.0.26 compiler plus Clang/wasm-ld are required for them; `tests/cpp-headers-audit.test.mjs` requires `g++` on `PATH` for its live C++20 compile. Protocol/site tests don't need the Blood compiler.
+- **Node tests** use `node --test`. The `npm run test:xr` suites (`xr-engine`, `aura-pulse`, `aura-cinema`) invoke their `tools/build-*.mjs` builders in `before` hooks, so the Blood 0.0.28 compiler plus Clang/wasm-ld are required for them; `tests/cpp-headers-audit.test.mjs` requires `g++` on `PATH` for its live C++20 compile. Protocol/site tests don't need the Blood compiler.
 - **Site simulator tests** (`tests/site.test.mjs`, `tests/labs-hub.test.mjs`, `tests/web-labs-integration.test.mjs`) run without a browser using a lightweight mock DOM. Use `npm run serve:site` for manual testing at `http://localhost:4173`; click **Load Native Blood XR Engine** to validate the wasm/host link. Use DevTools → Application → Service Workers → Offline to verify the PWA.
 - **Android tests** run on the JVM (`testDebugUnitTest`); `android/local.properties` is machine-specific and ignored. Native builds need the NDK/CMake versions listed above. Use `adb logcat` tags `AuraPlatform`, `BloodXrHost`, `AuraVoice` to debug on-device. If a test needs optional allocation probes, guard `java.lang.management.*` via `runCatching` reflection only; never hard-import JDK management APIs into Android unit tests.
 - **Blood checks:** `blood check` catches ownership/type errors; `blood test -k <name> --show-output` shows `dbg` prints; `blood guide traps` explains common runtime traps. Remember `blood check` and `blood test` cannot run simultaneously.

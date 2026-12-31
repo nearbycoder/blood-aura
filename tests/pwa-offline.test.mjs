@@ -9,13 +9,14 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { BLOOD_VERSION } from '../tools/blood-workspace.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = join(ROOT, 'site');
 const ORIGIN = 'https://blood-aura.test';
 const BASE = `${ORIGIN}/`;
 const SW_PATH = join(SITE, 'sw.js');
-const CACHE = 'blood-aura-v' + JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+const CACHE = 'blood-aura-v' + JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version + '-blood-' + BLOOD_VERSION;
 const SHELL = CACHE + '-shell';
 const WASM = CACHE + '-wasm';
 const SW_SOURCE = readFileSync(SW_PATH, 'utf8');
@@ -358,7 +359,7 @@ test('activate purges stale blood-aura caches and claims clients', async () => {
   assert.equal(sw.getClaimCount(), 1, 'clients.claim should be invoked');
 });
 
-test('fetch: same-origin WASM is cache-first with background revalidation', async () => {
+test('fetch: same-origin WASM is cache-first with background revalidation', { timeout: 5000 }, async () => {
   const wasmUrl = abs('./xr/aura-solar.wasm');
   const cachedResponse = new MockResponse('wasm-v1', {
     headers: { 'Content-Type': 'application/wasm' }

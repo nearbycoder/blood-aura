@@ -15,6 +15,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NEUTTS_AAR_PATH, NEUTTS_BUILD_STEPS } from './setup-neutts.mjs';
 import { BUNDLED_XR_WORLDS } from '../site/js/protocol-data.js';
+import { BLOOD_VERSION } from '../tools/blood-workspace.mjs';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -181,22 +182,22 @@ function checkNode(env) {
 export function checkBlood(env) {
   const home = envHomedir(env);
   const expected = join(home, '.blood/bin/blood');
-  const candidates = [];
-  if (env.BLOOD_BIN) candidates.push(resolve(env.BLOOD_BIN));
-  candidates.push(expected);
-  const fromPath = findOnPath('blood', env);
-  if (fromPath) candidates.push(fromPath);
-
-  const executable = candidates.find((candidate) => isExecutable(candidate));
-  if (!executable) {
+  const fix = `Verify install.sh as described in CONTRIBUTING.md, then run sh install.sh --version ${BLOOD_VERSION} and check BLOOD_BIN.`;
+  // The builders honor an explicit BLOOD_BIN even when it is missing.
+  const executable = env.BLOOD_BIN
+    ? (env.BLOOD_BIN.includes('/') ? resolve(env.BLOOD_BIN) : findOnPath(env.BLOOD_BIN, env))
+    : (isExecutable(expected) ? expected : findOnPath('blood', env));
+  if (!executable || !isExecutable(executable)) {
     return {
       id: 'blood',
       name: 'Blood compiler',
       required: true,
       status: 'fail',
-      path: expected,
-      detail: `not found (expected ${expected} or \`blood\` on PATH)`,
-      fix: 'curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh && export PATH="$HOME/.blood/bin:$PATH"',
+      path: env.BLOOD_BIN || expected,
+      detail: env.BLOOD_BIN
+        ? `BLOOD_BIN is missing or not executable: ${env.BLOOD_BIN}`
+        : `not found (expected ${expected} or \`blood\` on PATH)`,
+      fix,
     };
   }
 
@@ -209,19 +210,21 @@ export function checkBlood(env) {
       status: 'fail',
       path: executable,
       detail: `failed to run \`${executable} --version\`: ${result.output || result.error?.message || 'unknown error'}`,
-      fix: 'curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh && export PATH="$HOME/.blood/bin:$PATH"',
+      fix,
     };
   }
-  const firstLine = result.output.split(/\r?\n/)[0]?.trim() ?? 'blood';
-  const versionMatch = firstLine.match(/blood\s+(\S+)/i);
+  const versionMatch = result.output.match(/^blood (\S+).*$/im);
+  const version = versionMatch?.[1];
+  const matches = version === BLOOD_VERSION;
   return {
     id: 'blood',
     name: 'Blood compiler',
     required: true,
-    status: 'pass',
-    version: versionMatch?.[1] ?? undefined,
+    status: matches ? 'pass' : 'fail',
+    version,
     path: executable,
-    detail: firstLine,
+    detail: matches ? versionMatch[0] : `Expected Blood ${BLOOD_VERSION} from workspace.blood, found ${version ?? 'an unknown version'}`,
+    ...(!matches && { fix }),
   };
 }
 

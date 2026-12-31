@@ -1,4 +1,4 @@
-// Blood Aura — Compiled Blood 0.0.26 WASM XR Benchmark Charts.
+// Blood Aura — Compiled Blood 0.0.28 WASM XR Benchmark Charts.
 //
 // Zero-dependency ES module powering interactive SVG/HTML benchmark
 // visualizations for all 12 real compiled Blood XR worlds in `site/xr/`.
@@ -30,10 +30,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Blood Aura Stage',
       shortLabel: 'Blood Aura',
       targetHz: 120,
-      meanUs: 8.0,
-      p99Us: 11.6,
-      rawBytes: 266527,
-      gzipKb: 98.697,
+      meanUs: 8.8,
+      p99Us: 14.9,
+      rawBytes: 259882,
+      gzipKb: 98.984,
       pageGrowth: 0,
     },
     {
@@ -41,10 +41,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Pulse',
       shortLabel: 'Aura Pulse',
       targetHz: 120,
-      meanUs: 6.0,
-      p99Us: 8.9,
-      rawBytes: 156520,
-      gzipKb: 59.43,
+      meanUs: 6.3,
+      p99Us: 10.0,
+      rawBytes: 148581,
+      gzipKb: 57.938,
       pageGrowth: 0,
     },
     {
@@ -52,10 +52,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Cinema',
       shortLabel: 'Aura Cinema',
       targetHz: 90,
-      meanUs: 13.3,
-      p99Us: 17.8,
-      rawBytes: 254663,
-      gzipKb: 94.19,
+      meanUs: 13.8,
+      p99Us: 22.5,
+      rawBytes: 246246,
+      gzipKb: 93.99,
       pageGrowth: 0,
     },
     {
@@ -63,10 +63,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Zen Garden',
       shortLabel: 'Zen Garden',
       targetHz: 90,
-      meanUs: 11.0,
-      p99Us: 14.6,
-      rawBytes: 173651,
-      gzipKb: 67.862,
+      meanUs: 11.8,
+      p99Us: 17.2,
+      rawBytes: 167094,
+      gzipKb: 66.984,
       pageGrowth: 0,
     },
     {
@@ -74,10 +74,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Solar Orrery',
       shortLabel: 'Solar Orrery',
       targetHz: 120,
-      meanUs: 5.9,
-      p99Us: 8.7,
-      rawBytes: 139679,
-      gzipKb: 55.348,
+      meanUs: 6.7,
+      p99Us: 10.9,
+      rawBytes: 138767,
+      gzipKb: 55.457,
       pageGrowth: 0,
     },
     {
@@ -85,10 +85,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Beat Grid',
       shortLabel: 'Beat Grid',
       targetHz: 120,
-      meanUs: 6.8,
-      p99Us: 11.1,
-      rawBytes: 153405,
-      gzipKb: 58.581,
+      meanUs: 7.2,
+      p99Us: 13.6,
+      rawBytes: 146946,
+      gzipKb: 57.628,
       pageGrowth: 0,
     },
     {
@@ -96,10 +96,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Whiteboard 3D',
       shortLabel: 'Whiteboard',
       targetHz: 120,
-      meanUs: 5.5,
-      p99Us: 8.3,
-      rawBytes: 148569,
-      gzipKb: 56.932,
+      meanUs: 5.8,
+      p99Us: 9.7,
+      rawBytes: 145468,
+      gzipKb: 56.925,
       pageGrowth: 0,
     },
     {
@@ -107,10 +107,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Tabletop Chess',
       shortLabel: 'Tabletop',
       targetHz: 90,
-      meanUs: 5.4,
-      p99Us: 8.1,
-      rawBytes: 151443,
-      gzipKb: 58.921,
+      meanUs: 5.6,
+      p99Us: 9.3,
+      rawBytes: 143847,
+      gzipKb: 58.456,
       pageGrowth: 0,
     },
     {
@@ -118,10 +118,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Cyber Deck',
       shortLabel: 'Cyber Deck',
       targetHz: 120,
-      meanUs: 8.9,
-      p99Us: 13.1,
-      rawBytes: 184185,
-      gzipKb: 66.441,
+      meanUs: 9.3,
+      p99Us: 16.1,
+      rawBytes: 177303,
+      gzipKb: 66.224,
       pageGrowth: 0,
     },
     {
@@ -129,10 +129,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Earth',
       shortLabel: 'Earth',
       targetHz: 90,
-      meanUs: 6.6,
-      p99Us: 10.2,
-      rawBytes: 172039,
-      gzipKb: 64.435,
+      meanUs: 7.1,
+      p99Us: 11.6,
+      rawBytes: 167570,
+      gzipKb: 64.35,
       pageGrowth: 0,
     },
     {
@@ -140,10 +140,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Synth',
       shortLabel: 'Synth',
       targetHz: 120,
-      meanUs: 11.4,
-      p99Us: 14.9,
-      rawBytes: 154887,
-      gzipKb: 59.612,
+      meanUs: 12.6,
+      p99Us: 20.4,
+      rawBytes: 150623,
+      gzipKb: 59.226,
       pageGrowth: 0,
     },
     {
@@ -151,10 +151,10 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       name: 'Aura Studio 3D',
       shortLabel: 'Studio 3D',
       targetHz: 120,
-      meanUs: 6.8,
-      p99Us: 9.8,
-      rawBytes: 160749,
-      gzipKb: 62.328,
+      meanUs: 7.3,
+      p99Us: 12.4,
+      rawBytes: 157448,
+      gzipKb: 62.393,
       pageGrowth: 0,
     },
   ].map((entry) =>
@@ -165,7 +165,7 @@ export const WASM_BENCHMARK_DATASET = Object.freeze(
       gzipBytes: Math.round(entry.gzipKb * 1000),
       pageGrowthPages: entry.pageGrowth,
       workload: 'moving 6DoF head + dual 26-joint tracked hands',
-      engine: 'Blood XR 0.0.26',
+      engine: 'Blood XR 0.0.28',
     }),
   ),
 );
@@ -223,7 +223,8 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 function roundTo(value, digits = 2) {
   if (!Number.isFinite(value)) return 0;
   const factor = 10 ** digits;
-  return Math.round((value + Number.EPSILON) * factor) / factor;
+  // The average of decimal samples can land one ULP below a rounding boundary.
+  return Math.round((value + Number.EPSILON * Math.abs(value)) * factor) / factor;
 }
 
 export function escapeHtml(value) {
@@ -1595,7 +1596,7 @@ function renderSummaryChips(summary, baseCount) {
     ? `${summary.maxHeadroomWorld.name} · ${summary.maxHeadroomWorld.ratio.toFixed(1)}×`
     : '—';
   const chips = [
-    ['Compiled worlds', `${baseCount} WASM · Blood XR 0.0.26`, ''],
+    ['Compiled worlds', `${baseCount} WASM · Blood XR 0.0.28`, ''],
     ['Total raw', `${formatInt(summary.totalRawBytes)} B · ${summary.totalRawMb.toFixed(2)} MB`, ''],
     ['Total gzip', `${formatKb(summary.totalGzipKb)} · ${formatInt(summary.totalGzipBytes)} B`, 'is-cyan'],
     ['Fastest mean', fastest, ''],
@@ -1836,7 +1837,7 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
         ? `${filterLabelDisplay}${visible.length} world${visible.length === 1 ? '' : 's'} · ${hasLive ? 'This device · Mean and p99 of per-update batch averages, including simulated input.' : 'Median of 7 runs of 3,000 WASM updates in Node 26.10.0.'}`
         : 'No worlds match the active filter.';
     const sizeTitle = 'Raw vs Gzip WASM Footprint';
-    const sizeSubtitle = 'Blood 0.0.26 · Raw and gzip level 9 sizes in decimal KB.';
+    const sizeSubtitle = 'Blood 0.0.28 · Raw and gzip level 9 sizes in decimal KB.';
     const headroomTitle = 'Refresh Budget Utilization';
     const headroomSubtitle = "p99 and mean frame time as a share of each world's 120 Hz / 90 Hz budget.";
 
@@ -1881,10 +1882,10 @@ export function mountWasmBenchCharts(containerEl, options = {}) {
       ? `Probe #${state.probeRuns} · ${liveResultCount}/${baseEntries.length} worlds timed live`
       : 'Baseline from tools/bench-all-xr.mjs');
 
-    const html = `<div class="wbc-root" data-wbc-root data-wbc-metric="${escapeHtml(state.metric)}" data-wbc-filter="${escapeHtml(state.filter)}" data-wbc-live="${hasLive ? 'true' : 'false'}" data-wbc-engine="${usingDataset ? 'blood-xr-0.0.26' : 'custom'}">
+    const html = `<div class="wbc-root" data-wbc-root data-wbc-metric="${escapeHtml(state.metric)}" data-wbc-filter="${escapeHtml(state.filter)}" data-wbc-live="${hasLive ? 'true' : 'false'}" data-wbc-engine="${usingDataset ? 'blood-xr-0.0.28' : 'custom'}">
   <header class="wbc-head">
     <div class="wbc-head-copy">
-      <span class="wbc-kicker">Blood XR 0.0.26 · ${baseEntries.length} compiled WASM XR worlds</span>
+      <span class="wbc-kicker">Blood XR 0.0.28 · ${baseEntries.length} compiled WASM XR worlds</span>
       <h2 class="wbc-title">Compiled WASM <span class="wbc-title-accent">Benchmark Atlas</span></h2>
       <p class="wbc-lede">Measure compiled world updates with a simulated headset and two tracked hands. Rendering, display latency and hardware tracking are excluded.</p>
     </div>

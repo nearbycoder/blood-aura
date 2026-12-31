@@ -3,10 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { ABIS, ROOT, WORLDS, check, libraryName, libraryPath } from '../tools/android-worlds.mjs';
+import { ABIS, ROOT, WORLDS, check, libraryName, libraryPath, sourceHash } from '../tools/android-worlds.mjs';
+import { BLOOD_VERSION, readBloodVersion, stageBloodWorkspace } from '../tools/blood-workspace.mjs';
 import { HEADER, generate } from '../tools/android-shaders.mjs';
 import { verifyManifest, verifyNativeLibrary, verifyWeb } from '../tools/verify-release.mjs';
 import { PICTURES, buildPreview, pictureName, startPitches } from '../tools/android-world-pictures.mjs';
@@ -18,6 +19,39 @@ const has = (command) => spawnSync(command, ['--version'], { stdio: 'ignore' }).
 
 test('the Android libraries were built from the worlds as they are now', () => {
   assert.deepEqual(check(), []);
+});
+
+test('standalone and staged worlds share the compiler and math lock with Android', (t) => {
+  const lock = read('package.lock');
+  assert.ok(lock.includes(`ref: "refs/tags/v${BLOOD_VERSION}"`));
+  for (const { source } of WORLDS) {
+    if (source === 'xr-engine') continue;
+    assert.equal(readBloodVersion(path.join(ROOT, source)), BLOOD_VERSION, source);
+    // Cinema is staged alongside the shared engine, without a separate package.lock.
+    if (source !== 'xr-engine/cinema') assert.equal(read(`${source}/package.lock`), lock, source);
+  }
+  const dir = mkdtempSync(path.join(tmpdir(), 'aura-staged-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const member of ['world', 'xr-engine/cinema']) {
+    stageBloodWorkspace(dir, member);
+    assert.equal(readBloodVersion(dir), BLOOD_VERSION);
+    assert.equal(readFileSync(path.join(dir, 'package.lock'), 'utf8'), lock);
+  }
+});
+
+test('a compiler or dependency change invalidates the native library fingerprint', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aura-source-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const world = { source: 'xr-engine' };
+  for (const file of ['vendor/blood-xr/engine', 'xr-engine/package.blood', 'workspace.blood', 'package.lock']) {
+    cpSync(path.join(ROOT, file), path.join(dir, file), { recursive: true });
+  }
+  const initial = sourceHash(dir, world);
+  for (const file of ['workspace.blood', 'package.lock']) {
+    writeFileSync(path.join(dir, file), read(file).replace(BLOOD_VERSION, '0.0.0'));
+    assert.notEqual(sourceHash(dir, world), initial, file);
+    writeFileSync(path.join(dir, file), read(file));
+  }
 });
 
 test('each world library matches its processor and supports 16 KB pages', () => {

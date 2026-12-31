@@ -1,87 +1,87 @@
 {
   "worlds": {
     "blood-aura": {
-      "source": "d8b0906748b74db3cb30b5f3403997acbd3e435a8a309247477e63e9e45bd946",
+      "source": "683f0b1b38186589e7075d1d61726c98e26936da9fc82baddfb94272299707f3",
       "libraries": {
-        "arm64-v8a": "63a42cca879a9ac066bfbef26fd0d40aca310b0c07bb4faaf80fe4f31c2d07f2",
-        "x86_64": "9539ee6c4353831397f6d2245df26d5da01e137cd96c9fe132f500e0a013f1e5"
+        "arm64-v8a": "9b4f0214826efb362ac4d61ed0c3c3e21d118143e6131319f47fd5f2ef5c9782",
+        "x86_64": "9f8a2018d813e2c100537d5cc11e3795abf3eeab37086d7140eee40c65fb9d04"
       }
     },
     "aura-pulse": {
-      "source": "9680f12caba19f75c104b1d971907e8dc97775686f0c896dd0d5c8b2a09bf723",
+      "source": "11509bd5ccef3c8fda6a24e9fd5c19f9efdf2d7a3b40131f4d1917dfa1ba6538",
       "libraries": {
-        "arm64-v8a": "62fe1329d4256443a327f477e2b707dce6b34eadb491e80a40d12538ab9b3aaf",
-        "x86_64": "a07b20077aef960217e1cc71b20f6efeaf1bd819cb622d14ebaa2d4fef51d0d2"
+        "arm64-v8a": "3c8f5545c561d7f88a12e99f10e4789701a0559bc6c1a52584a2a7ee0f57fc87",
+        "x86_64": "6e29482aa260ec293efd1a9d8bb5307ca0908055ac4c0c444af26130590d9a9c"
       }
     },
     "aura-cinema": {
-      "source": "724636f8389133d5c42833427f670b49231732722767bc4ae7134f773d51f760",
+      "source": "4ce5d642dd173a0d8f23492f46ab1661bb05bba7ce947e864b3f931d607b4c5e",
       "libraries": {
-        "arm64-v8a": "42ed924eb3aa0343c23a1efae792baefb5d335cc4cea51517f272e3c710e57a7",
-        "x86_64": "c47cedbbe01877aedb1c1e9a368a2087fe45a10799786c6566aa3bee88f51e4c"
+        "arm64-v8a": "3a3ddd55edd2b8e40a760562623ed9927bd222e0a6385842a990b7b1f27e8050",
+        "x86_64": "bc38f331580d5f670161c395d19fe4829d888ad7af8f3536dc1562e73bed2fb5"
       }
     },
     "aura-zen": {
-      "source": "c7d66b4a1d4b25b4a3a8da6a34652dab166d187afc657af7fba97c7f997ccbfa",
+      "source": "fb4521657a4b53346566fd860f146fac1600687b1d03d52fbfbef2985c8e3fb7",
       "libraries": {
-        "arm64-v8a": "167fcd17ae52a00e54be79604c8c74ed13af2b0621db7e2cad3caf403aa18cb5",
-        "x86_64": "6955b5290f2019d91f8d9e4ec2f3f43b51d51cce9961e80f12c42c09f29c69ed"
+        "arm64-v8a": "e45a576527bcba9dcb920df9c9d5b8f52b308c78b56b69b3c58533f805fde486",
+        "x86_64": "d485c6c7097b176cdb52ee430dfb98ca63450d9e4b4a578d9e3a6add1b218cfd"
       }
     },
     "aura-solar": {
-      "source": "c6a71207d0aea14e01c0f1487ff95e74fb843dabc54cb9c34e93569bc84ae5e3",
+      "source": "568f00fce6864eb34d3feea2c417c337909b37575ddb0e043c4b04556ef59f0f",
       "libraries": {
-        "arm64-v8a": "7274605f5f6b3b26adcd26b502f4bf6cf71ff256088292dd3369ba7e9c9edda7",
-        "x86_64": "ef8261c259650f1ec5f938d7718965bd26db1ef776ed6836ca467c5a8cc2874e"
+        "arm64-v8a": "1f60f651ee610d34ce72f25438cde6d425b3ecf0a00c5304ccbb228f5b58f731",
+        "x86_64": "28cb93858edf6fa7c694a937b1e5031b48aba9bad95453ee5ee7acc70182e143"
       }
     },
     "aura-beats": {
-      "source": "e781ee1e34439bdca3be15b114ac0ad0ffdb45ecead6be29f4f8a1298559c4bc",
+      "source": "243ea82c4ecd9ba2a2601b8c55c6a8c52de659c3b94c1d09b11d3804fdb7fbc4",
       "libraries": {
-        "arm64-v8a": "33a11841d9a8d6b6beded602b946bf106fe4d650f5614acb5790d9511d20cf26",
-        "x86_64": "acaa9283cd2a9cf49face4c68147c6de91a442f958ca7ee951d49774cc90a188"
+        "arm64-v8a": "f338d46e1d5433df3575f8e39022d0c6bc1b31deb7a0cef1462c2cb06dd6735c",
+        "x86_64": "cf1b495fa14367ca7bda2a899da4d78fea5f37c79c093c7e03ab14a553a84026"
       }
     },
     "aura-whiteboard": {
-      "source": "46ca3d0969d7b5ef8cc25f7c9e2cd40c3d8eaa6d5acaf85f54e005af8ae02af3",
+      "source": "b62bfcd403fcfbb38e8d20f9128fe73b8b89c866c734d745daedc3542592b16a",
       "libraries": {
-        "arm64-v8a": "6f7d657ef339943b449778c4bd62c22d9c73ff00f9376d73535172cedc90fa97",
-        "x86_64": "9b6419228eaef559612043a11129fd2ac43e65b091cf4ce9974257c21ad56a1b"
+        "arm64-v8a": "c4fde58fc77bba065de7684bc1f102504745817d53f9ae503d2bebe9890811f6",
+        "x86_64": "621570a47a042ad469997683216dd367fbd27805e7ad09db4ea00258fb0f7e4f"
       }
     },
     "aura-tabletop": {
-      "source": "7f8333477366f05533a9ad633bf90baf24f73cc5ee20240523f72b529933093d",
+      "source": "e410b65cbed94f51dc745e8c63a326d69f32ce8b8f0c5002cd911efb623404ff",
       "libraries": {
-        "arm64-v8a": "1ab248deb4fcfcb1c5d0b07f4eeee36075cfa3695c5cb4a1ed15da1e2b0dc63e",
-        "x86_64": "672f6d5e8bd5e318c043bfa8284bb4e0cd489019d0f147fd03ac5a8e06760526"
+        "arm64-v8a": "cc59bc816faa34f1b108bb5234da7e59b48da893f0db2444ae22f5876c78128e",
+        "x86_64": "3383f26990596f031ef7a531d2da0a83216d99e388f546944a18cd04e8ace2e0"
       }
     },
     "aura-cyberdeck": {
-      "source": "e6d6aa4f3f7d4c5e1768168a0fb4a268ccf59986059aa7959ff26ad6a9c3e4e6",
+      "source": "425af9c3442fac4d9c48d5979ca7f5ac3668272b24f95b2f2159f6497f69c462",
       "libraries": {
-        "arm64-v8a": "8cbe03101a42b155659f1c06be39e3b13c27033b9d48ed831c805f856161e35f",
-        "x86_64": "e2e02dad81c98029859e956a999c0ef9b1cc3f03349e124ff54db3006088c054"
+        "arm64-v8a": "df18cb6e8f6cd4adf28270fba9d799d2c440d2d8bffed8c9a2efe1e9c6aefb60",
+        "x86_64": "b0145bf2b27eb0c27c6a2069984cc95b4cc3c26d902b544fc02273912ef8e97c"
       }
     },
     "aura-earth": {
-      "source": "c0b2a138d3ca211290e12a7e37e2ea6dceb4190c96e99504d7ca010fab706bbd",
+      "source": "a2ee03f697a70d8b21b7af178425d9e6be322046b0d66cba9c879d09dd43eb25",
       "libraries": {
-        "arm64-v8a": "910d0150acde5b21f403ef03b759e6c57c5c95d4682be67873030d113d819ef6",
-        "x86_64": "ba576df7174a3f258b1689da4d794e479586f3eaf2da3c6e34d6dab6f458f604"
+        "arm64-v8a": "25afd4111771ad4e8fa73d8d55b38c894644b91de9cf993ef2c9e5cd491d9e42",
+        "x86_64": "2fe4a104da72f8f3a351114fb1e71ded4a63404b39d42b3a2b8fbdc132c8249b"
       }
     },
     "aura-synth": {
-      "source": "fa883ae724b8004ed85e2cccf6631aaef72df6bc655826762ed6935e095917c4",
+      "source": "90000ef1f8d8cd3c1b6209f23bb76cf44775a7964c9d80f5e2ca1ced0bdbf5bc",
       "libraries": {
-        "arm64-v8a": "7af71ed14e816d8d0b9717150f73e3626c2ee3415d05d7fda57e98750cd78017",
-        "x86_64": "e772f2d05e8b5b294be7bdc7cb8da399a64cf75ee32af7c93398359238bafe49"
+        "arm64-v8a": "db2ab77f0c10a75fcaee978763b4f28f8f85566a1d0256a94236d0220920b120",
+        "x86_64": "8abdf6b0c9c5767bd65e9928c531b77bc28f1d7401f363aaa7734d4b10b6d14c"
       }
     },
     "aura-studio3d": {
-      "source": "02ebbbde86a6cf0fbebd01747cd96be447cb54878b8eb0e9e5836b6213e1aaad",
+      "source": "f63fe40066bf2c6580faa29daf0c68b2f3c38fc82f1691f187585db2716f9e4c",
       "libraries": {
-        "arm64-v8a": "303401a0662c38d83edf0ff0327e9134a992fcdd2f19c0a593055d80cc93ff2a",
-        "x86_64": "91a18ed5a094f27499998299f49ef4b67e47a88d0e649df65601594ffb863f1f"
+        "arm64-v8a": "d96a8209aa259f41256e8a279d773ad107ee6484ac2c2f69c7bbcc08af686874",
+        "x86_64": "e26ee8f7346bdefdf313f3e83d1c44e8beb030e9f48fe2b2a4882f5a4778280c"
       }
     }
   }

@@ -2,6 +2,7 @@
   "schemaVersion": "1.0.0",
   "project": "Blood Aura",
   "protocolVersion": "1.0.0",
+  "bloodVersion": "0.0.28",
   "commandsCount": 24,
   "modesCount": 5,
   "wasmWorldsCount": 12,
@@ -9,90 +10,90 @@
     {
       "id": "aura-beats",
       "file": "aura-beats.wasm",
-      "rawBytes": 153405,
-      "gzipBytes": 58581,
-      "sha256": "6eb460bf9c18d1b940b0541278629deeb8b216cdfc3c8c63ae5982caba612531"
+      "rawBytes": 146946,
+      "gzipBytes": 57628,
+      "sha256": "78586356e2bb9781c7f20e38e47ef80d69099ee6ddce56b6038791547ba3b9b1"
     },
     {
       "id": "aura-cinema",
       "file": "aura-cinema.wasm",
-      "rawBytes": 254663,
-      "gzipBytes": 94190,
-      "sha256": "8619826d142e8b10e84f1365c2a8f30fb5e51a62794570c60b7108711859d947"
+      "rawBytes": 246246,
+      "gzipBytes": 93990,
+      "sha256": "696d86e4e51bed616c2013a6001880322324f75295e1fe253ca5c115289230cf"
     },
     {
       "id": "aura-cyberdeck",
       "file": "aura-cyberdeck.wasm",
-      "rawBytes": 184185,
-      "gzipBytes": 66441,
-      "sha256": "1ae603d7ea5b73d77ecdf8292eb2b1643937f487344b36d908577423b88777ac"
+      "rawBytes": 177303,
+      "gzipBytes": 66224,
+      "sha256": "0bacf962c7c8d861c9e84b5eeeb5401270628bd815ae5501dcf8b258bdbcbac4"
     },
     {
       "id": "aura-earth",
       "file": "aura-earth.wasm",
-      "rawBytes": 172039,
-      "gzipBytes": 64435,
-      "sha256": "822a3583c180f9e0b2c941f6b993b56ff1ba4fb844809ff2f9323bc357409005"
+      "rawBytes": 167570,
+      "gzipBytes": 64350,
+      "sha256": "740d4097d4691a4f1be08308901236b723001105b2108a427978d93ee00cd944"
     },
     {
       "id": "aura-pulse",
       "file": "aura-pulse.wasm",
-      "rawBytes": 156520,
-      "gzipBytes": 59430,
-      "sha256": "f0270a2b6a4348b06ca5c9e911b20342a4f556693292bd2ba5173fb19ab5aa3b"
+      "rawBytes": 148581,
+      "gzipBytes": 57938,
+      "sha256": "f6405e979abc2565a682db04e533df25592551e9eca17b44a26392a9e1e3cddf"
     },
     {
       "id": "aura-solar",
       "file": "aura-solar.wasm",
-      "rawBytes": 139679,
-      "gzipBytes": 55348,
-      "sha256": "cb26eb0c417194120325b317467e3bcce63987f4693c45240f41c3a76c65505e"
+      "rawBytes": 138767,
+      "gzipBytes": 55457,
+      "sha256": "a4096592348307dd54fd37034b19dd22af9ca9355e92e7bdd50a38e51d1b91ac"
     },
     {
       "id": "aura-studio3d",
       "file": "aura-studio3d.wasm",
-      "rawBytes": 160749,
-      "gzipBytes": 62328,
-      "sha256": "ea7ee0f49fe927da9610b9d0d4e0d866036768ecf03d2332e95e32d35d9ac858"
+      "rawBytes": 157448,
+      "gzipBytes": 62393,
+      "sha256": "f7cbc5170f931dad966e4dae8248eaf340fcffc19da753077a3a25db26eea0a0"
     },
     {
       "id": "aura-synth",
       "file": "aura-synth.wasm",
-      "rawBytes": 154887,
-      "gzipBytes": 59612,
-      "sha256": "2a75cc3219c2359249e9b0b47fa8ba68379ca08e08b230904fe4ca350a550cee"
+      "rawBytes": 150623,
+      "gzipBytes": 59226,
+      "sha256": "3783ff8104016ea7ea99cc6c10eeb2bf2defd72cd61bbe65fc8a18e2df734277"
     },
     {
       "id": "aura-tabletop",
       "file": "aura-tabletop.wasm",
-      "rawBytes": 151443,
-      "gzipBytes": 58921,
-      "sha256": "93e45d65e0cf0723b6ac10ff73f41c33f3802aab284c90c7f8b73ba9e4c66c49"
+      "rawBytes": 143847,
+      "gzipBytes": 58456,
+      "sha256": "b58cfb0bc0272cfcce819b8106366af5f3c2ef972c7a173fa831b7a2dfd0663c"
     },
     {
       "id": "aura-whiteboard",
       "file": "aura-whiteboard.wasm",
-      "rawBytes": 148569,
-      "gzipBytes": 56932,
-      "sha256": "bd98569e12e7132abb2ab921dc5150b4ca428c9e36af5f7947b96d523be6d9dc"
+      "rawBytes": 145468,
+      "gzipBytes": 56925,
+      "sha256": "34fa66127ee819682a8785e9c5993ed148c2f9420ca0ae8bce6971e2b49128d9"
     },
     {
       "id": "aura-zen",
       "file": "aura-zen.wasm",
-      "rawBytes": 173651,
-      "gzipBytes": 67862,
-      "sha256": "c07327837f9ef1057e713bb83d68447f15dd13f50ea636ea10342bf36dd5aa1c"
+      "rawBytes": 167094,
+      "gzipBytes": 66984,
+      "sha256": "2744c852a752ceddfd6cd00f93f522d28a54d68a948c02bb6fd14ea3af61bcad"
     },
     {
       "id": "blood-aura",
       "file": "blood-aura.wasm",
-      "rawBytes": 266527,
-      "gzipBytes": 98697,
-      "sha256": "68c958d15a1f74d87b876da54995c235b77013cd68083c9f02ef54723b41de2e"
+      "rawBytes": 259882,
+      "gzipBytes": 98984,
+      "sha256": "7889e79e6083de3297992e531a660742d1750901940327310eac271da8670353"
     }
   ],
-  "totalRawBytes": 2116317,
-  "totalGzipBytes": 802777,
+  "totalRawBytes": 2049775,
+  "totalGzipBytes": 798555,
   "androidModules": 8,
   "androidKotlinMainFiles": 276,
   "androidKotlinTestFiles": 254,
@@ -101,7 +102,7 @@
   "androidCppSources": 14,
   "androidCppFiles": 33,
   "jsModules": 50,
-  "jsTotalBytes": 3347712,
+  "jsTotalBytes": 3347813,
   "docsCount": 19,
   "docs": [
     "ANDROID_DEVICE_VALIDATION.md",

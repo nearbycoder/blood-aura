@@ -3,7 +3,7 @@
 // expansion and the Wave 13–17 v1.1.0 release exists, parses cleanly, and
 // satisfies its invariants:
 //   1. Version & zero-dependency supply chain
-//   2. All 12 compiled Blood 0.0.26 WASM XR worlds
+//   2. All 12 compiled Blood 0.0.28 WASM XR worlds
 //   3. Android 7-module multi-module + R8 + Wave 12/17 runtime coordinators
 //   4. C++20 performance & Vulkan engine headers (10 headers)
 //   5. Multi-page web showcase, 24 labs (18 + 6 Wave 16), offline PWA assets
@@ -139,7 +139,7 @@ test('package.json is v1.1.0+ with perf:gate and analyze:bundles scripts and zer
 });
 
 // ---------------------------------------------------------------------------
-// 2. All 12 Compiled Blood 0.0.26 WASM XR Worlds
+// 2. All 12 Compiled Blood 0.0.28 WASM XR Worlds
 // ---------------------------------------------------------------------------
 
 const WASM_WORLDS_V1 = [
@@ -162,7 +162,7 @@ const WASM_WORLDS_V11 = [
 
 const WASM_WORLDS = [...WASM_WORLDS_V1, ...WASM_WORLDS_V11];
 
-test('all 12 Blood 0.0.26 WASM XR worlds are declared for conformance', () => {
+test('all 12 Blood 0.0.28 WASM XR worlds are declared for conformance', () => {
   assert.equal(WASM_WORLDS_V1.length, 9);
   assert.equal(WASM_WORLDS_V11.length, 3);
   assert.equal(WASM_WORLDS.length, 12);

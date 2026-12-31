@@ -2,11 +2,15 @@
 
 All notable changes to **Blood Aura** are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.26, `bloodxr.com`).
+Blood Aura is the open-source Android XR spatial OS for **XREAL Aura**, built around the shared spatial protocol (`shared/protocol/aura_commands.json`), on-device **NeuTTS Mini 1** voice, **OpenAI** subscription OAuth voice control, and the **Blood XR** 3D engine (Blood 0.0.28, `bloodxr.com`).
 
 ---
 
 ## [Unreleased]
+
+### Changed
+- Rebuilt the 12 worlds and the headset menu with [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28). The playable web worlds now total 798,555 bytes at gzip level 9.
+- Android checks now detect stale builds after changes to the compiler pin or dependency lock. The offline player keeps separate caches for each compiler version.
 
 ## [1.1.1] — 2026-12-29
 

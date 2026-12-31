@@ -1,4 +1,4 @@
-// Wave 17 — Blood 0.0.26 WASM reliability & soak stress suite.
+// Wave 17 — Blood 0.0.28 WASM reliability & soak stress suite.
 //
 // Exercises ALL TWELVE compiled site/xr/*.wasm bxr.abi v1 worlds through the
 // zero-dependency BloodXrWasmSession runner, automatically discovering every

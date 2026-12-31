@@ -9,7 +9,7 @@ import kotlin.math.min
 /**
  * Unified Blood XR catalog, WebAssembly manifest verifier and integrity registry.
  *
- * The bundled worlds are compiled from Blood 0.0.26 (`wasm32-unknown-unknown`) and target the
+ * The bundled worlds are compiled from Blood 0.0.28 (`wasm32-unknown-unknown`) and target the
  * XREAL Aura refresh tiers (90 Hz / 120 Hz). Third-party community worlds can be registered at
  * runtime as long as their WASM header, size and SHA-256 digest pass [WasmBinaryInspector].
  *

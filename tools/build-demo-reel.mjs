@@ -33,7 +33,7 @@ const REEL_CHAPTER_IDS = [
   { id: '07-voice-console-24-cmds', chapter: '05 · NeuTTS 47ms Voice AI', trimSec: 2.8 },
   { id: '08-voice-studio-22-voices', chapter: '06 · 22 Voices · 9 Languages', trimSec: 2.4 },
   { id: '09-gesture-26joint-lab', chapter: '07 · 26-Joint Bare-Hand UX', trimSec: 2.5 },
-  { id: '12-wasm-blood-aura', chapter: '08 · Blood 0.0.26 WASM Stage', trimSec: 2.5 },
+  { id: '12-wasm-blood-aura', chapter: '08 · Blood 0.0.28 WASM Stage', trimSec: 2.5 },
   { id: '16-wasm-aura-solar', chapter: '09 · Live Solar Orrery WASM', trimSec: 2.4 },
   { id: '17-wasm-aura-beats', chapter: '10 · Live Beat Grid WASM', trimSec: 2.5 },
   { id: '20-wasm-aura-cyberdeck', chapter: '11 · Live Cyber Deck WASM', trimSec: 2.5 },

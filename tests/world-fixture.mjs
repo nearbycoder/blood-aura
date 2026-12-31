@@ -23,7 +23,7 @@ export function buildTestWorld(t, name, { allowPrebuilt = false } = {}) {
     recursive: true, filter: from => basename(from) !== '.blood',
   });
   const script = `tools/build-${name}.mjs`;
-  for (const path of [script, 'tools/xr-size.mjs', 'workspace.blood', 'package.lock', 'vendor/blood-xr/engine']) {
+  for (const path of [script, 'tools/xr-size.mjs', 'tools/blood-workspace.mjs', 'workspace.blood', 'package.lock', 'vendor/blood-xr/engine']) {
     copy(path);
   }
   if (stage) copy('vendor/blood-xr/host');

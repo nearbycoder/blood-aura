@@ -1,0 +1,26 @@
+namespace blood_aura
+
+test "closing one stage preserves the other stage's panels and a fresh stage starts clean" {
+    let cfg: Vec<u32> = Vec.filled(bxr.abi.CFG_WORDS, 0)
+    let status: [u32; 16] = [0; 16]
+    let first = bxr_boot(mut cfg)
+    assert cfg[bxr.abi.CFG_VERSION] == bxr.abi.VERSION
+    assert cfg[bxr.abi.CFG_TARGET_HZ] == TARGET_HZ
+    assert aura_state(first, mut status) == 16
+    let initial_panels = status[2]
+
+    let second = bxr_boot(mut cfg)
+    assert aura_command(first, OP_CLOSE_ALL, 0, 0, 0.0, 0.0, 0.0) == 0
+    assert aura_state(first, mut status) == 16
+    assert status[2] == 0
+    assert aura_command(second, OP_SET_PANEL_COUNT, 3, 0, 0.0, 0.0, 0.0) == 0
+    bxr_free(first)
+
+    let fresh = bxr_boot(mut cfg)
+    assert aura_state(fresh, mut status) == 16
+    assert status[2] == initial_panels
+    assert aura_state(second, mut status) == 16
+    assert status[2] == 3
+    bxr_free(fresh)
+    bxr_free(second)
+}

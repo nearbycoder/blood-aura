@@ -1,7 +1,7 @@
 # Aura Beat Grid
 
 A 120 Hz 3D spatial step-sequencer and holographic hand-drum instrument for XREAL Aura, written in
-Blood 0.0.26 on Blood XR (`bxr.abi` v1). It floats a curved 8-step x 4-track pad grid about 1 m
+Blood 0.0.28 on Blood XR (`bxr.abi` v1). It floats a curved 8-step x 4-track pad grid about 1 m
 ahead of the player, runs additively over AR passthrough, and shows a glowing midnight grid in VR /
 flat previews.
 

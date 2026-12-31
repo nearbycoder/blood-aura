@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipLength } from './xr-size.mjs';
+import { readBloodVersion } from './blood-workspace.mjs';
 import { isDeepStrictEqual } from 'node:util';
 
 export const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -157,6 +158,7 @@ export function collectSiteStats(options = {}) {
     schemaVersion: SCHEMA_VERSION,
     project: protocol.project || 'Blood Aura',
     protocolVersion,
+    bloodVersion: readBloodVersion(root),
     commandsCount: commands.length,
     modesCount: modes.length,
     wasmWorldsCount: wasmWorlds.length,

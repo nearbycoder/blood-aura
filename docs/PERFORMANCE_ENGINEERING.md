@@ -6,13 +6,15 @@ The [published world manifest](../site/assets/site-stats.json) records the 12 WA
 
 Local interactions read workspace state directly. Layout changes apply positional sound updates in a single batch. The Android renderer caps visible, unfocused worlds at 30 fps and suspends background or parked worlds. Measure display latency, sustained frame delivery and temperature on the target hardware.
 
-### Blood 0.0.26 measurements
+### Blood 0.0.28 measurements
 
-The 12 WASM modules in v1.1.1 total 2,116,317 bytes, down from 2,181,240 on Blood 0.0.25. At gzip level 9 the total fell from 824,000 to 802,777 bytes. The raw and compressed sizes cover the playable worlds, excluding the menu, JavaScript, site assets and Android libraries.
+The 12 playable WASM modules total 2,049,775 bytes raw and 798,555 bytes at gzip level 9. Blood Aura v1.1.1 used Blood 0.0.26 and measured 2,116,317 bytes raw and 802,777 bytes compressed. These totals exclude the headset menu, JavaScript, site assets and Android libraries.
+
+The [replay check](../tools/compare-xr-builds.mjs) ran the same 1,200 input frames per world on both builds. All 14,400 frame comparisons passed. To repeat the check, pass the previous build’s `site/xr` directory to `node tools/compare-xr-builds.mjs`.
 
 Closing a world calls `std.hot.box_drop` to free the cell and retire the handle. A Linux LeakSanitizer run exercised 64 native boot and close cycles per world. The old exports leaked one allocation per cycle. The new exports completed all 768 cycles without a reported leak. Run `node --test tests/world-release.test.mjs` to check the published web binaries. The test retains one WebAssembly instance per world or menu, warms its allocator for 16 visits and checks for growth over the next 32 visits. All 13 modules failed before the change and passed afterward.
 
-The [baseline chart](../site/js/wasm-bench-charts.js) pairs current download sizes with frame timings from the Blood 0.0.26 build before the close fix. Timings are the median of seven independent Linux x86-64 runs with Node 26.10.0. Each run used `node tools/bench-all-xr.mjs --frames 3000 --json` and 120 warmup frames per world. The input simulates two eyes, a moving head and two tracked hands. The CLI times the WASM host update after writing input. It checks draws, instances and memory. All 252,000 measured updates completed with zero net page growth per world. This check cannot detect allocations inside existing pages.
+The [baseline chart](../site/js/wasm-bench-charts.js) reports download sizes and frame timings for the Blood 0.0.28 binaries. Timings are the median of seven independent Linux x86-64 runs with Node 26.10.0. Each run used `node tools/bench-all-xr.mjs --frames 3000 --json` and 120 warmup frames per world. The input simulates two eyes, a moving head and two tracked hands. The CLI times the WASM host update after writing input. It checks draws, instances and memory. All 252,000 measured updates completed with zero net page growth per world. This check cannot detect allocations inside existing pages.
 
 In the [Arcade](https://nearbycoder.github.io/blood-aura/arcade.html#benchmarks), choose **Run WASM on this device** for a separate measurement. A worker boots each module, warms it up and records 100 batches. It starts with 32 updates per batch and increases the batch size if needed for the device clock. The browser reports the mean and p99 of **per-update batch averages**, including simulated input. The CLI reports individual frame costs. Neither includes GPU or display time.
 

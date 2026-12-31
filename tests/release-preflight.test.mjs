@@ -87,6 +87,7 @@ test('the release benchmark measures a full p99 sample for each world', async ()
 test('preflight names every damaged world even when every module and file count still matches', async t => {
   const root = mkdtempSync(join(tmpdir(), 'aura-damaged-world-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(join(REPO_ROOT, 'workspace.blood'), join(root, 'workspace.blood'));
   const protocol = 'shared/protocol/aura_commands.json';
   cpSync(join(REPO_ROOT, protocol), join(root, protocol));
   for (let i = 0; i < 8; i++) {

@@ -1,6 +1,6 @@
 # Aura Solar System Orrery
 
-A 120 Hz tabletop Solar System orrery for XREAL Aura, written in Blood 0.0.26 on Blood XR
+A 120 Hz tabletop Solar System orrery for XREAL Aura, written in Blood 0.0.28 on Blood XR
 (`bxr.abi` v1). It renders entirely with additive light in a pure black `#000000` AR passthrough
 space, with a golden Sun, eight glowing planets, Earth's Moon, Saturn's segmented luminous rings,
 thin orbital markers and 24 ambient starfield motes.

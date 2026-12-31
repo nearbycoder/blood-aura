@@ -1,4 +1,4 @@
-// Verifies Aura Pulse, the Blood XR mini-game: builds the standalone Blood 0.0.26 package to wasm,
+// Verifies Aura Pulse, the Blood XR mini-game: builds the standalone Blood 0.0.28 package to wasm,
 // checks the bxr.abi v1 contract, steps simulated XREAL Aura frames with bare hands and desktop
 // pointers, and checks scoring, combos, misses, pauses, reset and the AR/VR environment.
 import test, { before } from 'node:test';

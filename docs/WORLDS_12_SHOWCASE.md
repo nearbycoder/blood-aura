@@ -1,8 +1,8 @@
-# Blood Aura — 12-World Blood 0.0.26 XR Showcase & Engineering Guide
+# Blood Aura — 12-World Blood 0.0.28 XR Showcase & Engineering Guide
 
 The [Arcade](https://nearbycoder.github.io/blood-aura/arcade.html) runs 12 WASM modules. Android ships native libraries built from the same sources. Eight worlds target 120 Hz and four target 90 Hz. The benchmark measures warm simulation cost and memory growth. Display timing depends on the device.
 
-The [manifest](../site/assets/site-stats.json) records **2,116,317 bytes raw** and **802,777 bytes at gzip level 9**. Run `node tools/build-all-xr.mjs --manifest-only --json` to reproduce both totals. The table below uses KiB (1,024 bytes) while the CLI and the interactive charts use decimal KB (1,000 bytes).
+The [manifest](../site/assets/site-stats.json) records **2,049,775 bytes raw** and **798,555 bytes at gzip level 9**. Run `node tools/build-all-xr.mjs --manifest-only --json` to reproduce both totals. The table below uses KiB (1,024 bytes) while the CLI and the interactive charts use decimal KB (1,000 bytes).
 
 ## 1. Complete 12-World Fleet Table
 
@@ -11,19 +11,19 @@ worlds. The three Wave 14 worlds use the nearest catalog category and are marked
 
 | # | World (title) | Exact filename | Category | Target | Raw KiB | Gzip KiB | Entities · Meshes / Materials | Highlights | Interactive controls | Warm page growth |
 | ---: | :--- | :--- | :--- | :---: | ---: | ---: | :--- | :--- | :--- | :---: |
-| 1 | **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | `SPATIAL_OS` | **120 Hz** | 260.3 | 96.4 | 283 · 12 / 11 | Floating glass workspace, 16 panel slots, reactive voice orb, 5 pedestals, palm launcher, 24 motes, 2 bare-hand rigs | Pinch-drag/pinch-tap panels, grab voice orb to cycle `idle → listening → thinking → speaking`, palm-launcher chips, two-hand curvature, voice/text `aura_command` | **+0** |
-| 2 | **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | `ARCADE_ACTION` | **120 Hz** | 152.9 | 58.0 | 334 · 5 / 4 | Hands-first reflex arcade: 32-orb pool, 192 burst particles, 8 burst rings, score ring, waves and up to 8× combo multiplier | Catch cyan orbs with the **left hand** and crimson orbs with the **right hand** inside the catch disc; desktop/touch click/tap to catch; `pulse_state`, `pulse_reset` | **+0** |
-| 3 | **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | `CINEMA` | **90 Hz** | 248.7 | 92.0 | 297 · 13 / 8 | 9-panel curved IMAX screen (0°–50°), 100″–300″, 16:9 / 21:9 / 2.39:1, ambilight rim, 4 theater environs, 72 stars, 24 aurora ribbons | Three floating sliders (scrub / curve / ambilight), 4 environment orbs, `cinema_command` 0–10, `cinema_state` | **+0** |
-| 4 | **Aura Zen Garden** (`aura-zen`) | `aura-zen.wasm` | `MEDITATION` | **90 Hz** | 169.6 | 66.3 | 174 · 9 / 6 | Raked sand tray with 9 glowing grooves, bonsai (9 trunk segments + 16 blossoms), 6 koi, stone lantern, 32 fireflies + 24 embers, moonlight | Pinch over sand/pond emits cyan ripples and attracts koi for 3.6 s; hover/pinch hand reticles; `zen_state`, `zen_ripple`, `zen_reset` | **+0** |
-| 5 | **Aura Solar System Orrery** (`aura-solar`) | `aura-solar.wasm` | `EDUCATION` | **120 Hz** | 136.4 | 54.1 | 84 · 5 / 3 | Sun + coronas, 8 Keplerian planets, Moon, Saturn's 24 ring segments, 8 orbit markers, 24 starfield motes, prism reticle | Pinch a planet to select, two-hand pinch scales 0.5×–2.0×, pinch-slide warps time 0.0×–5.0×; `solar_state`, `solar_set_speed`, `solar_select` | **+0** |
-| 6 | **Aura Beat Grid** (`aura-beats`) | `aura-beats.wasm` | `MUSIC` | **120 Hz** | 149.8 | 57.2 | 98 · 5 / 4 | Curved 8-step × 4-track step sequencer (Kick, Snare, Hi-Hat, Synth Lead), 32 pads, playhead, 4 spectrum pillars, 12 motes | Poke/click pads to toggle steps, `beats_toggle`, `beats_set_bpm` (60–180, default 124), `beats_set_playing`, `beats_state` | **+0** |
-| 7 | **Aura Whiteboard 3D** (`aura-whiteboard`) | `aura-whiteboard.wasm` | `PRODUCTIVITY` | **120 Hz** | 145.1 | 55.6 | 234 · 5 / 4 | 192-node 3D air-stroke pool, 5 ink orbs (Crimson, Cyan, Amber, Emerald, White), Undo/Clear pedestals, pre-drawn 30-node Aura emblem | Right-hand pinch trail draws every 2.5 cm; left-hand pinch palette orb changes ink; pinch Undo/Clear; `wb_state`, `wb_set_color`, `wb_undo`, `wb_clear` | **+0** |
-| 8 | **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | `TABLETOP` | **90 Hz** | 147.9 | 57.5 | 147 · 12 / 5 | 8×8 holographic Chess & Checkers board, 32-piece pool, 64 tiles, 32 etch frames, capture trays, legal-move check/checkmate | Pinch-drag a piece to a legal square with 0.068 m magnetic snap, capture trays, `tabletop_state`, `tabletop_move`, `tabletop_set_mode`, `tabletop_reset` | **+0** |
-| 9 | **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | `TELEMETRY` | **120 Hz** | 179.9 | 64.9 | 129 · 7 / 5 | Spinning crystal core, 2 data rings, 16 telemetry bar prisms, 3 curved data slates, 16 orbit nodes, 24 slate pips, 3 themes (Crimson Ops, Prism Cyan, Emerald Matrix) | Pinch/tap a slate to inspect it, pinch theme chips; `cyber_state` (32 words), `cyber_set_theme`, `cyber_set_metric` (16 live percentages) | **+0** |
-| 10 | **Aura Earth** (`aura-earth`) † | `aura-earth.wasm` | `EDUCATION` (globe) | **90 Hz** | 168.0 | 62.9 | 75 · 7 / 5 | Faceted 320-triangle Earth icosphere, 12 low-poly continents, 9 latitude + 12 meridian rings, 4 aurora rings, 6 city beacons, 4 satellites on 4 great-circle arcs, prism reticle | Pinch/click a city beacon to focus it (Tokyo, New York, London, San Francisco, Sydney, São Paulo); drag to spin/pitch; two-hand pinch zooms 0.65×–1.65×; click empty space cycles city; `earth_state`, `earth_select`, `earth_cycle_city`, `earth_set_zoom`, `earth_set_spin` | **+0** |
-| 11 | **Aura Synth** (`aura-synth`) † | `aura-synth.wasm` | `MUSIC` (synth) | **120 Hz** | 151.3 | 58.2 | 122 · 5 / 5 | 5 curved rack bays (VCO, VCF, LFO, ADSR, Reverb), 12 rotary knobs, 6 sagging patch cables (36 segments + 12 plugs), 16-bar harmonic oscilloscope, 4 patches (Warm Bass, Glass Bell, Sub Drone, Arp Blade) | Pointer click or bare-hand pinch a bay to step patch + fire harmonic pulse; `synth_state` (8 words), `synth_trigger`, `synth_set_patch` | **+0** |
-| 12 | **Aura Studio 3D** (`aura-studio3d`) † | `aura-studio3d.wasm` | `CREATIVE` (3D sculpt) | **120 Hz** | 157.0 | 60.9 | 108 · 9 / 4 | 64-slot voxel pool with 38-voxel seeded cyber-arch + spire, 4 neon swatches, symmetry-mirror toggle, lit blueprint turntable, 3D axis gizmo, 12 radial ticks | Click/pinch voxel to place/remove, select Crimson/Cyan/Gold/Violet swatch, toggle mirror, drag/click stage to orbit (15° step); `studio_state` (16 words), `studio_set_swatch`, `studio_toggle_mirror`, `studio_place`, `studio_reset` | **+0** |
-| — | **Fleet total (12)** | `site/xr/*.wasm` | 9 catalog + 3 Wave 14 | **8 × 120 Hz · 4 × 90 Hz** | **2,066.7** | **784.0** | — | Exact totals: **2,116,317 B raw · 802,777 B gzip** | 12/12 valid `\0asm` v1 · ABI v1 | **+0** |
+| 1 | **Blood Aura Stage** (`blood-aura`) | `blood-aura.wasm` | `SPATIAL_OS` | **120 Hz** | 253.8 | 96.7 | 283 · 12 / 11 | Floating glass workspace, 16 panel slots, reactive voice orb, 5 pedestals, palm launcher, 24 motes, 2 bare-hand rigs | Pinch-drag/pinch-tap panels, grab voice orb to cycle `idle → listening → thinking → speaking`, palm-launcher chips, two-hand curvature, voice/text `aura_command` | **+0** |
+| 2 | **Aura Pulse** (`aura-pulse`) | `aura-pulse.wasm` | `ARCADE_ACTION` | **120 Hz** | 145.1 | 56.6 | 334 · 5 / 4 | Hands-first reflex arcade: 32-orb pool, 192 burst particles, 8 burst rings, score ring, waves and up to 8× combo multiplier | Catch cyan orbs with the **left hand** and crimson orbs with the **right hand** inside the catch disc; desktop/touch click/tap to catch; `pulse_state`, `pulse_reset` | **+0** |
+| 3 | **Aura Cinema** (`aura-cinema`) | `aura-cinema.wasm` | `CINEMA` | **90 Hz** | 240.5 | 91.8 | 297 · 13 / 8 | 9-panel curved IMAX screen (0°–50°), 100″–300″, 16:9 / 21:9 / 2.39:1, ambilight rim, 4 theater environs, 72 stars, 24 aurora ribbons | Three floating sliders (scrub / curve / ambilight), 4 environment orbs, `cinema_command` 0–10, `cinema_state` | **+0** |
+| 4 | **Aura Zen Garden** (`aura-zen`) | `aura-zen.wasm` | `MEDITATION` | **90 Hz** | 163.2 | 65.4 | 174 · 9 / 6 | Raked sand tray with 9 glowing grooves, bonsai (9 trunk segments + 16 blossoms), 6 koi, stone lantern, 32 fireflies + 24 embers, moonlight | Pinch over sand/pond emits cyan ripples and attracts koi for 3.6 s; hover/pinch hand reticles; `zen_state`, `zen_ripple`, `zen_reset` | **+0** |
+| 5 | **Aura Solar System Orrery** (`aura-solar`) | `aura-solar.wasm` | `EDUCATION` | **120 Hz** | 135.5 | 54.2 | 84 · 5 / 3 | Sun + coronas, 8 Keplerian planets, Moon, Saturn's 24 ring segments, 8 orbit markers, 24 starfield motes, prism reticle | Pinch a planet to select, two-hand pinch scales 0.5×–2.0×, pinch-slide warps time 0.0×–5.0×; `solar_state`, `solar_set_speed`, `solar_select` | **+0** |
+| 6 | **Aura Beat Grid** (`aura-beats`) | `aura-beats.wasm` | `MUSIC` | **120 Hz** | 143.5 | 56.3 | 98 · 5 / 4 | Curved 8-step × 4-track step sequencer (Kick, Snare, Hi-Hat, Synth Lead), 32 pads, playhead, 4 spectrum pillars, 12 motes | Poke/click pads to toggle steps, `beats_toggle`, `beats_set_bpm` (60–180, default 124), `beats_set_playing`, `beats_state` | **+0** |
+| 7 | **Aura Whiteboard 3D** (`aura-whiteboard`) | `aura-whiteboard.wasm` | `PRODUCTIVITY` | **120 Hz** | 142.1 | 55.6 | 234 · 5 / 4 | 192-node 3D air-stroke pool, 5 ink orbs (Crimson, Cyan, Amber, Emerald, White), Undo/Clear pedestals, pre-drawn 30-node Aura emblem | Right-hand pinch trail draws every 2.5 cm; left-hand pinch palette orb changes ink; pinch Undo/Clear; `wb_state`, `wb_set_color`, `wb_undo`, `wb_clear` | **+0** |
+| 8 | **Aura Tabletop** (`aura-tabletop`) | `aura-tabletop.wasm` | `TABLETOP` | **90 Hz** | 140.5 | 57.1 | 147 · 12 / 5 | 8×8 holographic Chess & Checkers board, 32-piece pool, 64 tiles, 32 etch frames, capture trays, legal-move check/checkmate | Pinch-drag a piece to a legal square with 0.068 m magnetic snap, capture trays, `tabletop_state`, `tabletop_move`, `tabletop_set_mode`, `tabletop_reset` | **+0** |
+| 9 | **Aura Cyberdeck** (`aura-cyberdeck`) | `aura-cyberdeck.wasm` | `TELEMETRY` | **120 Hz** | 173.1 | 64.7 | 129 · 7 / 5 | Spinning crystal core, 2 data rings, 16 telemetry bar prisms, 3 curved data slates, 16 orbit nodes, 24 slate pips, 3 themes (Crimson Ops, Prism Cyan, Emerald Matrix) | Pinch/tap a slate to inspect it, pinch theme chips; `cyber_state` (32 words), `cyber_set_theme`, `cyber_set_metric` (16 live percentages) | **+0** |
+| 10 | **Aura Earth** (`aura-earth`) † | `aura-earth.wasm` | `EDUCATION` (globe) | **90 Hz** | 163.6 | 62.8 | 75 · 7 / 5 | Faceted 320-triangle Earth icosphere, 12 low-poly continents, 9 latitude + 12 meridian rings, 4 aurora rings, 6 city beacons, 4 satellites on 4 great-circle arcs, prism reticle | Pinch/click a city beacon to focus it (Tokyo, New York, London, San Francisco, Sydney, São Paulo); drag to spin/pitch; two-hand pinch zooms 0.65×–1.65×; click empty space cycles city; `earth_state`, `earth_select`, `earth_cycle_city`, `earth_set_zoom`, `earth_set_spin` | **+0** |
+| 11 | **Aura Synth** (`aura-synth`) † | `aura-synth.wasm` | `MUSIC` (synth) | **120 Hz** | 147.1 | 57.8 | 122 · 5 / 5 | 5 curved rack bays (VCO, VCF, LFO, ADSR, Reverb), 12 rotary knobs, 6 sagging patch cables (36 segments + 12 plugs), 16-bar harmonic oscilloscope, 4 patches (Warm Bass, Glass Bell, Sub Drone, Arp Blade) | Pointer click or bare-hand pinch a bay to step patch + fire harmonic pulse; `synth_state` (8 words), `synth_trigger`, `synth_set_patch` | **+0** |
+| 12 | **Aura Studio 3D** (`aura-studio3d`) † | `aura-studio3d.wasm` | `CREATIVE` (3D sculpt) | **120 Hz** | 153.8 | 60.9 | 108 · 9 / 4 | 64-slot voxel pool with 38-voxel seeded cyber-arch + spire, 4 neon swatches, symmetry-mirror toggle, lit blueprint turntable, 3D axis gizmo, 12 radial ticks | Click/pinch voxel to place/remove, select Crimson/Cyan/Gold/Violet swatch, toggle mirror, drag/click stage to orbit (15° step); `studio_state` (16 words), `studio_set_swatch`, `studio_toggle_mirror`, `studio_place`, `studio_reset` | **+0** |
+| — | **Fleet total (12)** | `site/xr/*.wasm` | 9 catalog + 3 Wave 14 | **8 × 120 Hz · 4 × 90 Hz** | **2,001.7** | **779.8** | — | Exact totals: **2,049,775 B raw · 798,555 B gzip** | 12/12 valid `\0asm` v1 · ABI v1 | **+0** |
 
 ### 1.1 Source workspace ↔ builder ↔ artifact map
 
@@ -90,7 +90,7 @@ All 12 worlds obey the same host-enforced memory contract:
 
 ---
 
-## 2. Wave 14 Deep Dives — Blood 0.0.26 Worlds #10, #11, #12
+## 2. Wave 14 Deep Dives — Blood 0.0.28 Worlds #10, #11, #12
 
 | | **Aura Earth** | **Aura Synth** | **Aura Studio 3D** |
 | :--- | :--- | :--- | :--- |
@@ -109,8 +109,8 @@ All 12 worlds obey the same host-enforced memory contract:
 | Integration test | `tests/earth-wasm.test.mjs` | `tests/synth-wasm.test.mjs` | `tests/studio3d-wasm.test.mjs` |
 | Build command | `node tools/build-earth.mjs` | `node tools/build-synth.mjs` | `node tools/build-studio3d.mjs` |
 
-All three are standalone Blood 0.0.26 workspaces: each has its own `workspace.blood`
-(`members: [".", "engine/*"]`, `toolchain: "0.0.26"`) and `package.lock`, so the root
+All three are standalone Blood 0.0.28 workspaces: each has its own `workspace.blood`
+(`members: [".", "engine/*"]`, `toolchain: "0.0.28"`) and `package.lock`, so the root
 `workspace.blood` is untouched. The builder refreshes the git-ignored `engine/` copies of
 `abi`, `geo`, `input` and `world` from `vendor/blood-xr/engine` before compiling
 `blood build . --target wasm32-unknown-unknown --emit cdylib -o dist/aura-<world>.wasm` and copying
@@ -219,7 +219,7 @@ total). The spire crown carries a pulsing gold beacon halo.
 
 ```mermaid
 flowchart LR
-    subgraph SRC["Blood 0.0.26 source"]
+    subgraph SRC["Blood 0.0.28 source"]
         ROOT["xr-engine/ stage<br/>stage.blood · commands.blood · exports.blood"]
         W9["xr-engine/{pulse,cinema,zen,solar,beats,whiteboard,tabletop,cyberdeck}/<br/>&lt;world&gt;.blood · exports.blood"]
         W12["xr-engine/{earth,synth,studio3d}/<br/>&lt;world&gt;.blood · exports.blood · *_tests.blood<br/>standalone workspace.blood"]
@@ -287,8 +287,8 @@ Use this checklist when adding `aura-<world>.wasm` as the 13th fleet member.
 
 ### 4.1 Source package (`xr-engine/<world>/`)
 
-- [ ] Create a standalone Blood 0.0.26 workspace: `workspace.blood`
-  (`members: [".", "engine/*"]`, `toolchain: "0.0.26"`), `package.blood` (package name, `math`,
+- [ ] Create a standalone Blood 0.0.28 workspace: `workspace.blood`
+  (`members: [".", "engine/*"]`, `toolchain: "0.0.28"`), `package.blood` (package name, `math`,
   `bxr`, `bxr.abi`, `bxr.geo`, `bxr.input` deps, `caps: []`, `ffi.symbols: ["bxr_*", "<world>_*"]`),
   `package.lock`, `.gitignore` for `/engine/`, and `<world>.blood` + `exports.blood` +
   `<world>_tests.blood` + `README.md`.

@@ -1,4 +1,4 @@
-// Verifies the unified Blood 0.0.26 multi-world builder & WASM manifest generator:
+// Verifies the unified Blood 0.0.28 multi-world builder & WASM manifest generator:
 // world discovery, WASM header validation, SHA-256/gzip sizing, manifest determinism,
 // Markdown summary formatting, and every CLI mode.
 import test from 'node:test';

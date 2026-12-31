@@ -8,9 +8,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { BLOOD_VERSION } from '../tools/blood-workspace.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CACHE = 'blood-aura-v' + JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+const CACHE = 'blood-aura-v' + JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version + '-blood-' + BLOOD_VERSION;
 const SHELL = CACHE + '-shell';
 const SW_SOURCE = readFileSync(join(ROOT, 'site', 'sw.js'), 'utf8');
 const ORIGIN = 'https://blood-aura.test';

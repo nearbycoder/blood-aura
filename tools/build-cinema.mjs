@@ -1,4 +1,4 @@
-// Builds the standalone Blood Aura IMAX Cinema stage (Blood XR 0.0.26):
+// Builds the standalone Blood Aura IMAX Cinema stage:
 //   xr-engine/cinema/ -> dist/aura-cinema.wasm (wasm32-unknown-unknown), copied to site/xr/aura-cinema.wasm.
 //
 // Blood only admits workspace members inside a workspace's own root, and the shared repo
@@ -6,11 +6,12 @@
 // common ancestor of xr-engine/cinema and vendor/blood-xr/engine/*, keeping the package's
 // ../../vendor/blood-xr/engine/* dependency paths intact.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sizeReport } from './xr-size.mjs';
+import { stageBloodWorkspace } from './blood-workspace.mjs';
 
 export const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const BLOOD = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
@@ -52,16 +53,7 @@ function stageWorkspace() {
     recursive: true,
     filter: (from) => !skip(from) && !from.includes('/.workspace') && !from.endsWith('package.lock'),
   });
-  writeFileSync(join(at, 'workspace.blood'), [
-    'Workspace {',
-    '    members: ["vendor/blood-xr/engine/*", "xr-engine/cinema"]',
-    '    toolchain: "0.0.26"',
-    '}',
-    '',
-  ].join('\n'));
-  const lock = join(root, 'package.lock');
-  if (existsSync(lock)) cpSync(lock, join(at, 'package.lock'));
-  else run(BLOOD, ['pkg', 'lock'], at);
+  stageBloodWorkspace(at, 'xr-engine/cinema');
   return at;
 }
 
@@ -75,7 +67,7 @@ export function buildCinema() {
   const siteWasm = join(siteXr, 'aura-cinema.wasm');
   const staged = stageWorkspace();
   try {
-    console.log(run(BLOOD, ['build', 'xr-engine/cinema', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--db', '.blood', '-o', wasm], staged));
+    console.log(run(BLOOD, ['build', 'xr-engine/cinema', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '--db', '.blood', '--frozen', '-o', wasm], staged));
   } finally {
     rmSync(staged, { recursive: true, force: true });
   }

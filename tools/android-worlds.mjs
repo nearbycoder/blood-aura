@@ -18,14 +18,16 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BLOOD_VERSION, stageBloodWorkspace } from './blood-workspace.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const ENGINE = 'vendor/blood-xr/engine';
 const MODULE = 'android/native-bloodxr';
 const LOCK = join(MODULE, 'worlds.lock.json');
 const MIN_SDK = 28;
+const BLOOD = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
 /** Keeps what the compiler remembers in the throwaway workspace. It would otherwise stay among the person's caches. */
-const HERE = ['--db', '.blood'];
+const HERE = ['--db', '.blood', '--frozen'];
 
 /** Every world in this repository: its id, and the folder of its package. */
 export const WORLDS = [
@@ -75,9 +77,9 @@ function hashSources(hash, root, names) {
   return hash;
 }
 
-/** The sorted lock format puts vendor/ before xr-engine/. Share that prefix within a single check. */
+/** Every native world uses the same compiler, locked packages and engine. */
 function engineHash(root) {
-  return hashSources(createHash('sha256'), root, engineFiles(root));
+  return hashSources(createHash('sha256'), root, ['workspace.blood', 'package.lock', ...engineFiles(root)]);
 }
 
 export function sourceHash(root, world, engine = engineHash(root)) {
@@ -140,12 +142,11 @@ function stage(world) {
   const manifest = join(at, 'world/package.blood');
   const text = readFileSync(manifest, 'utf8');
   writeFileSync(manifest, text.replace(/path: "[^"]*engine\/(\w+)"/g, `path: "../${ENGINE}/$1"`));
-  writeFileSync(join(at, 'workspace.blood'), 'Workspace {\n    members: ["vendor/blood-xr/engine/*", "world"]\n    toolchain: "0.0.26"\n}\n');
+  stageBloodWorkspace(at, 'world');
   return at;
 }
 
 async function build(world, bin) {
-  const blood = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
   const env = {
     ...process.env,
     NO_COLOR: '1',
@@ -156,10 +157,9 @@ async function build(world, bin) {
   const at = stage(world);
   const libraries = {};
   try {
-    await run(blood, ['pkg', 'lock', '--offline'], { cwd: at, env });
     for (const [abi, { target, triple }] of Object.entries(ABIS)) {
       const out = join(at, libraryName(world.id));
-      await run(blood, ['build', 'world', '--target', target, '--emit', 'cdylib', ...HERE, '-o', out], {
+      await run(BLOOD, ['build', 'world', '--target', target, '--emit', 'cdylib', ...HERE, '-o', out], {
         cwd: at, env: { ...env, AURA_ANDROID_TRIPLE: `${triple}${MIN_SDK}` },
       });
       await run(join(bin, 'llvm-strip'), ['--strip-unneeded', out]);
@@ -178,12 +178,10 @@ async function build(world, bin) {
 /** Builds worlds that run on this computer, into `folder`. Nothing in the repository changes. */
 async function buildForDesktop(worlds, folder) {
   mkdirSync(folder, { recursive: true });
-  const blood = process.env.BLOOD_BIN || join(homedir(), '.blood/bin/blood');
   await inTurn(worlds, async (world) => {
     const at = stage(world);
     try {
-      await run(blood, ['pkg', 'lock', '--offline'], { cwd: at });
-      await run(blood, ['build', 'world', '--target', 'linux-x64', '--emit', 'cdylib', ...HERE, '-o', join(folder, libraryName(world.id))], { cwd: at });
+      await run(BLOOD, ['build', 'world', '--target', 'linux-x64', '--emit', 'cdylib', ...HERE, '-o', join(folder, libraryName(world.id))], { cwd: at });
     } finally {
       rmSync(at, { recursive: true, force: true });
     }
@@ -210,6 +208,10 @@ async function main(args) {
   const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
   const wanted = WORLDS.filter((world) => !only || only.includes(world.id));
   if (wanted.length === 0) throw new Error(`No such world. There are: ${WORLDS.map((world) => world.id).join(', ')}`);
+  const version = await run(BLOOD, ['--version'], { cwd: ROOT });
+  if (version.match(/^blood (\S+)/m)?.[1] !== BLOOD_VERSION) {
+    throw new Error(`Expected Blood ${BLOOD_VERSION} from workspace.blood, got ${version.trim()}`);
+  }
   if (args.includes('--desktop')) {
     await buildForDesktop(wanted, resolve(args[args.indexOf('--desktop') + 1] ?? 'dist/worlds'));
     return;

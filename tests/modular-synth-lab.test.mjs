@@ -464,7 +464,7 @@ test('module is standalone, pure at import time, and free of placeholders', () =
   assert.doesNotMatch(source, /^document\.|^window\./m, 'no top-level DOM access');
   assert.doesNotMatch(source, /lorem ipsum|\bTODO\b|\bFIXME\b/i);
   assert.match(source, /Blood Aura/);
-  assert.match(source, /Blood 0\.0\.26/);
+  assert.match(source, /Blood 0\.0\.28/);
   assert.match(source, /aura-synth\.wasm/);
   assert.match(source, /prefers-reduced-motion: reduce/);
   assert.match(source, /computeCatenaryPath/);
@@ -490,7 +490,7 @@ test('module exports the required catalogs, helpers and mount function', () => {
   assert.equal(SYNTH_WASM_URL, './xr/aura-synth.wasm');
   assert.ok(Object.isFrozen(SYNTH_ENGINE));
   assert.equal(SYNTH_ENGINE.world, 'aura-synth');
-  assert.equal(SYNTH_ENGINE.engine, 'Blood 0.0.26');
+  assert.equal(SYNTH_ENGINE.engine, 'Blood 0.0.28');
   assert.equal(SYNTH_ENGINE.updateHz, 120);
   assert.equal(SYNTH_SPECTRUM_BINS, 16);
   assert.ok(Object.isFrozen(SYNTH_WAVES));

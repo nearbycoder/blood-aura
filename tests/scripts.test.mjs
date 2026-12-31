@@ -27,8 +27,9 @@ import {
   isGgufFile,
   downloadFile,
 } from '../scripts/setup-neutts.mjs';
-import { checkNeuttsAar } from '../scripts/doctor.mjs';
+import { checkBlood, checkNeuttsAar } from '../scripts/doctor.mjs';
 import { collectModelFiles } from '../scripts/sideload-aura.mjs';
+import { BLOOD_VERSION } from '../tools/blood-workspace.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const scriptPath = (name) => join(root, 'scripts', name);
@@ -172,6 +173,24 @@ test('doctor --json emits a structured report with all environment checks', () =
 
   const strict = runCli('doctor.mjs', ['--json', '--strict']);
   assert.equal(strict.status, report.ok ? 0 : 1);
+});
+
+test('doctor checks the requested Blood compiler even when the default matches the pin', (t) => {
+  const home = tempDir(t);
+  const bin = join(home, '.blood/bin');
+  mkdirSync(bin, { recursive: true });
+  const env = { HOME: home, PATH: bin };
+  const override = join(home, 'custom-blood');
+  writeFileSync(join(bin, 'blood'), `#!/bin/sh\necho "blood ${BLOOD_VERSION} (test)"\n`, { mode: 0o755 });
+  assert.equal(checkBlood(env).status, 'pass');
+  const missing = checkBlood({ ...env, BLOOD_BIN: override });
+  assert.equal(missing.status, 'fail');
+  assert.equal(missing.path, override);
+  writeFileSync(override, '#!/bin/sh\necho "blood 0.0.0 (test)"\n', { mode: 0o755 });
+  const mismatch = checkBlood({ ...env, BLOOD_BIN: override });
+  assert.equal(mismatch.status, 'fail');
+  assert.equal(mismatch.version, '0.0.0');
+  assert.ok(mismatch.detail.includes(BLOOD_VERSION));
 });
 
 test('doctor reports missing tools with copy-paste fixes when environment is empty', (t) => {

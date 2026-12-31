@@ -1,5 +1,5 @@
 // Verifies Aura Solar System Orrery, the Blood XR tabletop orrery: builds the standalone Blood
-// 0.0.26 package to wasm, checks the bxr.abi v1 contract, steps simulated XREAL Aura frames with
+// 0.0.28 package to wasm, checks the bxr.abi v1 contract, steps simulated XREAL Aura frames with
 // bare hands and desktop pointers, checks orbital motion, time-warp speed, two-hand scaling,
 // selection with the prism reticle, pure-black AR additive space and zero warm-frame memory growth.
 import test, { before } from 'node:test';

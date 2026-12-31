@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Blood Aura — Unified Multi-World Blood 0.0.26 Builder & WASM Manifest Generator.
+// Blood Aura — Unified Multi-World Blood Builder & WASM Manifest Generator.
 //
 // Discovers every `tools/build-*.mjs` world builder (xr, pulse, cinema, zen, solar,
 // beats, whiteboard, tabletop, cyberdeck, ...), builds a selected subset (or all),
@@ -15,6 +15,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipLength } from './xr-size.mjs';
+import { BLOOD_VERSION } from './blood-workspace.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const GENERATOR = 'blood-aura/build-all-xr';
@@ -274,7 +275,7 @@ export function selectWorldBuilders(worlds, only = []) {
   return selected;
 }
 
-const HELP_TEXT = `Blood Aura — Unified Multi-World Blood 0.0.26 Builder & WASM Manifest Generator
+const HELP_TEXT = `Blood Aura — Unified Multi-World Blood ${BLOOD_VERSION} Builder & WASM Manifest Generator
 
 Usage:
   node tools/build-all-xr.mjs [options]

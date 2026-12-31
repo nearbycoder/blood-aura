@@ -204,7 +204,7 @@ export const COMPARISON_ROWS = [
   },
   {
     axis: 'Native Blood XR Engine (<100KB gz)',
-    bloodAura: { status: 'yes', text: 'Blood XR 0.0.26: native <100 KB gzipped WASM stage + ARM64 OpenXR library for live 3D worlds.' },
+    bloodAura: { status: 'yes', text: 'Blood XR 0.0.28: native <100 KB gzipped WASM stage + ARM64 OpenXR library for live 3D worlds.' },
     stock: { status: 'no', text: 'No custom 3D world engine or scriptable scene pipeline.' },
     closed: { status: 'no', text: 'Closed engine with a curated handful of vendor scenes.' },
   },
@@ -248,7 +248,7 @@ export const FAQ_ITEMS = [
   {
     question: 'What are Blood XR custom worlds — and can I build my own?',
     answer:
-      'The 12 bundled worlds share Blood 0.0.26 sources across the WebAssembly arcade and Android native renderer. Start with Aura Solar, then follow the Blood XR plugin guide to build a world and add it to the catalog. The command for a bundled world is launch_blood_xr_world.',
+      'The 12 bundled worlds share Blood 0.0.28 sources across the WebAssembly arcade and Android native renderer. Start with Aura Solar, then follow the Blood XR plugin guide to build a world and add it to the catalog. The command for a bundled world is launch_blood_xr_world.',
   },
   {
     question: 'Which XREAL Aura hardware features does Blood Aura actually exploit?',

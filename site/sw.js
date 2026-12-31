@@ -1,17 +1,19 @@
 /*
  * Blood Aura offline-first Service Worker.
  * Caches the marketing showcase, interactive labs, and all twelve compiled
- * Blood 0.0.26 WASM XR worlds. Zero dependencies; safe to evaluate in Node
+ * Blood 0.0.28 WASM XR worlds. Zero dependencies; safe to evaluate in Node
  * with mocked globals for lifecycle and strategy testing.
  */
 
 const RELEASE = 'v1.1.1';
-const CACHE_VERSION = `blood-aura-${RELEASE}`;
+// A compiler upgrade replaces the menu and worlds even between Android releases.
+const BUILD = `${RELEASE}-blood-0.0.28`;
+const CACHE_VERSION = `blood-aura-${BUILD}`;
 // Cache Storage belongs to the entire origin. A Pages project must not evict a sibling's data.
 const scope = getScope();
 const BASE_URL = new URL('./', scope.registration?.scope || scope.location?.href || 'https://blood-aura.local/');
 const CACHE_PREFIX = BASE_URL.pathname === '/' ? 'blood-aura-' : `blood-aura@${BASE_URL.pathname}:`;
-const CACHE_NAME = CACHE_PREFIX + RELEASE;
+const CACHE_NAME = CACHE_PREFIX + BUILD;
 const SHELL_CACHE = `${CACHE_NAME}-shell`;
 const WASM_CACHE = `${CACHE_NAME}-wasm`;
 

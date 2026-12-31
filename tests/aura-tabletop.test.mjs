@@ -1,5 +1,5 @@
 // Verifies Aura Tabletop, the Blood XR 90 Hz spatial Chess & Checkers board: builds the standalone Blood
-// 0.0.26 package to wasm, checks the bxr.abi v1 contract, exercises legal moves, captures, checkmate,
+// 0.0.28 package to wasm, checks the bxr.abi v1 contract, exercises legal moves, captures, checkmate,
 // checkers mode, bare-hand pinch-grab magnetic snapping, the floating capture tray, AR/VR environment,
 // mesh/material sync and zero WASM memory growth across warm frames.
 import test, { before } from 'node:test';
